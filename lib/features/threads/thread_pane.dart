@@ -120,6 +120,7 @@ class ThreadPane extends ConsumerWidget {
                   ),
           ),
           Composer(
+            key: ValueKey('thread-${workspace.threadRootId}'),
             rootId: workspace.threadRootId,
             placeholder: 'Reply in thread…',
           ),

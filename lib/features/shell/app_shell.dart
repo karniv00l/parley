@@ -55,11 +55,13 @@ class AppShell extends ConsumerWidget {
                         Expanded(
                           child: ColoredBox(
                             color: colors.bg,
-                            child: const Column(
+                            child: Column(
                               children: [
-                                ChannelHeader(),
-                                Expanded(child: MessageTimeline()),
-                                Composer(),
+                                const ChannelHeader(),
+                                const Expanded(child: MessageTimeline()),
+                                Composer(
+                                  key: ValueKey(workspace.selectedChannelId),
+                                ),
                               ],
                             ),
                           ),

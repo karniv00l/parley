@@ -43,3 +43,18 @@ class ReactionGroup {
     ];
   }
 }
+
+List<MmReaction> applyReactionEvent(
+  Iterable<MmReaction> current,
+  MmReaction reaction, {
+  required bool added,
+}) {
+  final next = [
+    for (final item in current)
+      if (item.userId != reaction.userId ||
+          item.emojiName != reaction.emojiName)
+        item,
+  ];
+  if (added) next.add(reaction);
+  return next;
+}

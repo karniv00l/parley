@@ -38,6 +38,7 @@ class WorkspaceState {
     this.searching = false,
     this.alsoSendToChannel = false,
     this.pendingFiles = const [],
+    this.pendingThreadFiles = const [],
     this.focused = true,
     this.mentionTotal = 0,
     this.starredChannelIds = const {},
@@ -70,6 +71,7 @@ class WorkspaceState {
   final bool searching;
   final bool alsoSendToChannel;
   final List<MmFileInfo> pendingFiles;
+  final List<MmFileInfo> pendingThreadFiles;
   final bool focused;
   final int mentionTotal;
   final Set<String> starredChannelIds;
@@ -135,6 +137,9 @@ class WorkspaceState {
 
   ChannelStats? statsFor(String channelId) => channelStats[channelId];
 
+  List<MmFileInfo> pendingFor(String? rootId) =>
+      rootId == null || rootId.isEmpty ? pendingFiles : pendingThreadFiles;
+
   int get unreadChannelCount =>
       channels.where((c) => c.unread || c.mentionCount > 0).length;
 
@@ -163,6 +168,7 @@ class WorkspaceState {
     bool? searching,
     bool? alsoSendToChannel,
     List<MmFileInfo>? pendingFiles,
+    List<MmFileInfo>? pendingThreadFiles,
     bool? focused,
     int? mentionTotal,
     Set<String>? starredChannelIds,
@@ -196,6 +202,7 @@ class WorkspaceState {
       searching: searching ?? this.searching,
       alsoSendToChannel: alsoSendToChannel ?? this.alsoSendToChannel,
       pendingFiles: pendingFiles ?? this.pendingFiles,
+      pendingThreadFiles: pendingThreadFiles ?? this.pendingThreadFiles,
       focused: focused ?? this.focused,
       mentionTotal: mentionTotal ?? this.mentionTotal,
       starredChannelIds: starredChannelIds ?? this.starredChannelIds,
@@ -221,6 +228,15 @@ class WorkspaceController extends Notifier<WorkspaceState> {
   WorkspaceState build() {
     ref.onDispose(_disposeSockets);
     return const WorkspaceState();
+  }
+
+  Future<void> reset() async {
+    await _disposeSockets();
+    _api = null;
+    _lastSince = 0;
+    _loadGen++;
+    _prevChannelId = null;
+    state = const WorkspaceState();
   }
 
   Future<void> bootstrap() async {
@@ -331,25 +347,10 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         } catch (_) {}
       }
       try {
-        final members = await api.channelMembersUnreads(session.user.id);
-        final byId = {for (final c in channels) c.id: c};
-        for (final member in members) {
-          final id = member['channel_id'] as String? ?? '';
-          final channel = byId[id];
-          if (channel == null) continue;
-          final msg = _asInt(member['msg_count']);
-          final mention = _asInt(member['mention_count']);
-          final lastViewed = _asInt(member['last_viewed_at']);
-          final notify = member['notify_props'];
-          final muted = notify is Map && notify['mark_unread'] == 'mention';
-          byId[id] = channel.copyWith(
-            msgCount: (channel.totalMsgCount - msg).clamp(0, 1 << 30),
-            mentionCount: mention,
-            unread: mention > 0 || channel.lastPostAt > lastViewed,
-            muted: muted,
-          );
-        }
-        channels = byId.values.toList();
+        channels = _withUnreads(
+          channels,
+          await api.channelMembersUnreads(session.user.id),
+        );
       } catch (_) {}
 
       channels = channels.where((c) => !c.isDeleted).toList()
@@ -443,6 +444,8 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       loading: !hasPosts,
       hasMore: true,
       pendingFiles: const [],
+      pendingThreadFiles: keepThread ? null : const [],
+      typing: const {},
       clearThread: !keepThread,
     );
     if (ref.read(authControllerProvider).isDemo) {
@@ -671,7 +674,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     final session = ref.read(authControllerProvider).session;
     if (channel == null || session == null) return;
     final text = message.trim();
-    final files = List<MmFileInfo>.from(state.pendingFiles);
+    final files = List<MmFileInfo>.from(state.pendingFor(rootId));
     if (text.isEmpty && files.isEmpty) return;
 
     if (session.demo) {
@@ -688,7 +691,12 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       if (rootId != null) {
         state = state.copyWith(threadPosts: [...state.threadPosts, post]);
       }
-      state = state.copyWith(pendingFiles: const []);
+      state = state.copyWith(
+        pendingFiles: rootId == null ? const [] : state.pendingFiles,
+        pendingThreadFiles: rootId == null
+            ? state.pendingThreadFiles
+            : const [],
+      );
       return;
     }
 
@@ -710,7 +718,10 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       delivery: PostDelivery.sending,
     );
     _upsertPost(optimistic);
-    state = state.copyWith(pendingFiles: const []);
+    state = state.copyWith(
+      pendingFiles: rootId == null ? const [] : state.pendingFiles,
+      pendingThreadFiles: rootId == null ? state.pendingThreadFiles : const [],
+    );
     unawaited(
       ref
           .read(sessionStoreProvider)
@@ -775,7 +786,10 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     );
   }
 
-  Future<void> attachFiles(List<({String path, String name})> files) async {
+  Future<void> attachFiles(
+    List<({String path, String name})> files, {
+    String? rootId,
+  }) async {
     final api = _api;
     final channel = state.selectedChannel;
     final session = ref.read(authControllerProvider).session;
@@ -791,7 +805,14 @@ class WorkspaceController extends Notifier<WorkspaceState> {
             mimeType: 'application/octet-stream',
           ),
       ];
-      state = state.copyWith(pendingFiles: [...state.pendingFiles, ...fake]);
+      state = state.copyWith(
+        pendingFiles: rootId == null
+            ? [...state.pendingFiles, ...fake]
+            : state.pendingFiles,
+        pendingThreadFiles: rootId == null
+            ? state.pendingThreadFiles
+            : [...state.pendingThreadFiles, ...fake],
+      );
       return;
     }
     if (api == null) return;
@@ -801,7 +822,12 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         files: files,
       );
       state = state.copyWith(
-        pendingFiles: [...state.pendingFiles, ...uploaded],
+        pendingFiles: rootId == null
+            ? [...state.pendingFiles, ...uploaded]
+            : state.pendingFiles,
+        pendingThreadFiles: rootId == null
+            ? state.pendingThreadFiles
+            : [...state.pendingThreadFiles, ...uploaded],
       );
     } catch (error) {
       state = state.copyWith(error: '$error');
@@ -811,6 +837,9 @@ class WorkspaceController extends Notifier<WorkspaceState> {
   void removePendingFile(String id) {
     state = state.copyWith(
       pendingFiles: state.pendingFiles.where((f) => f.id != id).toList(),
+      pendingThreadFiles: state.pendingThreadFiles
+          .where((f) => f.id != id)
+          .toList(),
     );
   }
 
@@ -827,11 +856,13 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     final known = _postById(rootId);
     final following = {...state.followingThreadIds};
     if (known == null || known.isFollowing) following.add(rootId);
+    final sameThread = state.threadRootId == rootId;
     state = state.copyWith(
       threadRootId: rootId,
       threadPosts: keep,
       alsoSendToChannel: false,
       followingThreadIds: following,
+      pendingThreadFiles: sameThread ? state.pendingThreadFiles : const [],
     );
     if (ref.read(authControllerProvider).isDemo) {
       state = state.copyWith(threadPosts: DemoWorkspace.threadReplies);
@@ -854,7 +885,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
   }
 
   void closeThread() {
-    state = state.copyWith(clearThread: true);
+    state = state.copyWith(clearThread: true, pendingThreadFiles: const []);
   }
 
   Future<void> openChannelThread(String channelId, String rootId) async {
@@ -1109,13 +1140,34 @@ class WorkspaceController extends Notifier<WorkspaceState> {
 
   Future<void> catchUp() async {
     final api = _api;
-    final channelId = state.selectedChannelId;
-    if (api == null || channelId == null || _lastSince == 0) return;
+    final session = ref.read(authControllerProvider).session;
+    if (api == null || _lastSince == 0) return;
     try {
-      final list = await api.postsSince(channelId, _lastSince);
-      if (list.posts.isEmpty) return;
-      _upsertPosts(list.chronological);
+      final ids = {
+        if (state.selectedChannelId != null) state.selectedChannelId!,
+        ...state.posts.keys,
+      };
+      for (final channelId in ids) {
+        try {
+          final list = await api.postsSince(channelId, _lastSince);
+          if (list.posts.isNotEmpty) {
+            _upsertPosts(list.chronological);
+          }
+        } catch (_) {}
+      }
       _lastSince = DateTime.now().millisecondsSinceEpoch;
+      if (session != null) {
+        try {
+          final channels = _withUnreads(
+            state.channels,
+            await api.channelMembersUnreads(session.user.id),
+          );
+          state = state.copyWith(
+            channels: channels,
+            mentionTotal: channels.fold<int>(0, (n, c) => n + c.mentionCount),
+          );
+        } catch (_) {}
+      }
     } catch (_) {}
   }
 
@@ -1167,11 +1219,23 @@ class WorkspaceController extends Notifier<WorkspaceState> {
           reaction = Map<String, dynamic>.from(raw);
         }
         if (reaction != null) {
-          unawaited(_refreshPostFromReaction(MmReaction.fromJson(reaction)));
+          unawaited(
+            _refreshPostFromReaction(
+              MmReaction.fromJson(reaction),
+              added: event.event == 'reaction_added',
+            ),
+          );
         }
       case 'typing':
         final userId = event.data['user_id'] as String? ?? '';
+        final channelId =
+            event.data['channel_id'] as String? ??
+            event.broadcast['channel_id'] as String? ??
+            '';
         if (userId.isEmpty) return;
+        if (channelId.isNotEmpty && channelId != state.selectedChannelId) {
+          return;
+        }
         final next = {...state.typing, userId};
         state = state.copyWith(typing: next);
         _typingPrune?.cancel();
@@ -1193,23 +1257,20 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     }
   }
 
-  Future<void> _refreshPostFromReaction(MmReaction reaction) async {
-    final channelPosts = state.posts[state.selectedChannelId] ?? const [];
-    MmPost? found;
-    for (final post in [...channelPosts, ...state.threadPosts]) {
-      if (post.id == reaction.postId) found = post;
-    }
+  Future<void> _refreshPostFromReaction(
+    MmReaction reaction, {
+    required bool added,
+  }) async {
+    final found = _postById(reaction.postId);
     if (found == null) return;
-    final next = List<MmReaction>.from(found.reactions);
-    next.removeWhere(
-      (r) => r.userId == reaction.userId && r.emojiName == reaction.emojiName,
-    );
-    // Event name is handled by caller; keep latest set by re-adding when present
-    // in incoming payload (added). Removal already dropped the pair.
     _replacePost(
       found.copyWith(
         metadata: (found.metadata ?? const MmPostMetadata()).copyWith(
-          reactions: next,
+          reactions: applyReactionEvent(
+            found.reactions,
+            reaction,
+            added: added,
+          ),
         ),
       ),
     );
@@ -1278,6 +1339,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         );
       }
     }
+    final me = ref.read(authControllerProvider).session?.user;
     var channels = state.channels;
     for (final post in incoming) {
       channels = [
@@ -1288,7 +1350,10 @@ class WorkspaceController extends Notifier<WorkspaceState> {
               unread: true,
               lastPostAt: post.createAt,
               mentionCount:
-                  channel.mentionCount + (post.message.contains('@') ? 1 : 0),
+                  channel.mentionCount +
+                  (me != null && post.userId != me.id && post.mentionsUser(me)
+                      ? 1
+                      : 0),
             )
           else
             channel,
@@ -1418,6 +1483,30 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     final list = map.values.toList()
       ..sort((a, b) => a.createAt.compareTo(b.createAt));
     return list;
+  }
+
+  List<MmChannel> _withUnreads(
+    List<MmChannel> channels,
+    List<Map<String, dynamic>> members,
+  ) {
+    final byId = {for (final channel in channels) channel.id: channel};
+    for (final member in members) {
+      final id = member['channel_id'] as String? ?? '';
+      final channel = byId[id];
+      if (channel == null) continue;
+      final msg = _asInt(member['msg_count']);
+      final mention = _asInt(member['mention_count']);
+      final lastViewed = _asInt(member['last_viewed_at']);
+      final notify = member['notify_props'];
+      final muted = notify is Map && notify['mark_unread'] == 'mention';
+      byId[id] = channel.copyWith(
+        msgCount: (channel.totalMsgCount - msg).clamp(0, 1 << 30),
+        mentionCount: mention,
+        unread: mention > 0 || channel.lastPostAt > lastViewed,
+        muted: muted,
+      );
+    }
+    return byId.values.toList();
   }
 
   int _asInt(Object? value) {

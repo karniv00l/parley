@@ -485,7 +485,10 @@ class MattermostApi {
   String websocketUrl() {
     final uri = Uri.parse(_normalize(baseUrl));
     final scheme = uri.scheme == 'https' ? 'wss' : 'ws';
-    return uri.replace(scheme: scheme, path: '/api/v4/websocket').toString();
+    final prefix = uri.path.replaceAll(RegExp(r'/+$'), '');
+    return uri
+        .replace(scheme: scheme, path: '$prefix/api/v4/websocket')
+        .toString();
   }
 }
 

@@ -80,7 +80,10 @@ class _ComposerState extends ConsumerState<Composer> {
   void _send() {
     final text = _controller.text;
     if (text.trim().isEmpty &&
-        ref.read(workspaceControllerProvider).pendingFiles.isEmpty) {
+        ref
+            .read(workspaceControllerProvider)
+            .pendingFor(widget.rootId)
+            .isEmpty) {
       return;
     }
     _controller.clear();
@@ -172,7 +175,7 @@ class _ComposerState extends ConsumerState<Composer> {
                 ],
               ),
             ),
-          if (workspace.pendingFiles.isNotEmpty && widget.rootId == null)
+          if (workspace.pendingFor(widget.rootId).isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: Align(
@@ -180,7 +183,7 @@ class _ComposerState extends ConsumerState<Composer> {
                 child: Wrap(
                   spacing: 6,
                   children: [
-                    for (final file in workspace.pendingFiles)
+                    for (final file in workspace.pendingFor(widget.rootId))
                       InputChip(
                         label: Text(file.name),
                         onDeleted: () => ref
@@ -323,7 +326,9 @@ class _ComposerState extends ConsumerState<Composer> {
         if (file.path != null) (path: file.path!, name: file.name),
     ];
     if (files.isEmpty) return;
-    await ref.read(workspaceControllerProvider.notifier).attachFiles(files);
+    await ref
+        .read(workspaceControllerProvider.notifier)
+        .attachFiles(files, rootId: widget.rootId);
   }
 }
 

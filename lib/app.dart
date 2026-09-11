@@ -99,6 +99,7 @@ class _ParleyAppState extends ConsumerState<ParleyApp> with WindowListener {
       if (next.phase == AuthPhase.signedOut) {
         _bootstrappedUser = null;
         _seenPostIds.clear();
+        unawaited(ref.read(workspaceControllerProvider.notifier).reset());
       }
     });
 
@@ -123,7 +124,7 @@ class _ParleyAppState extends ConsumerState<ParleyApp> with WindowListener {
         if (post.userId == session.user.id || post.isSystem) continue;
         if (now - post.createAt > 45 * 1000) continue;
         final channel = channels[post.channelId];
-        final mention = post.message.contains('@${session.user.username}');
+        final mention = post.mentionsUser(session.user);
         final isDm = channel?.isDirect == true;
         if (!mention && !isDm) continue;
         final author =

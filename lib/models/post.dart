@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'attachment.dart';
 import 'file_info.dart';
 import 'reaction.dart';
@@ -86,6 +88,29 @@ class MmPost {
   bool get isSystem => type.startsWith('system_');
   bool get hasThread => replyCount > 0;
   bool get isEdited => editAt > 0;
+
+  bool mentionsUser(MmUser user) {
+    final raw = props['mentions'];
+    if (raw is List && raw.map((e) => '$e').contains(user.id)) return true;
+    if (raw is String && raw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is List && decoded.map((e) => '$e').contains(user.id)) {
+          return true;
+        }
+      } catch (_) {}
+    }
+    return mentionsUsername(user.username);
+  }
+
+  bool mentionsUsername(String username) {
+    if (username.isEmpty) return false;
+    final name = RegExp.escape(username);
+    return RegExp(
+      '(^|\\s)@($name|channel|all|here)\\b',
+      caseSensitive: false,
+    ).hasMatch(message);
+  }
 
   List<MmReaction> get reactions => metadata?.reactions ?? const [];
   List<MmFileInfo> get files => metadata?.files ?? const [];

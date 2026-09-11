@@ -36,45 +36,44 @@ class SecureSessionStore {
   }
 
   Future<void> save(ParleySession session) async {
-    final encoded = jsonEncode(session.toJson());
-    if (_secureStorageUsable) {
-      try {
-        await _storage.write(key: _sessionKey, value: encoded);
-        return;
-      } on PlatformException {
-        _secureStorageUsable = false;
-      }
+    await _forgetPlaintextSession();
+    if (!_secureStorageUsable) return;
+    try {
+      await _storage.write(
+        key: _sessionKey,
+        value: jsonEncode(session.toJson()),
+      );
+    } on PlatformException {
+      _secureStorageUsable = false;
     }
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_sessionKey, encoded);
   }
 
   Future<ParleySession?> read() async {
-    String? raw;
-    if (_secureStorageUsable) {
-      try {
-        raw = await _storage.read(key: _sessionKey);
-      } on PlatformException {
-        _secureStorageUsable = false;
-      }
-    }
-    raw ??= (await SharedPreferences.getInstance()).getString(_sessionKey);
-    if (raw == null || raw.isEmpty) return null;
+    await _forgetPlaintextSession();
+    if (!_secureStorageUsable) return null;
     try {
+      final raw = await _storage.read(key: _sessionKey);
+      if (raw == null || raw.isEmpty) return null;
       return ParleySession.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+    } on PlatformException {
+      _secureStorageUsable = false;
+      return null;
     } catch (_) {
       return null;
     }
   }
 
   Future<void> clear() async {
-    if (_secureStorageUsable) {
-      try {
-        await _storage.delete(key: _sessionKey);
-      } on PlatformException {
-        _secureStorageUsable = false;
-      }
+    await _forgetPlaintextSession();
+    if (!_secureStorageUsable) return;
+    try {
+      await _storage.delete(key: _sessionKey);
+    } on PlatformException {
+      _secureStorageUsable = false;
     }
+  }
+
+  Future<void> _forgetPlaintextSession() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_sessionKey);
   }
