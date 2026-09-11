@@ -1,0 +1,1436 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../api/mattermost_api.dart';
+import '../api/websocket/mm_websocket.dart';
+import '../core/channel_label.dart';
+import '../data/cache_store.dart';
+import '../fixtures/demo_workspace.dart';
+import '../models/models.dart';
+import 'providers.dart';
+
+enum RailSection { channels, mentions, dms, threads, drafts, search, profile }
+
+class WorkspaceState {
+  const WorkspaceState({
+    this.teams = const [],
+    this.team,
+    this.channels = const [],
+    this.selectedChannelId,
+    this.posts = const {},
+    this.users = const {},
+    this.channelMembers = const {},
+    this.statuses = const {},
+    this.threadRootId,
+    this.threadPosts = const [],
+    this.typing = const {},
+    this.loading = false,
+    this.loadingMore = false,
+    this.hasMore = true,
+    this.error,
+    this.rail = RailSection.channels,
+    this.searchOpen = false,
+    this.settingsOpen = false,
+    this.searchQuery = '',
+    this.searchResults = const SearchResults(),
+    this.searching = false,
+    this.alsoSendToChannel = false,
+    this.pendingFiles = const [],
+    this.focused = true,
+    this.mentionTotal = 0,
+    this.starredChannelIds = const {},
+    this.followingThreadIds = const {},
+    this.flaggedPostIds = const {},
+    this.channelStats = const {},
+    this.drafts = const {},
+  });
+
+  final List<MmTeam> teams;
+  final MmTeam? team;
+  final List<MmChannel> channels;
+  final String? selectedChannelId;
+  final Map<String, List<MmPost>> posts;
+  final Map<String, MmUser> users;
+  final Map<String, List<String>> channelMembers;
+  final Map<String, String> statuses;
+  final String? threadRootId;
+  final List<MmPost> threadPosts;
+  final Set<String> typing;
+  final bool loading;
+  final bool loadingMore;
+  final bool hasMore;
+  final String? error;
+  final RailSection rail;
+  final bool searchOpen;
+  final bool settingsOpen;
+  final String searchQuery;
+  final SearchResults searchResults;
+  final bool searching;
+  final bool alsoSendToChannel;
+  final List<MmFileInfo> pendingFiles;
+  final bool focused;
+  final int mentionTotal;
+  final Set<String> starredChannelIds;
+  final Set<String> followingThreadIds;
+  final Set<String> flaggedPostIds;
+  final Map<String, ChannelStats> channelStats;
+  final Map<String, String> drafts;
+
+  MmChannel? get selectedChannel {
+    final id = selectedChannelId;
+    if (id == null) return null;
+    for (final channel in channels) {
+      if (channel.id == id) return channel;
+    }
+    return null;
+  }
+
+  List<MmPost> get timeline {
+    final id = selectedChannelId;
+    if (id == null) return const [];
+    return posts[id] ?? const [];
+  }
+
+  List<MmChannel> get unread => channels
+      .where((c) => c.unread || c.mentionCount > 0 || c.msgCount > 0)
+      .toList();
+
+  List<MmChannel> get publicChannels =>
+      channels.where((c) => !c.isDirect && !c.isDeleted).toList();
+
+  List<MmChannel> get dms => channels.where((c) => c.isDirect).toList();
+
+  List<MmChannel> get threadedChannels {
+    return channels.where((channel) {
+      final list = posts[channel.id];
+      if (list == null) return false;
+      return list.any((post) => post.hasThread && post.isRoot);
+    }).toList();
+  }
+
+  int get threadCount => threadRoots.length;
+
+  List<MmPost> get threadRoots {
+    final out = <MmPost>[];
+    for (final channel in channels) {
+      final list = posts[channel.id];
+      if (list == null) continue;
+      out.addAll(
+        list.where((post) => post.hasThread && post.isRoot && !post.isDeleted),
+      );
+    }
+    out.sort((a, b) => b.lastReplyAt.compareTo(a.lastReplyAt));
+    return out;
+  }
+
+  bool isStarred(String channelId) => starredChannelIds.contains(channelId);
+
+  bool isFollowing(String rootId) => followingThreadIds.contains(rootId);
+
+  bool isFlagged(String postId) => flaggedPostIds.contains(postId);
+
+  int get draftCount => drafts.length;
+
+  ChannelStats? statsFor(String channelId) => channelStats[channelId];
+
+  int get unreadChannelCount =>
+      channels.where((c) => c.unread || c.mentionCount > 0).length;
+
+  WorkspaceState copyWith({
+    List<MmTeam>? teams,
+    MmTeam? team,
+    List<MmChannel>? channels,
+    String? selectedChannelId,
+    Map<String, List<MmPost>>? posts,
+    Map<String, MmUser>? users,
+    Map<String, List<String>>? channelMembers,
+    Map<String, String>? statuses,
+    String? threadRootId,
+    List<MmPost>? threadPosts,
+    Set<String>? typing,
+    bool? loading,
+    bool? loadingMore,
+    bool? hasMore,
+    String? error,
+    bool clearError = false,
+    RailSection? rail,
+    bool? searchOpen,
+    bool? settingsOpen,
+    String? searchQuery,
+    SearchResults? searchResults,
+    bool? searching,
+    bool? alsoSendToChannel,
+    List<MmFileInfo>? pendingFiles,
+    bool? focused,
+    int? mentionTotal,
+    Set<String>? starredChannelIds,
+    Set<String>? followingThreadIds,
+    Set<String>? flaggedPostIds,
+    Map<String, ChannelStats>? channelStats,
+    Map<String, String>? drafts,
+    bool clearThread = false,
+  }) {
+    return WorkspaceState(
+      teams: teams ?? this.teams,
+      team: team ?? this.team,
+      channels: channels ?? this.channels,
+      selectedChannelId: selectedChannelId ?? this.selectedChannelId,
+      posts: posts ?? this.posts,
+      users: users ?? this.users,
+      channelMembers: channelMembers ?? this.channelMembers,
+      statuses: statuses ?? this.statuses,
+      threadRootId: clearThread ? null : (threadRootId ?? this.threadRootId),
+      threadPosts: clearThread ? const [] : (threadPosts ?? this.threadPosts),
+      typing: typing ?? this.typing,
+      loading: loading ?? this.loading,
+      loadingMore: loadingMore ?? this.loadingMore,
+      hasMore: hasMore ?? this.hasMore,
+      error: clearError ? null : (error ?? this.error),
+      rail: rail ?? this.rail,
+      searchOpen: searchOpen ?? this.searchOpen,
+      settingsOpen: settingsOpen ?? this.settingsOpen,
+      searchQuery: searchQuery ?? this.searchQuery,
+      searchResults: searchResults ?? this.searchResults,
+      searching: searching ?? this.searching,
+      alsoSendToChannel: alsoSendToChannel ?? this.alsoSendToChannel,
+      pendingFiles: pendingFiles ?? this.pendingFiles,
+      focused: focused ?? this.focused,
+      mentionTotal: mentionTotal ?? this.mentionTotal,
+      starredChannelIds: starredChannelIds ?? this.starredChannelIds,
+      followingThreadIds: followingThreadIds ?? this.followingThreadIds,
+      flaggedPostIds: flaggedPostIds ?? this.flaggedPostIds,
+      channelStats: channelStats ?? this.channelStats,
+      drafts: drafts ?? this.drafts,
+    );
+  }
+}
+
+class WorkspaceController extends Notifier<WorkspaceState> {
+  MattermostApi? _api;
+  MattermostWebsocket? _ws;
+  StreamSubscription<MmWsEvent>? _wsEvents;
+  StreamSubscription<WsStatus>? _wsStatus;
+  int _lastSince = 0;
+  int _loadGen = 0;
+  String? _prevChannelId;
+  Timer? _typingPrune;
+
+  @override
+  WorkspaceState build() {
+    ref.onDispose(_disposeSockets);
+    return const WorkspaceState();
+  }
+
+  Future<void> bootstrap() async {
+    final auth = ref.read(authControllerProvider);
+    final session = auth.session;
+    if (session == null) return;
+    if (session.demo) {
+      _loadDemo();
+      unawaited(refreshDrafts());
+      return;
+    }
+    _api = MattermostApi(
+      baseUrl: session.baseUrl,
+      token: session.token,
+      trustBadCertificates: session.trustBadCertificates,
+    );
+    await _hydrateCache();
+    await refreshWorkspace();
+    await _connectWs(session);
+  }
+
+  Future<void> _hydrateCache() async {
+    try {
+      final cache = CacheStore(ref.read(databaseProvider));
+      final channels = await cache.channels();
+      final users = await cache.users();
+      if (channels.isEmpty) return;
+      state = state.copyWith(
+        channels: channels,
+        users: users,
+        selectedChannelId: state.selectedChannelId ?? channels.first.id,
+      );
+      final selected = state.selectedChannelId;
+      if (selected != null) {
+        final posts = await cache.postsFor(selected);
+        if (posts.isNotEmpty) {
+          state = state.copyWith(posts: {selected: posts});
+        }
+      }
+    } catch (_) {}
+  }
+
+  void _loadDemo() {
+    final users = {for (final user in DemoWorkspace.users) user.id: user};
+    state = WorkspaceState(
+      teams: const [DemoWorkspace.team],
+      team: DemoWorkspace.team,
+      channels: DemoWorkspace.channels,
+      selectedChannelId: DemoWorkspace.eng.id,
+      posts: {
+        for (final entry in DemoWorkspace.posts.entries)
+          entry.key: List<MmPost>.from(entry.value),
+      },
+      users: users,
+      statuses: {
+        DemoWorkspace.jules.id: 'online',
+        DemoWorkspace.dev.id: 'away',
+        DemoWorkspace.me.id: 'online',
+      },
+      mentionTotal: 1,
+      channelMembers: {
+        DemoWorkspace.eng.id: [
+          DemoWorkspace.me.id,
+          DemoWorkspace.jules.id,
+          DemoWorkspace.dev.id,
+        ],
+        DemoWorkspace.incident.id: [
+          DemoWorkspace.me.id,
+          DemoWorkspace.jules.id,
+          DemoWorkspace.dev.id,
+        ],
+        DemoWorkspace.dmJules.id: [DemoWorkspace.me.id, DemoWorkspace.jules.id],
+        DemoWorkspace.dmDev.id: [DemoWorkspace.me.id, DemoWorkspace.dev.id],
+      },
+      channelStats: {
+        DemoWorkspace.eng.id: ChannelStats(
+          memberCount: 3,
+          pinnedCount: 0,
+          filesCount: [
+            for (final post
+                in DemoWorkspace.posts[DemoWorkspace.eng.id] ??
+                    const <MmPost>[])
+              ...post.fileIds,
+          ].length,
+        ),
+        DemoWorkspace.incident.id: const ChannelStats(memberCount: 3),
+      },
+    );
+  }
+
+  Future<void> refreshWorkspace() async {
+    final api = _api;
+    final session = ref.read(authControllerProvider).session;
+    if (api == null || session == null) return;
+    state = state.copyWith(loading: true, clearError: true);
+    try {
+      final teams = await api.myTeams();
+      final team = teams.isEmpty ? null : (state.team ?? teams.first);
+      var channels = <MmChannel>[];
+      if (team != null) {
+        channels = await api.myChannels(team.id);
+        try {
+          final extras = await api.myDirectChannels();
+          final seen = {for (final c in channels) c.id};
+          for (final extra in extras) {
+            if (!seen.contains(extra.id)) channels.add(extra);
+          }
+        } catch (_) {}
+      }
+      try {
+        final members = await api.channelMembersUnreads(session.user.id);
+        final byId = {for (final c in channels) c.id: c};
+        for (final member in members) {
+          final id = member['channel_id'] as String? ?? '';
+          final channel = byId[id];
+          if (channel == null) continue;
+          final msg = _asInt(member['msg_count']);
+          final mention = _asInt(member['mention_count']);
+          final lastViewed = _asInt(member['last_viewed_at']);
+          final notify = member['notify_props'];
+          final muted = notify is Map && notify['mark_unread'] == 'mention';
+          byId[id] = channel.copyWith(
+            msgCount: (channel.totalMsgCount - msg).clamp(0, 1 << 30),
+            mentionCount: mention,
+            unread: mention > 0 || channel.lastPostAt > lastViewed,
+            muted: muted,
+          );
+        }
+        channels = byId.values.toList();
+      } catch (_) {}
+
+      channels = channels.where((c) => !c.isDeleted).toList()
+        ..sort(
+          (a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()),
+        );
+      final selected =
+          state.selectedChannelId ??
+          channels
+              .cast<MmChannel?>()
+              .firstWhere(
+                (c) => c?.name == 'town-square' || c?.name == 'off-topic',
+                orElse: () => channels.isEmpty ? null : channels.first,
+              )
+              ?.id;
+
+      final userIds = <String>{session.user.id};
+      final membersByChannel = Map<String, List<String>>.from(
+        state.channelMembers,
+      );
+      final directs = channels.where((c) => c.isDirect).toList();
+      for (final channel in directs) {
+        userIds.addAll(dmPeerIds(channel.name, session.user.id));
+      }
+      final memberEntries = await Future.wait([
+        for (final channel in directs)
+          api
+              .channelMemberIds(channel.id)
+              .then(
+                (ids) => MapEntry(channel.id, ids),
+                onError: (_, _) => MapEntry(channel.id, const <String>[]),
+              ),
+      ]);
+      for (final entry in memberEntries) {
+        membersByChannel[entry.key] = entry.value;
+        userIds.addAll(entry.value);
+      }
+      final users = Map<String, MmUser>.from(state.users);
+      users[session.user.id] = session.user;
+      try {
+        for (final user in await api.usersByIds(userIds.toList())) {
+          users[user.id] = user;
+        }
+      } catch (_) {}
+
+      Map<String, String> statuses = Map.of(state.statuses);
+      try {
+        statuses = await api.statuses(users.keys.toList());
+      } catch (_) {}
+
+      state = state.copyWith(
+        teams: teams,
+        team: team,
+        channels: channels,
+        selectedChannelId: selected,
+        users: users,
+        channelMembers: membersByChannel,
+        statuses: statuses,
+        loading: false,
+        mentionTotal: channels.fold<int>(0, (n, c) => n + c.mentionCount),
+      );
+      if (selected != null) {
+        await openChannel(selected);
+      }
+      unawaited(_loadPreferences(session.user.id));
+      unawaited(refreshDrafts());
+      try {
+        final cache = CacheStore(ref.read(databaseProvider));
+        await cache.putTeams(teams);
+        await cache.putChannels(channels);
+        await cache.putUsers(users.values);
+      } catch (_) {}
+    } catch (error) {
+      state = state.copyWith(loading: false, error: '$error');
+    }
+  }
+
+  Future<void> selectTeam(MmTeam team) async {
+    state = state.copyWith(team: team, selectedChannelId: null);
+    await refreshWorkspace();
+  }
+
+  Future<void> openChannel(String channelId, {bool keepThread = false}) async {
+    _prevChannelId = state.selectedChannelId;
+    final gen = ++_loadGen;
+    final existing = state.posts[channelId] ?? const <MmPost>[];
+    var hasPosts = existing.isNotEmpty;
+    state = state.copyWith(
+      selectedChannelId: channelId,
+      rail: RailSection.channels,
+      loading: !hasPosts,
+      hasMore: true,
+      pendingFiles: const [],
+      clearThread: !keepThread,
+    );
+    if (ref.read(authControllerProvider).isDemo) {
+      state = state.copyWith(loading: false);
+      return;
+    }
+    if (!hasPosts) {
+      try {
+        final cached = await CacheStore(ref.read(databaseProvider))
+            .postsFor(channelId);
+        if (gen != _loadGen) return;
+        if (cached.isNotEmpty) {
+          hasPosts = true;
+          state = state.copyWith(
+            posts: {...state.posts, channelId: cached},
+            loading: false,
+          );
+        }
+      } catch (_) {}
+    }
+    unawaited(_loadPosts(channelId, gen: gen));
+    unawaited(_markViewed(channelId));
+    unawaited(_loadChannelMembers(channelId));
+    unawaited(_loadChannelStats(channelId));
+  }
+
+  Future<void> _loadChannelStats(String channelId) async {
+    final api = _api;
+    if (api == null || ref.read(authControllerProvider).isDemo) return;
+    try {
+      final stats = await api.channelStats(channelId);
+      if (state.selectedChannelId != channelId) return;
+      state = state.copyWith(
+        channelStats: {...state.channelStats, channelId: stats},
+      );
+    } catch (_) {}
+  }
+
+  Future<void> _loadPreferences(String userId) async {
+    final api = _api;
+    if (api == null) return;
+    try {
+      final prefs = await api.preferences(userId);
+      final starred = <String>{};
+      final flagged = <String>{};
+      for (final pref in prefs) {
+        final category = pref['category'] as String? ?? '';
+        final name = pref['name'] as String? ?? '';
+        final value = pref['value'] as String? ?? '';
+        if (name.isEmpty || value != 'true') continue;
+        if (category == 'favorite') starred.add(name);
+        if (category == 'flagged_post') flagged.add(name);
+      }
+      state = state.copyWith(
+        starredChannelIds: starred,
+        flaggedPostIds: flagged,
+      );
+    } catch (_) {}
+  }
+
+  Future<void> refreshDrafts() async {
+    try {
+      final drafts = await ref.read(sessionStoreProvider).readDrafts();
+      state = state.copyWith(drafts: drafts);
+    } catch (_) {}
+  }
+
+  Future<void> _loadChannelMembers(String channelId) async {
+    final api = _api;
+    if (api == null || ref.read(authControllerProvider).isDemo) return;
+    try {
+      final ids = await api.channelMemberIds(channelId);
+      if (state.selectedChannelId != channelId) return;
+      final users = Map<String, MmUser>.from(state.users);
+      final missing = [
+        for (final id in ids)
+          if (!users.containsKey(id)) id,
+      ];
+      if (missing.isNotEmpty) {
+        for (final user in await api.usersByIds(missing)) {
+          users[user.id] = user;
+        }
+      }
+      var statuses = Map<String, String>.from(state.statuses);
+      try {
+        statuses = {...statuses, ...await api.statuses(ids)};
+      } catch (_) {}
+      state = state.copyWith(
+        channelMembers: {...state.channelMembers, channelId: ids},
+        users: users,
+        statuses: statuses,
+      );
+    } catch (_) {}
+  }
+
+  Future<void> _loadPosts(
+    String channelId, {
+    bool more = false,
+    int? gen,
+  }) async {
+    final api = _api;
+    if (api == null) return;
+    if (more) state = state.copyWith(loadingMore: true);
+    try {
+      final existing = state.posts[channelId] ?? const <MmPost>[];
+      final oldest = existing.isEmpty ? null : existing.first.id;
+      final list = await api.channelPosts(
+        channelId,
+        perPage: 50,
+        before: more ? oldest : null,
+      );
+      if (gen != null && gen != _loadGen) return;
+      var merged = _mergePosts(existing, list.chronological);
+      if (merged.isNotEmpty) {
+        _lastSince = merged.last.createAt;
+      }
+      final next = Map<String, List<MmPost>>.from(state.posts);
+      next[channelId] = merged;
+      state = state.copyWith(
+        posts: next,
+        users: {
+          ...state.users,
+          for (final post in merged)
+            for (final user in post.participantUsers)
+              if (user.id.isNotEmpty) user.id: user,
+        },
+        loading: false,
+        loadingMore: false,
+        hasMore: list.order.length >= 50,
+      );
+      unawaited(
+        _ensureUsers([
+          ...merged.map((p) => p.userId),
+          ...merged.expand((p) => p.participants),
+        ]),
+      );
+      unawaited(() async {
+        try {
+          await CacheStore(ref.read(databaseProvider)).putPosts(merged);
+        } catch (_) {}
+      }());
+      merged = await _hydrateFiles(merged);
+      if (gen != null && gen != _loadGen) return;
+      _applyHydratedFiles(channelId, merged);
+    } catch (error) {
+      if (gen != null && gen != _loadGen) return;
+      state = state.copyWith(
+        loading: false,
+        loadingMore: false,
+        error: '$error',
+      );
+    }
+  }
+
+  Future<List<MmPost>> _hydrateFiles(List<MmPost> posts) async {
+    final api = _api;
+    if (api == null) return posts;
+    final missing = <String>{};
+    for (final post in posts) {
+      if (post.files.isNotEmpty) continue;
+      missing.addAll(post.fileIds);
+    }
+    if (missing.isEmpty) return posts;
+    final infos = <String, MmFileInfo>{};
+    await Future.wait([
+      for (final id in missing)
+        api.fileInfo(id).then((info) {
+          if (info != null) infos[id] = info;
+        }),
+    ]);
+    if (infos.isEmpty) return posts;
+    return [
+      for (final post in posts)
+        if (post.files.isEmpty && post.fileIds.isNotEmpty)
+          post.copyWith(
+            metadata: (post.metadata ?? const MmPostMetadata()).copyWith(
+              files: [
+                for (final id in post.fileIds)
+                  if (infos[id] != null) infos[id]!,
+              ],
+            ),
+          )
+        else
+          post,
+    ];
+  }
+
+  void _applyHydratedFiles(String channelId, List<MmPost> hydrated) {
+    final filesByPost = {
+      for (final post in hydrated)
+        if (post.files.isNotEmpty) post.id: post.files,
+    };
+    if (filesByPost.isEmpty) return;
+    final current = state.posts[channelId];
+    if (current == null) return;
+    var changed = false;
+    final next = <MmPost>[];
+    for (final post in current) {
+      final files = filesByPost[post.id];
+      if (post.files.isEmpty && files != null) {
+        changed = true;
+        next.add(
+          post.copyWith(
+            metadata: (post.metadata ?? const MmPostMetadata()).copyWith(
+              files: files,
+            ),
+          ),
+        );
+      } else {
+        next.add(post);
+      }
+    }
+    if (!changed) return;
+    state = state.copyWith(posts: {...state.posts, channelId: next});
+  }
+
+  Future<void> loadOlder() async {
+    final id = state.selectedChannelId;
+    if (id == null || state.loadingMore || !state.hasMore) return;
+    if (ref.read(authControllerProvider).isDemo) return;
+    await _loadPosts(id, more: true);
+  }
+
+  Future<void> sendMessage(String message, {String? rootId}) async {
+    final channel = state.selectedChannel;
+    final session = ref.read(authControllerProvider).session;
+    if (channel == null || session == null) return;
+    final text = message.trim();
+    final files = List<MmFileInfo>.from(state.pendingFiles);
+    if (text.isEmpty && files.isEmpty) return;
+
+    if (session.demo) {
+      final post = MmPost(
+        id: 'local-${DateTime.now().millisecondsSinceEpoch}',
+        channelId: channel.id,
+        userId: session.user.id,
+        message: text,
+        createAt: DateTime.now().millisecondsSinceEpoch,
+        rootId: rootId ?? '',
+        fileIds: files.map((f) => f.id).toList(),
+      );
+      _upsertPost(post);
+      if (rootId != null) {
+        state = state.copyWith(threadPosts: [...state.threadPosts, post]);
+      }
+      state = state.copyWith(pendingFiles: const []);
+      return;
+    }
+
+    final api = _api;
+    if (api == null) return;
+    final pendingId =
+        '${session.user.id}:${DateTime.now().millisecondsSinceEpoch}';
+    final fileIds = files.map((f) => f.id).toList();
+    final optimistic = MmPost(
+      id: pendingId,
+      channelId: channel.id,
+      userId: session.user.id,
+      message: text,
+      createAt: DateTime.now().millisecondsSinceEpoch,
+      rootId: rootId ?? '',
+      pendingPostId: pendingId,
+      fileIds: fileIds,
+      metadata: files.isEmpty ? null : MmPostMetadata(files: files),
+      delivery: PostDelivery.sending,
+    );
+    _upsertPost(optimistic);
+    state = state.copyWith(pendingFiles: const []);
+    unawaited(
+      ref
+          .read(sessionStoreProvider)
+          .saveDraft(rootId == null ? channel.id : '${channel.id}:$rootId', ''),
+    );
+    unawaited(
+      _commitMessage(
+        channelId: channel.id,
+        text: text,
+        rootId: rootId,
+        fileIds: fileIds,
+        pendingId: pendingId,
+        alsoSendToChannel:
+            rootId != null && rootId.isNotEmpty && state.alsoSendToChannel,
+      ),
+    );
+  }
+
+  Future<void> _commitMessage({
+    required String channelId,
+    required String text,
+    required String? rootId,
+    required List<String> fileIds,
+    required String pendingId,
+    required bool alsoSendToChannel,
+  }) async {
+    final api = _api;
+    if (api == null) return;
+    try {
+      if (alsoSendToChannel) {
+        unawaited(
+          api.createPost(channelId: channelId, message: text, fileIds: fileIds),
+        );
+      }
+      final created = await api.createPost(
+        channelId: channelId,
+        message: text,
+        rootId: rootId,
+        fileIds: fileIds,
+        pendingPostId: pendingId,
+      );
+      _upsertPost(created);
+    } catch (error) {
+      _markDelivery(pendingId, PostDelivery.failed);
+      state = state.copyWith(error: '$error');
+    }
+  }
+
+  Future<void> retryMessage(MmPost post) async {
+    if (!post.isFailed) return;
+    _markDelivery(
+      post.pendingPostId.isEmpty ? post.id : post.pendingPostId,
+      PostDelivery.sending,
+    );
+    await _commitMessage(
+      channelId: post.channelId,
+      text: post.message,
+      rootId: post.rootId.isEmpty ? null : post.rootId,
+      fileIds: post.fileIds,
+      pendingId: post.pendingPostId.isEmpty ? post.id : post.pendingPostId,
+      alsoSendToChannel: false,
+    );
+  }
+
+  Future<void> attachFiles(List<({String path, String name})> files) async {
+    final api = _api;
+    final channel = state.selectedChannel;
+    final session = ref.read(authControllerProvider).session;
+    if (channel == null || session == null) return;
+    if (session.demo) {
+      final fake = [
+        for (final file in files)
+          MmFileInfo(
+            id: 'demo-${file.name}',
+            name: file.name,
+            extension: file.name.split('.').last,
+            size: 0,
+            mimeType: 'application/octet-stream',
+          ),
+      ];
+      state = state.copyWith(pendingFiles: [...state.pendingFiles, ...fake]);
+      return;
+    }
+    if (api == null) return;
+    try {
+      final uploaded = await api.uploadFiles(
+        channelId: channel.id,
+        files: files,
+      );
+      state = state.copyWith(
+        pendingFiles: [...state.pendingFiles, ...uploaded],
+      );
+    } catch (error) {
+      state = state.copyWith(error: '$error');
+    }
+  }
+
+  void removePendingFile(String id) {
+    state = state.copyWith(
+      pendingFiles: state.pendingFiles.where((f) => f.id != id).toList(),
+    );
+  }
+
+  Future<List<int>?> downloadFile(String fileId) async {
+    final api = _api;
+    if (api == null) return null;
+    return api.downloadFile(fileId);
+  }
+
+  Future<void> openThread(String rootId) async {
+    final keep = state.threadRootId == rootId
+        ? state.threadPosts
+        : const <MmPost>[];
+    final known = _postById(rootId);
+    final following = {...state.followingThreadIds};
+    if (known == null || known.isFollowing) following.add(rootId);
+    state = state.copyWith(
+      threadRootId: rootId,
+      threadPosts: keep,
+      alsoSendToChannel: false,
+      followingThreadIds: following,
+    );
+    if (ref.read(authControllerProvider).isDemo) {
+      state = state.copyWith(threadPosts: DemoWorkspace.threadReplies);
+      return;
+    }
+    final api = _api;
+    if (api == null) return;
+    try {
+      final list = await api.thread(rootId);
+      var posts = list.chronological;
+      if (state.threadRootId != rootId) return;
+      state = state.copyWith(threadPosts: posts, threadRootId: rootId);
+      unawaited(_ensureUsers(posts.map((p) => p.userId)));
+      posts = await _hydrateFiles(posts);
+      if (state.threadRootId != rootId) return;
+      state = state.copyWith(threadPosts: posts);
+    } catch (error) {
+      state = state.copyWith(error: '$error');
+    }
+  }
+
+  void closeThread() {
+    state = state.copyWith(clearThread: true);
+  }
+
+  Future<void> openChannelThread(String channelId, String rootId) async {
+    await openChannel(channelId, keepThread: true);
+    await openThread(rootId);
+  }
+
+  Future<void> toggleStar(String channelId) async {
+    final next = {...state.starredChannelIds};
+    final starred = !next.remove(channelId);
+    if (starred) next.add(channelId);
+    state = state.copyWith(starredChannelIds: next);
+    final session = ref.read(authControllerProvider).session;
+    final api = _api;
+    if (session == null || session.demo || api == null) return;
+    try {
+      if (starred) {
+        await api.savePreference(
+          userId: session.user.id,
+          category: 'favorite',
+          name: channelId,
+          value: 'true',
+        );
+      } else {
+        await api.deletePreferences(
+          userId: session.user.id,
+          prefs: [(category: 'favorite', name: channelId)],
+        );
+      }
+    } catch (_) {}
+  }
+
+  Future<void> toggleFlag(String postId) async {
+    final next = {...state.flaggedPostIds};
+    final flagged = !next.remove(postId);
+    if (flagged) next.add(postId);
+    state = state.copyWith(flaggedPostIds: next);
+    final session = ref.read(authControllerProvider).session;
+    final api = _api;
+    if (session == null || session.demo || api == null) return;
+    try {
+      if (flagged) {
+        await api.savePreference(
+          userId: session.user.id,
+          category: 'flagged_post',
+          name: postId,
+          value: 'true',
+        );
+      } else {
+        await api.deletePreferences(
+          userId: session.user.id,
+          prefs: [(category: 'flagged_post', name: postId)],
+        );
+      }
+    } catch (_) {}
+  }
+
+  void toggleFollowing(String rootId) {
+    final next = {...state.followingThreadIds};
+    if (!next.remove(rootId)) next.add(rootId);
+    state = state.copyWith(followingThreadIds: next);
+  }
+
+  void setAlsoSend(bool value) {
+    state = state.copyWith(alsoSendToChannel: value);
+  }
+
+  Future<void> toggleReaction(MmPost post, String emoji) async {
+    final session = ref.read(authControllerProvider).session;
+    if (session == null) return;
+    final existing = post.reactions.where(
+      (r) => r.emojiName == emoji && r.userId == session.user.id,
+    );
+    final next = List<MmReaction>.from(post.reactions);
+    if (existing.isNotEmpty) {
+      next.removeWhere(
+        (r) => r.emojiName == emoji && r.userId == session.user.id,
+      );
+      _replacePost(
+        post.copyWith(
+          metadata: (post.metadata ?? const MmPostMetadata()).copyWith(
+            reactions: next,
+          ),
+        ),
+      );
+      if (!session.demo) {
+        await _api?.removeReaction(
+          userId: session.user.id,
+          postId: post.id,
+          emojiName: emoji,
+        );
+      }
+    } else {
+      next.add(
+        MmReaction(
+          userId: session.user.id,
+          postId: post.id,
+          emojiName: emoji,
+          createAt: DateTime.now().millisecondsSinceEpoch,
+        ),
+      );
+      _replacePost(
+        post.copyWith(
+          metadata: (post.metadata ?? const MmPostMetadata()).copyWith(
+            reactions: next,
+          ),
+        ),
+      );
+      if (!session.demo) {
+        await _api?.addReaction(
+          userId: session.user.id,
+          postId: post.id,
+          emojiName: emoji,
+        );
+      }
+    }
+  }
+
+  Future<void> search(String query) async {
+    state = state.copyWith(
+      searchQuery: query,
+      searching: true,
+      searchOpen: true,
+    );
+    if (query.trim().isEmpty) {
+      state = state.copyWith(
+        searching: false,
+        searchResults: const SearchResults(),
+      );
+      return;
+    }
+    final session = ref.read(authControllerProvider).session;
+    if (session == null) return;
+    if (session.demo) {
+      final all = DemoWorkspace.posts.values.expand((e) => e);
+      final hits = [
+        for (final post in all)
+          if (post.message.toLowerCase().contains(query.toLowerCase()))
+            SearchHit(post: post, channelDisplay: 'eng-platform'),
+      ];
+      state = state.copyWith(
+        searching: false,
+        searchResults: SearchResults(messages: hits, filePosts: const []),
+      );
+      return;
+    }
+    final api = _api;
+    final team = state.team;
+    if (api == null || team == null) return;
+    try {
+      final results = await api.searchPosts(teamId: team.id, terms: query);
+      await _ensureUsers(results.messages.map((h) => h.post.userId));
+      final channels = {for (final c in state.channels) c.id: c};
+      final labeled = [
+        for (final hit in results.messages)
+          SearchHit(
+            post: hit.post,
+            channelDisplay: channels[hit.post.channelId]?.title ?? '',
+          ),
+      ];
+      state = state.copyWith(
+        searching: false,
+        searchResults: SearchResults(
+          messages: labeled,
+          filePosts: labeled.where((h) => h.post.fileIds.isNotEmpty).toList(),
+        ),
+      );
+    } catch (error) {
+      state = state.copyWith(searching: false, error: '$error');
+    }
+  }
+
+  Future<List<MmChannel>> searchChannels(String query) async {
+    if (query.trim().isEmpty) return state.channels.take(8).toList();
+    final q = query.toLowerCase();
+    final local = state.channels
+        .where((c) => c.title.toLowerCase().contains(q) || c.name.contains(q))
+        .take(12)
+        .toList();
+    final api = _api;
+    final team = state.team;
+    if (api == null ||
+        team == null ||
+        ref.read(authControllerProvider).isDemo) {
+      return local;
+    }
+    try {
+      final remote = await api.searchChannels(team.id, query);
+      return {
+        ...{
+          for (final c in [...local, ...remote]) c.id: c,
+        }.values,
+      }.toList();
+    } catch (_) {
+      return local;
+    }
+  }
+
+  Future<List<MmUser>> searchPeople(String query) async {
+    final q = query.toLowerCase();
+    final local = state.users.values
+        .where(
+          (u) =>
+              u.displayName.toLowerCase().contains(q) ||
+              u.username.toLowerCase().contains(q),
+        )
+        .take(12)
+        .toList();
+    final api = _api;
+    if (api == null || ref.read(authControllerProvider).isDemo) return local;
+    try {
+      return await api.searchUsers(query, teamId: state.team?.id);
+    } catch (_) {
+      return local;
+    }
+  }
+
+  void setRail(RailSection rail) {
+    state = state.copyWith(
+      rail: rail,
+      searchOpen: rail == RailSection.search,
+      settingsOpen: rail == RailSection.profile,
+    );
+    if (rail == RailSection.search) {
+      state = state.copyWith(searchOpen: true);
+    }
+  }
+
+  void setSearchOpen(bool open) {
+    state = state.copyWith(
+      searchOpen: open,
+      rail: open ? RailSection.search : RailSection.channels,
+    );
+  }
+
+  void setSettingsOpen(bool open) {
+    state = state.copyWith(
+      settingsOpen: open,
+      rail: open ? RailSection.profile : RailSection.channels,
+    );
+  }
+
+  void setFocused(bool focused) {
+    state = state.copyWith(focused: focused);
+  }
+
+  void typingInComposer({String parentId = ''}) {
+    final channel = state.selectedChannel;
+    if (channel == null) return;
+    _ws?.userTyping(channelId: channel.id, parentId: parentId);
+  }
+
+  Future<void> catchUp() async {
+    final api = _api;
+    final channelId = state.selectedChannelId;
+    if (api == null || channelId == null || _lastSince == 0) return;
+    try {
+      final list = await api.postsSince(channelId, _lastSince);
+      if (list.posts.isEmpty) return;
+      _upsertPosts(list.chronological);
+      _lastSince = DateTime.now().millisecondsSinceEpoch;
+    } catch (_) {}
+  }
+
+  Future<void> _connectWs(ParleySession session) async {
+    await _disposeSockets();
+    final api = _api;
+    if (api == null) return;
+    final socket = MattermostWebsocket(
+      url: api.websocketUrl(),
+      token: session.token,
+    );
+    _ws = socket;
+    _wsStatus = socket.statuses.listen((status) {
+      ref.read(connectionControllerProvider.notifier).setStatus(status);
+      if (status == WsStatus.connected) {
+        unawaited(catchUp());
+      }
+    });
+    _wsEvents = socket.events.listen(_onWsEvent);
+    await socket.connect();
+  }
+
+  void _onWsEvent(MmWsEvent event) {
+    switch (event.event) {
+      case 'posted':
+      case 'post_edited':
+        final json = event.postJson();
+        if (json != null) {
+          final post = MmPost.fromJson(json);
+          _upsertPost(post);
+          unawaited(_ensureUsers([post.userId]));
+        }
+      case 'post_deleted':
+        final json = event.postJson();
+        if (json != null) {
+          final post = MmPost.fromJson(json);
+          _replacePost(
+            post.copyWith(deleteAt: DateTime.now().millisecondsSinceEpoch),
+          );
+        }
+      case 'reaction_added':
+      case 'reaction_removed':
+        final raw = event.data['reaction'];
+        Map<String, dynamic>? reaction;
+        if (raw is String) {
+          final decoded = jsonDecode(raw);
+          if (decoded is Map) reaction = Map<String, dynamic>.from(decoded);
+        } else if (raw is Map) {
+          reaction = Map<String, dynamic>.from(raw);
+        }
+        if (reaction != null) {
+          unawaited(_refreshPostFromReaction(MmReaction.fromJson(reaction)));
+        }
+      case 'typing':
+        final userId = event.data['user_id'] as String? ?? '';
+        if (userId.isEmpty) return;
+        final next = {...state.typing, userId};
+        state = state.copyWith(typing: next);
+        _typingPrune?.cancel();
+        _typingPrune = Timer(const Duration(seconds: 4), () {
+          final pruned = {...state.typing}..remove(userId);
+          state = state.copyWith(typing: pruned);
+        });
+      case 'status_change':
+        final userId = event.data['user_id'] as String? ?? '';
+        final status = event.data['status'] as String? ?? 'offline';
+        if (userId.isNotEmpty) {
+          state = state.copyWith(statuses: {...state.statuses, userId: status});
+        }
+      case 'channel_created':
+      case 'channel_updated':
+      case 'direct_added':
+      case 'user_added':
+        unawaited(refreshWorkspace());
+    }
+  }
+
+  Future<void> _refreshPostFromReaction(MmReaction reaction) async {
+    final channelPosts = state.posts[state.selectedChannelId] ?? const [];
+    MmPost? found;
+    for (final post in [...channelPosts, ...state.threadPosts]) {
+      if (post.id == reaction.postId) found = post;
+    }
+    if (found == null) return;
+    final next = List<MmReaction>.from(found.reactions);
+    next.removeWhere(
+      (r) => r.userId == reaction.userId && r.emojiName == reaction.emojiName,
+    );
+    // Event name is handled by caller; keep latest set by re-adding when present
+    // in incoming payload (added). Removal already dropped the pair.
+    _replacePost(
+      found.copyWith(
+        metadata: (found.metadata ?? const MmPostMetadata()).copyWith(
+          reactions: next,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _markViewed(String channelId) async {
+    final api = _api;
+    final session = ref.read(authControllerProvider).session;
+    if (api == null || session == null || session.demo) return;
+    try {
+      await api.viewChannel(
+        userId: session.user.id,
+        channelId: channelId,
+        prevChannelId: _prevChannelId ?? '',
+      );
+      state = state.copyWith(
+        channels: [
+          for (final channel in state.channels)
+            if (channel.id == channelId)
+              channel.copyWith(unread: false, mentionCount: 0, msgCount: 0)
+            else
+              channel,
+        ],
+      );
+    } catch (_) {}
+  }
+
+  Future<void> _ensureUsers(Iterable<String> ids) async {
+    final unique = ids.where((id) => id.isNotEmpty).toSet();
+    if (unique.isEmpty) return;
+    final api = _api;
+    if (api == null) return;
+    final missing = unique.where((id) => !state.users.containsKey(id)).toSet();
+    var users = state.users;
+    if (missing.isNotEmpty) {
+      try {
+        final fetched = await api.usersByIds(missing.toList());
+        users = {...users, for (final user in fetched) user.id: user};
+      } catch (_) {}
+    }
+    var statuses = state.statuses;
+    try {
+      statuses = {...statuses, ...await api.statuses(unique.toList())};
+    } catch (_) {}
+    state = state.copyWith(users: users, statuses: statuses);
+  }
+
+  void _upsertPost(MmPost post) => _upsertPosts([post]);
+
+  void _upsertPosts(List<MmPost> incoming) {
+    if (incoming.isEmpty) return;
+    final next = Map<String, List<MmPost>>.from(state.posts);
+    for (final post in incoming) {
+      final existing = next[post.channelId] ?? const <MmPost>[];
+      final isNew = !existing.any((p) => p.id == post.id);
+      var list = _mergePosts(existing, [post]);
+      if (!post.isRoot && !post.isSystem) {
+        list = _touchThreadRoot(list, post, isNew: isNew);
+      }
+      next[post.channelId] = list;
+      if (state.threadRootId != null &&
+          (post.id == state.threadRootId ||
+              post.rootId == state.threadRootId)) {
+        state = state.copyWith(
+          threadPosts: _mergePosts(state.threadPosts, [post]),
+        );
+      }
+    }
+    var channels = state.channels;
+    for (final post in incoming) {
+      channels = [
+        for (final channel in channels)
+          if (channel.id == post.channelId &&
+              channel.id != state.selectedChannelId)
+            channel.copyWith(
+              unread: true,
+              lastPostAt: post.createAt,
+              mentionCount:
+                  channel.mentionCount + (post.message.contains('@') ? 1 : 0),
+            )
+          else
+            channel,
+      ];
+    }
+    state = state.copyWith(
+      posts: next,
+      channels: channels,
+      users: {
+        ...state.users,
+        for (final post in incoming)
+          for (final user in post.participantUsers)
+            if (user.id.isNotEmpty) user.id: user,
+      },
+      mentionTotal: channels.fold<int>(0, (n, c) => n + c.mentionCount),
+    );
+    unawaited(
+      _ensureUsers([
+        ...incoming.map((p) => p.userId),
+        ...incoming.expand((p) => p.participants),
+      ]),
+    );
+  }
+
+  void _markDelivery(String pendingId, PostDelivery delivery) {
+    MmPost patch(MmPost post) {
+      if (post.id != pendingId && post.pendingPostId != pendingId) return post;
+      return post.copyWith(delivery: delivery);
+    }
+
+    final next = Map<String, List<MmPost>>.from(state.posts);
+    for (final entry in next.entries) {
+      next[entry.key] = [for (final post in entry.value) patch(post)];
+    }
+    state = state.copyWith(
+      posts: next,
+      threadPosts: [for (final post in state.threadPosts) patch(post)],
+    );
+  }
+
+  MmPost? _postById(String id) {
+    for (final post in state.threadPosts) {
+      if (post.id == id) return post;
+    }
+    for (final list in state.posts.values) {
+      for (final post in list) {
+        if (post.id == id) return post;
+      }
+    }
+    return null;
+  }
+
+  void _replacePost(MmPost post) {
+    final next = Map<String, List<MmPost>>.from(state.posts);
+    final list = [...(next[post.channelId] ?? const <MmPost>[])];
+    final index = list.indexWhere((p) => p.id == post.id);
+    if (index >= 0) {
+      list[index] = post;
+      next[post.channelId] = list;
+    }
+    state = state.copyWith(
+      posts: next,
+      threadPosts: [
+        for (final item in state.threadPosts)
+          if (item.id == post.id) post else item,
+      ],
+    );
+  }
+
+  List<MmPost> _touchThreadRoot(
+    List<MmPost> posts,
+    MmPost reply, {
+    required bool isNew,
+  }) {
+    return [
+      for (final post in posts)
+        if (post.id != reply.rootId)
+          post
+        else
+          post.copyWith(
+            replyCount: isNew ? post.replyCount + 1 : post.replyCount,
+            lastReplyAt: reply.createAt > post.lastReplyAt
+                ? reply.createAt
+                : post.lastReplyAt,
+            participants: post.participants.contains(reply.userId)
+                ? post.participants
+                : [...post.participants, reply.userId],
+          ),
+    ];
+  }
+
+  List<MmPost> _mergePosts(List<MmPost> existing, List<MmPost> incoming) {
+    final map = {for (final post in existing) post.id: post};
+    for (final post in incoming) {
+      MmPost? current;
+      map.removeWhere((id, item) {
+        if (id == post.id) {
+          current = item;
+          return true;
+        }
+        if (post.pendingPostId.isNotEmpty &&
+            (id == post.pendingPostId ||
+                item.pendingPostId == post.pendingPostId)) {
+          current = item;
+          return true;
+        }
+        if (item.pendingPostId.isNotEmpty && item.pendingPostId == post.id) {
+          current = item;
+          return true;
+        }
+        return false;
+      });
+      map[post.id] = current == null
+          ? post
+          : post.copyWith(
+              replyCount: post.replyCount > 0
+                  ? post.replyCount
+                  : current!.replyCount,
+              lastReplyAt: post.lastReplyAt > 0
+                  ? post.lastReplyAt
+                  : current!.lastReplyAt,
+              participants: post.participants.isNotEmpty
+                  ? post.participants
+                  : current!.participants,
+            );
+    }
+    final list = map.values.toList()
+      ..sort((a, b) => a.createAt.compareTo(b.createAt));
+    return list;
+  }
+
+  int _asInt(Object? value) {
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    return int.tryParse('$value') ?? 0;
+  }
+
+  Future<void> _disposeSockets() async {
+    await _wsEvents?.cancel();
+    await _wsStatus?.cancel();
+    await _ws?.dispose();
+    _ws = null;
+    _typingPrune?.cancel();
+  }
+}

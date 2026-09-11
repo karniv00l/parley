@@ -1,0 +1,888 @@
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+
+import '../../core/channel_label.dart';
+import '../../core/local_time.dart';
+import '../../core/theme/parley_palette.dart';
+import '../../models/models.dart';
+import '../../state/providers.dart';
+import '../../widgets/auth_image.dart';
+import '../../widgets/avatar.dart';
+import '../../widgets/emoji.dart';
+import '../../widgets/hover.dart';
+import '../../widgets/markdown/mm_markdown.dart';
+import '../../widgets/parley_icon.dart';
+import '../../widgets/skeleton.dart';
+import 'message_timeline.dart';
+
+class MessageRow extends ConsumerWidget {
+  const MessageRow({
+    super.key,
+    required this.post,
+    this.compact = false,
+    this.grouped = false,
+    this.sameAuthor = false,
+  });
+
+  final MmPost post;
+  final bool compact;
+  final bool grouped;
+  final bool sameAuthor;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.colors;
+    final workspace = ref.watch(workspaceControllerProvider);
+    final session = ref.watch(authControllerProvider).session;
+    final user = workspace.users[post.userId];
+    final groups = ReactionGroup.group(post.reactions);
+    final imageUrl = session == null || session.demo || user == null
+        ? null
+        : session.avatarUrl(user.id, lastPictureUpdate: user.lastPictureUpdate);
+
+    if (post.isSystem) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Text(
+          systemMessageText(post, workspace.users),
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontFamily: colors.typography.ui,
+            fontSize: 12.5,
+            color: colors.textMuted,
+          ),
+        ),
+      );
+    }
+
+    final author =
+        user ?? MmUser(id: post.userId, username: 'someone', email: '');
+    final bot = post.showsBotBadge(user);
+    final name = post.authorName(user);
+
+    final avatarSize = compact ? 26.0 : 36.0;
+    return _HoverPost(
+      post: post,
+      compact: compact,
+      tight: grouped || sameAuthor,
+      child: Padding(
+        padding: EdgeInsets.only(
+          top: grouped
+              ? 1
+              : sameAuthor
+              ? 4
+              : (compact ? 8 : 10),
+          bottom: grouped
+              ? 1
+              : sameAuthor
+              ? 2
+              : 4,
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (grouped)
+              _GroupedGutter(time: post.createdAt, width: avatarSize)
+            else if (post.fromWebhook)
+              IntegrationAvatar(
+                size: avatarSize,
+                radius: compact ? 9 : 11,
+                iconUrl: post.overrideIconUrl.isEmpty
+                    ? null
+                    : post.overrideIconUrl,
+              )
+            else
+              InitialsAvatar(
+                user: author,
+                size: avatarSize,
+                radius: compact ? 9 : 11,
+                imageUrl: imageUrl,
+                status: bot ? null : workspace.statuses[author.id] ?? 'offline',
+                presenceBorder: colors.bg,
+              ),
+            SizedBox(width: compact ? 10 : 13),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (!grouped)
+                    Row(
+                      children: [
+                        Text(
+                          name,
+                          style: TextStyle(
+                            fontFamily: colors.typography.ui,
+                            fontSize: compact ? 12.5 : 13.5,
+                            fontWeight: FontWeight.w600,
+                            color: colors.text,
+                            height: 1.15,
+                          ),
+                        ),
+                        if (bot) ...[
+                          const SizedBox(width: 6),
+                          _BotBadge(compact: compact),
+                        ],
+                        const SizedBox(width: 8),
+                        Text(
+                          DateFormat('HH:mm').format(post.createdAt),
+                          style: TextStyle(
+                            fontFamily: colors.typography.mono,
+                            fontSize: compact ? 10.5 : 11,
+                            color: colors.textMuted,
+                            height: 1.15,
+                          ),
+                        ),
+                        if (post.isEdited) ...[
+                          const SizedBox(width: 6),
+                          Text(
+                            '(edited)',
+                            style: TextStyle(
+                              fontFamily: colors.typography.ui,
+                              fontSize: 11,
+                              color: colors.textFaint,
+                              height: 1.15,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  if (!grouped && post.message.trim().isNotEmpty)
+                    const SizedBox(height: 3),
+                  Opacity(
+                    opacity: post.isSending ? 0.55 : 1,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (post.message.trim().isNotEmpty)
+                          MmMarkdown(
+                            data: post.message,
+                            compact: compact,
+                            resolveImageUrl: (src) {
+                              if (src.startsWith('http')) return src;
+                              final base = session?.normalizedUrl ?? '';
+                              if (src.startsWith('/')) return '$base$src';
+                              return src;
+                            },
+                            onChannel: (name) {
+                              final match = workspace.channels.where(
+                                (c) => c.name == name,
+                              );
+                              if (match.isNotEmpty) {
+                                ref
+                                    .read(workspaceControllerProvider.notifier)
+                                    .openChannel(match.first.id);
+                              }
+                            },
+                          ),
+                        for (final attachment in post.attachments)
+                          AttachmentCard(attachment: attachment),
+                        _PostFiles(
+                          post: post,
+                          padTop: post.message.trim().isNotEmpty,
+                        ),
+                        for (final embed in post.embeds)
+                          if (embed.imageUrl.isNotEmpty)
+                            Padding(
+                              padding: EdgeInsets.only(
+                                top: post.message.trim().isNotEmpty ? 10 : 0,
+                              ),
+                              child: AuthImage(
+                                url: embed.imageUrl.startsWith('/')
+                                    ? '${session?.normalizedUrl ?? ''}${embed.imageUrl}'
+                                    : embed.imageUrl,
+                              ),
+                            ),
+                      ],
+                    ),
+                  ),
+                  if (post.isFailed) _FailedSend(post: post),
+                  if (groups.isNotEmpty && !post.isFailed && !post.isSending)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: Wrap(
+                        spacing: 6,
+                        children: [
+                          for (final group in groups)
+                            _ReactionPill(
+                              group: group,
+                              mine:
+                                  session != null &&
+                                  group.reactedBy(session.user.id),
+                              onTap: () => ref
+                                  .read(workspaceControllerProvider.notifier)
+                                  .toggleReaction(post, group.emojiName),
+                            ),
+                          _AddReaction(post: post),
+                        ],
+                      ),
+                    ),
+                  if (post.hasThread && !compact && !post.isFailed)
+                    _ThreadFoot(post: post),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _BotBadge extends StatelessWidget {
+  const _BotBadge({required this.compact});
+
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+      decoration: BoxDecoration(
+        color: colors.input,
+        borderRadius: BorderRadius.circular(3),
+      ),
+      child: Text(
+        'BOT',
+        style: TextStyle(
+          fontFamily: colors.typography.ui,
+          fontSize: compact ? 8.5 : 9,
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0.4,
+          color: colors.textMuted,
+          height: 1.2,
+        ),
+      ),
+    );
+  }
+}
+
+class _HoverPost extends ConsumerStatefulWidget {
+  const _HoverPost({
+    required this.post,
+    required this.child,
+    this.compact = false,
+    this.tight = false,
+  });
+
+  final MmPost post;
+  final Widget child;
+  final bool compact;
+  final bool tight;
+
+  @override
+  ConsumerState<_HoverPost> createState() => _HoverPostState();
+}
+
+class _HoverPostState extends ConsumerState<_HoverPost> {
+  bool _hover = false;
+
+  bool get _canOpenThread {
+    if (widget.compact || widget.post.isFailed) return false;
+    final me = ref.read(authControllerProvider).session?.user.id;
+    return me == null || widget.post.userId != me;
+  }
+
+  void _openThread() {
+    if (!_canOpenThread) return;
+    ref
+        .read(workspaceControllerProvider.notifier)
+        .openThread(widget.post.isRoot ? widget.post.id : widget.post.rootId);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onTap: _canOpenThread ? _openThread : null,
+        child: Container(
+          padding: EdgeInsets.fromLTRB(
+            8,
+            widget.tight ? 1 : 4,
+            8,
+            widget.tight ? 1 : 4,
+          ),
+          decoration: BoxDecoration(
+            color: _hover
+                ? colors.text.withValues(alpha: colors.id.isDark ? 0.045 : 0.04)
+                : Colors.transparent,
+          ),
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              widget.child,
+              if (!widget.post.isFailed && _hover)
+                Positioned(
+                  top: widget.compact ? 0 : 2,
+                  right: 0,
+                  child: _MessageActions(post: widget.post),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MessageActions extends ConsumerWidget {
+  const _MessageActions({required this.post});
+
+  final MmPost post;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.colors;
+    final workspace = ref.watch(workspaceControllerProvider);
+    return Material(
+      color: colors.bgRaised,
+      elevation: 6,
+      shadowColor: colors.shadow,
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        height: 28,
+        padding: const EdgeInsets.symmetric(horizontal: 2),
+        decoration: BoxDecoration(
+          color: colors.bgRaised,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: colors.border),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            HoverIcon(
+              icon: ParleyIconName.react,
+              tooltip: 'Add reaction',
+              size: 26,
+              onTap: () => _pickReaction(context, ref, post),
+            ),
+            HoverIcon(
+              icon: workspace.isFlagged(post.id)
+                  ? ParleyIconName.bookmarkFilled
+                  : ParleyIconName.bookmark,
+              tooltip: workspace.isFlagged(post.id) ? 'Remove saved' : 'Save',
+              size: 26,
+              active: workspace.isFlagged(post.id),
+              onTap: () => ref
+                  .read(workspaceControllerProvider.notifier)
+                  .toggleFlag(post.id),
+            ),
+            HoverIcon(
+              icon: ParleyIconName.reply,
+              tooltip: 'Reply in thread',
+              size: 26,
+              onTap: () => ref
+                  .read(workspaceControllerProvider.notifier)
+                  .openThread(post.isRoot ? post.id : post.rootId),
+            ),
+            HoverIcon(
+              icon: ParleyIconName.more,
+              tooltip: 'More',
+              size: 26,
+              onTap: () => _more(context, post),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _more(BuildContext context, MmPost post) async {
+    final box = context.findRenderObject() as RenderBox?;
+    final overlay =
+        Overlay.of(context).context.findRenderObject() as RenderBox?;
+    if (box == null || overlay == null) return;
+    final origin = box.localToGlobal(Offset.zero, ancestor: overlay);
+    final choice = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromLTRB(
+        origin.dx,
+        origin.dy + box.size.height,
+        overlay.size.width - origin.dx - box.size.width,
+        overlay.size.height - origin.dy,
+      ),
+      items: const [PopupMenuItem(value: 'copy', child: Text('Copy text'))],
+    );
+    if (choice == 'copy' && post.message.isNotEmpty) {
+      await Clipboard.setData(ClipboardData(text: post.message));
+    }
+  }
+}
+
+Future<void> _pickReaction(
+  BuildContext context,
+  WidgetRef ref,
+  MmPost post,
+) async {
+  final box = context.findRenderObject() as RenderBox?;
+  final overlay = Overlay.of(context).context.findRenderObject() as RenderBox?;
+  RelativeRect position = const RelativeRect.fromLTRB(200, 200, 0, 0);
+  if (box != null && overlay != null) {
+    final origin = box.localToGlobal(Offset.zero, ancestor: overlay);
+    position = RelativeRect.fromLTRB(
+      origin.dx,
+      origin.dy + box.size.height,
+      overlay.size.width - origin.dx - box.size.width,
+      overlay.size.height - origin.dy,
+    );
+  }
+  final emoji = await showMenu<String>(
+    context: context,
+    position: position,
+    items: [
+      for (final name in kQuickReactions)
+        PopupMenuItem(value: name, child: Text('${emojiGlyph(name)}  $name')),
+    ],
+  );
+  if (emoji != null) {
+    await ref
+        .read(workspaceControllerProvider.notifier)
+        .toggleReaction(post, emoji);
+  }
+}
+
+class _ThreadFoot extends ConsumerWidget {
+  const _ThreadFoot({required this.post});
+
+  final MmPost post;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.colors;
+    final workspace = ref.watch(workspaceControllerProvider);
+    final people = [
+      for (final id in threadParticipantIds(
+        post,
+        workspace.posts[post.channelId] ?? const [],
+      ))
+        if (workspace.users[id] != null) workspace.users[id]!,
+    ].take(3).toList();
+    final last = post.lastReplyAt > 0
+        ? DateTime.fromMillisecondsSinceEpoch(post.lastReplyAt)
+        : null;
+    return Padding(
+      padding: const EdgeInsets.only(top: 9),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          onTap: () => ref
+              .read(workspaceControllerProvider.notifier)
+              .openThread(post.id),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (people.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: HoverSpreadStack(
+                    childSize: 19,
+                    restStep: 14,
+                    hoverStep: 22,
+                    children: [
+                      for (final user in people)
+                        InitialsAvatar(user: user, size: 19, radius: 6),
+                    ],
+                  ),
+                ),
+              Text(
+                '${post.replyCount} ${post.replyCount == 1 ? 'reply' : 'replies'}',
+                style: TextStyle(
+                  fontFamily: colors.typography.ui,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  color: colors.accent,
+                ),
+              ),
+              if (last != null) ...[
+                const SizedBox(width: 8),
+                Text(
+                  'Last reply ${relativeTime(last)}',
+                  style: TextStyle(
+                    fontFamily: colors.typography.ui,
+                    fontSize: 12,
+                    color: colors.textMuted,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FailedSend extends ConsumerWidget {
+  const _FailedSend({required this.post});
+
+  final MmPost post;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.colors;
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Row(
+        children: [
+          Icon(Icons.error_outline, size: 14, color: colors.alert),
+          const SizedBox(width: 6),
+          Text(
+            'Not delivered',
+            style: TextStyle(
+              fontFamily: colors.typography.ui,
+              fontSize: 12,
+              color: colors.alert,
+            ),
+          ),
+          const SizedBox(width: 10),
+          InkWell(
+            onTap: () => ref
+                .read(workspaceControllerProvider.notifier)
+                .retryMessage(post),
+            child: Text(
+              'Retry',
+              style: TextStyle(
+                fontFamily: colors.typography.ui,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: colors.alert,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _GroupedGutter extends StatefulWidget {
+  const _GroupedGutter({required this.time, required this.width});
+
+  final DateTime time;
+  final double width;
+
+  @override
+  State<_GroupedGutter> createState() => _GroupedGutterState();
+}
+
+class _GroupedGutterState extends State<_GroupedGutter> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: SizedBox(
+        width: widget.width,
+        child: Padding(
+          padding: const EdgeInsets.only(top: 3),
+          child: AnimatedOpacity(
+            opacity: _hover ? 1 : 0,
+            duration: const Duration(milliseconds: 80),
+            child: Text(
+              DateFormat('HH:mm').format(widget.time),
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontFamily: colors.typography.mono,
+                fontSize: 10,
+                color: colors.textFaint,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ReactionPill extends ConsumerStatefulWidget {
+  const _ReactionPill({
+    required this.group,
+    required this.mine,
+    required this.onTap,
+  });
+
+  final ReactionGroup group;
+  final bool mine;
+  final VoidCallback onTap;
+
+  @override
+  ConsumerState<_ReactionPill> createState() => _ReactionPillState();
+}
+
+class _ReactionPillState extends ConsumerState<_ReactionPill> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final workspace = ref.watch(workspaceControllerProvider);
+    final me = ref.watch(authControllerProvider).session?.user.id;
+    final names = [
+      for (final id in widget.group.userIds)
+        if (id == me)
+          'You'
+        else
+          (workspace.users[id]?.displayName ?? 'Someone'),
+    ];
+    final glyph = emojiGlyph(widget.group.emojiName);
+    final tooltip = names.isEmpty
+        ? glyph
+        : names.length == 1
+        ? '${names.first} reacted with $glyph'
+        : '${names.sublist(0, names.length - 1).join(', ')} and ${names.last} reacted with $glyph';
+    final fill = widget.mine
+        ? (_hover ? colors.accent.withValues(alpha: 0.22) : colors.accentMuted)
+        : (_hover
+              ? colors.text.withValues(alpha: colors.id.isDark ? 0.1 : 0.08)
+              : colors.input);
+    return Tooltip(
+      message: tooltip,
+      waitDuration: const Duration(milliseconds: 350),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hover = true),
+        onExit: (_) => setState(() => _hover = false),
+        child: GestureDetector(
+          onTap: widget.onTap,
+          child: Container(
+            height: 28,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            decoration: BoxDecoration(
+              color: fill,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                color: widget.mine
+                    ? colors.accent.withValues(alpha: _hover ? 0.45 : 0.28)
+                    : _hover
+                    ? colors.border
+                    : Colors.transparent,
+              ),
+            ),
+            child: Center(
+              widthFactor: 1,
+              heightFactor: 1,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Text(
+                    glyph,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      height: 1,
+                      leadingDistribution: TextLeadingDistribution.even,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    '${widget.group.count}',
+                    style: TextStyle(
+                      fontFamily: colors.typography.ui,
+                      fontSize: 12,
+                      height: 1,
+                      leadingDistribution: TextLeadingDistribution.even,
+                      fontWeight: FontWeight.w500,
+                      color: widget.mine ? colors.accent : colors.textMuted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AddReaction extends ConsumerStatefulWidget {
+  const _AddReaction({required this.post});
+
+  final MmPost post;
+
+  @override
+  ConsumerState<_AddReaction> createState() => _AddReactionState();
+}
+
+class _AddReactionState extends ConsumerState<_AddReaction> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Tooltip(
+      message: 'Add reaction',
+      waitDuration: const Duration(milliseconds: 350),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hover = true),
+        onExit: (_) => setState(() => _hover = false),
+        child: GestureDetector(
+          onTap: () => _pickReaction(context, ref, widget.post),
+          child: Container(
+            height: 28,
+            padding: const EdgeInsets.symmetric(horizontal: 9),
+            decoration: BoxDecoration(
+              color: _hover
+                  ? colors.text.withValues(alpha: colors.id.isDark ? 0.1 : 0.08)
+                  : colors.input,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                color: _hover ? colors.border : Colors.transparent,
+              ),
+            ),
+            child: Center(
+              widthFactor: 1,
+              heightFactor: 1,
+              child: Text(
+                '+',
+                style: TextStyle(
+                  color: _hover ? colors.text : colors.textMuted,
+                  fontSize: 15,
+                  height: 1,
+                  leadingDistribution: TextLeadingDistribution.even,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PostFiles extends ConsumerWidget {
+  const _PostFiles({required this.post, this.padTop = true});
+
+  final MmPost post;
+  final bool padTop;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final session = ref.watch(authControllerProvider).session;
+    final files = post.files;
+    if (files.isEmpty && post.fileIds.isEmpty) return const SizedBox.shrink();
+    if (files.isEmpty) {
+      return Padding(
+        padding: EdgeInsets.only(top: padTop ? 10 : 0),
+        child: Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final _ in post.fileIds)
+              const ParleyBone(width: 220, height: 140, radius: 12),
+          ],
+        ),
+      );
+    }
+    final images = files.where((f) => f.isImage).toList();
+    final others = files.where((f) => !f.isImage).toList();
+    return Padding(
+      padding: EdgeInsets.only(top: padTop ? 10 : 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (images.isNotEmpty)
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final file in images)
+                  AuthImage(
+                    url: _imageUrl(session, file),
+                    width: images.length == 1 ? 420 : 210,
+                    height: images.length == 1 ? 280 : 160,
+                  ),
+              ],
+            ),
+          if (others.isNotEmpty) ...[
+            if (images.isNotEmpty) const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [for (final file in others) _FileChip(file: file)],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  String _imageUrl(ParleySession? session, MmFileInfo file) {
+    if (session == null) return '';
+    return session.fileUrl(file.id);
+  }
+}
+
+class _FileChip extends ConsumerWidget {
+  const _FileChip({required this.file});
+
+  final MmFileInfo file;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.colors;
+    return InkWell(
+      onTap: () async {
+        final bytes = await ref
+            .read(workspaceControllerProvider.notifier)
+            .downloadFile(file.id);
+        if (bytes == null || !context.mounted) return;
+        final saved = await FilePicker.saveFile(
+          fileName: file.name,
+          bytes: Uint8List.fromList(bytes),
+        );
+        if (saved == null) return;
+        if (!context.mounted) return;
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Saved ${file.name}')));
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: BoxDecoration(
+          color: colors.card,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: colors.border),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.attach_file, size: 14, color: colors.textMuted),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                file.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: colors.typography.ui,
+                  fontSize: 12,
+                  color: colors.text,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              file.prettySize,
+              style: TextStyle(
+                fontFamily: colors.typography.mono,
+                fontSize: 10.5,
+                color: colors.textMuted,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

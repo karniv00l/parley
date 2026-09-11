@@ -1,0 +1,346 @@
+import 'attachment.dart';
+import 'file_info.dart';
+import 'reaction.dart';
+import 'user.dart';
+
+enum PostDelivery { sent, sending, failed }
+
+class MmPost {
+  const MmPost({
+    required this.id,
+    required this.channelId,
+    required this.userId,
+    required this.message,
+    required this.createAt,
+    this.updateAt = 0,
+    this.deleteAt = 0,
+    this.editAt = 0,
+    this.rootId = '',
+    this.parentId = '',
+    this.originalId = '',
+    this.type = '',
+    this.props = const {},
+    this.hashtags = '',
+    this.pendingPostId = '',
+    this.replyCount = 0,
+    this.lastReplyAt = 0,
+    this.participants = const [],
+    this.participantUsers = const [],
+    this.fileIds = const [],
+    this.metadata,
+    this.isFollowing = false,
+    this.delivery = PostDelivery.sent,
+  });
+
+  final String id;
+  final String channelId;
+  final String userId;
+  final String message;
+  final int createAt;
+  final int updateAt;
+  final int deleteAt;
+  final int editAt;
+  final String rootId;
+  final String parentId;
+  final String originalId;
+  final String type;
+  final Map<String, dynamic> props;
+  final String hashtags;
+  final String pendingPostId;
+  final int replyCount;
+  final int lastReplyAt;
+  final List<String> participants;
+  final List<MmUser> participantUsers;
+  final List<String> fileIds;
+  final MmPostMetadata? metadata;
+  final bool isFollowing;
+  final PostDelivery delivery;
+
+  bool get isSending => delivery == PostDelivery.sending;
+  bool get isFailed => delivery == PostDelivery.failed;
+
+  bool get fromWebhook => _propTrue(props['from_webhook']);
+  bool get fromBot => _propTrue(props['from_bot']);
+  bool get isIntegration => fromWebhook || fromBot;
+
+  String get overrideUsername {
+    final raw = props['override_username'];
+    return raw == null ? '' : '$raw'.trim();
+  }
+
+  String get overrideIconUrl {
+    final raw = props['override_icon_url'];
+    return raw == null ? '' : '$raw'.trim();
+  }
+
+  String authorName(MmUser? user) {
+    if (overrideUsername.isNotEmpty && isIntegration) return overrideUsername;
+    if (user != null) return user.displayName;
+    return 'someone';
+  }
+
+  bool showsBotBadge(MmUser? user) => isIntegration || (user?.isBot ?? false);
+
+  bool get isRoot => rootId.isEmpty || rootId == id;
+  bool get isDeleted => deleteAt > 0 || type == 'system_fake_parent_deleted';
+  bool get isSystem => type.startsWith('system_');
+  bool get hasThread => replyCount > 0;
+  bool get isEdited => editAt > 0;
+
+  List<MmReaction> get reactions => metadata?.reactions ?? const [];
+  List<MmFileInfo> get files => metadata?.files ?? const [];
+  List<MmEmbed> get embeds => metadata?.embeds ?? const [];
+  List<MmAttachment> get attachments {
+    final raw = props['attachments'];
+    if (raw is! List) return metadata?.attachments ?? const [];
+    return raw
+        .whereType<Map>()
+        .map((e) => MmAttachment.fromJson(Map<String, dynamic>.from(e)))
+        .toList();
+  }
+
+  DateTime get createdAt =>
+      DateTime.fromMillisecondsSinceEpoch(createAt, isUtc: true).toLocal();
+
+  MmPost copyWith({
+    String? message,
+    int? updateAt,
+    int? deleteAt,
+    int? editAt,
+    int? replyCount,
+    int? lastReplyAt,
+    List<String>? participants,
+    List<MmUser>? participantUsers,
+    List<String>? fileIds,
+    MmPostMetadata? metadata,
+    Map<String, dynamic>? props,
+    bool? isFollowing,
+    PostDelivery? delivery,
+  }) {
+    return MmPost(
+      id: id,
+      channelId: channelId,
+      userId: userId,
+      message: message ?? this.message,
+      createAt: createAt,
+      updateAt: updateAt ?? this.updateAt,
+      deleteAt: deleteAt ?? this.deleteAt,
+      editAt: editAt ?? this.editAt,
+      rootId: rootId,
+      parentId: parentId,
+      originalId: originalId,
+      type: type,
+      props: props ?? this.props,
+      hashtags: hashtags,
+      pendingPostId: pendingPostId,
+      replyCount: replyCount ?? this.replyCount,
+      lastReplyAt: lastReplyAt ?? this.lastReplyAt,
+      participants: participants ?? this.participants,
+      participantUsers: participantUsers ?? this.participantUsers,
+      fileIds: fileIds ?? this.fileIds,
+      metadata: metadata ?? this.metadata,
+      isFollowing: isFollowing ?? this.isFollowing,
+      delivery: delivery ?? this.delivery,
+    );
+  }
+
+  factory MmPost.fromJson(Map<String, dynamic> json) {
+    final metadataJson = json['metadata'];
+    final fileIds = <String>[];
+    final rawIds = json['file_ids'] ?? json['filenames'];
+    if (rawIds is List) {
+      fileIds.addAll(rawIds.map((e) => '$e'));
+    }
+    final participants = <String>[];
+    final participantUsers = <MmUser>[];
+    final rawParts = json['participants'];
+    if (rawParts is List) {
+      for (final p in rawParts) {
+        if (p is String) {
+          participants.add(p);
+        } else if (p is Map && p['id'] != null) {
+          final map = Map<String, dynamic>.from(p);
+          participants.add('${map['id']}');
+          if (map['username'] != null) {
+            participantUsers.add(MmUser.fromJson(map));
+          }
+        }
+      }
+    }
+    return MmPost(
+      id: json['id'] as String? ?? '',
+      channelId: json['channel_id'] as String? ?? '',
+      userId: json['user_id'] as String? ?? '',
+      message: json['message'] as String? ?? '',
+      createAt: _asInt(json['create_at']),
+      updateAt: _asInt(json['update_at']),
+      deleteAt: _asInt(json['delete_at']),
+      editAt: _asInt(json['edit_at']),
+      rootId: json['root_id'] as String? ?? '',
+      parentId: json['parent_id'] as String? ?? '',
+      originalId: json['original_id'] as String? ?? '',
+      type: json['type'] as String? ?? '',
+      props: Map<String, dynamic>.from(json['props'] as Map? ?? const {}),
+      hashtags: json['hashtags'] as String? ?? '',
+      pendingPostId: json['pending_post_id'] as String? ?? '',
+      replyCount: _asInt(json['reply_count']),
+      lastReplyAt: _asInt(json['last_reply_at']),
+      participants: participants,
+      participantUsers: participantUsers,
+      fileIds: fileIds,
+      metadata: metadataJson is Map
+          ? MmPostMetadata.fromJson(Map<String, dynamic>.from(metadataJson))
+          : null,
+      isFollowing: json['is_following'] == true,
+    );
+  }
+}
+
+class MmPostMetadata {
+  const MmPostMetadata({
+    this.reactions = const [],
+    this.files = const [],
+    this.attachments = const [],
+    this.embeds = const [],
+  });
+
+  final List<MmReaction> reactions;
+  final List<MmFileInfo> files;
+  final List<MmAttachment> attachments;
+  final List<MmEmbed> embeds;
+
+  MmPostMetadata copyWith({
+    List<MmReaction>? reactions,
+    List<MmFileInfo>? files,
+  }) {
+    return MmPostMetadata(
+      reactions: reactions ?? this.reactions,
+      files: files ?? this.files,
+      attachments: attachments,
+      embeds: embeds,
+    );
+  }
+
+  factory MmPostMetadata.fromJson(Map<String, dynamic> json) {
+    return MmPostMetadata(
+      reactions: (json['reactions'] as List? ?? const [])
+          .whereType<Map>()
+          .map((e) => MmReaction.fromJson(Map<String, dynamic>.from(e)))
+          .toList(),
+      files: (json['files'] as List? ?? const [])
+          .whereType<Map>()
+          .map((e) => MmFileInfo.fromJson(Map<String, dynamic>.from(e)))
+          .toList(),
+      attachments: (json['attachments'] as List? ?? const [])
+          .whereType<Map>()
+          .map((e) => MmAttachment.fromJson(Map<String, dynamic>.from(e)))
+          .toList(),
+      embeds: (json['embeds'] as List? ?? const [])
+          .whereType<Map>()
+          .map((e) => MmEmbed.fromJson(Map<String, dynamic>.from(e)))
+          .toList(),
+    );
+  }
+}
+
+class MmEmbed {
+  const MmEmbed({this.type = '', this.url = '', this.imageUrl = ''});
+
+  final String type;
+  final String url;
+  final String imageUrl;
+
+  factory MmEmbed.fromJson(Map<String, dynamic> json) {
+    var imageUrl = '';
+    if (json['type'] == 'image') {
+      imageUrl = json['url'] as String? ?? '';
+    }
+    final data = json['data'];
+    if (data is Map) {
+      final images = data['images'];
+      if (images is List && images.isNotEmpty && images.first is Map) {
+        final first = Map<String, dynamic>.from(images.first as Map);
+        imageUrl =
+            first['secure_url'] as String? ??
+            first['url'] as String? ??
+            imageUrl;
+      }
+    }
+    return MmEmbed(
+      type: json['type'] as String? ?? '',
+      url: json['url'] as String? ?? '',
+      imageUrl: imageUrl,
+    );
+  }
+}
+
+class MmPostList {
+  const MmPostList({
+    required this.order,
+    required this.posts,
+    this.nextPostId = '',
+    this.prevPostId = '',
+    this.hasNext = false,
+  });
+
+  final List<String> order;
+  final Map<String, MmPost> posts;
+  final String nextPostId;
+  final String prevPostId;
+  final bool hasNext;
+
+  List<MmPost> get chronological {
+    final list = <MmPost>[];
+    for (final id in order.reversed) {
+      final post = posts[id];
+      if (post != null) list.add(post);
+    }
+    return list;
+  }
+
+  factory MmPostList.fromJson(Map<String, dynamic> json) {
+    final posts = <String, MmPost>{};
+    final raw = json['posts'];
+    if (raw is Map) {
+      raw.forEach((key, value) {
+        if (value is Map) {
+          posts['$key'] = MmPost.fromJson(Map<String, dynamic>.from(value));
+        }
+      });
+    }
+    return MmPostList(
+      order: (json['order'] as List? ?? const []).map((e) => '$e').toList(),
+      posts: posts,
+      nextPostId: json['next_post_id'] as String? ?? '',
+      prevPostId: json['prev_post_id'] as String? ?? '',
+      hasNext: json['has_next'] == true,
+    );
+  }
+}
+
+List<String> threadParticipantIds(MmPost root, Iterable<MmPost> channelPosts) {
+  final ids = <String>[];
+  final seen = <String>{};
+  void add(String id) {
+    if (id.isEmpty || !seen.add(id)) return;
+    ids.add(id);
+  }
+
+  for (final id in root.participants) {
+    add(id);
+  }
+  for (final post in channelPosts) {
+    if (post.isDeleted || post.isSystem) continue;
+    if (post.rootId == root.id) add(post.userId);
+  }
+  return ids;
+}
+
+int _asInt(Object? value) {
+  if (value is int) return value;
+  if (value is num) return value.toInt();
+  return int.tryParse('$value') ?? 0;
+}
+
+bool _propTrue(Object? value) =>
+    value == true || value == 'true' || value == 1 || value == '1';

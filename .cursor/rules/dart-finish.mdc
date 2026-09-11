@@ -1,0 +1,14 @@
+---
+description: Format, fix, and analyze Dart after every code edit
+alwaysApply: true
+---
+
+# Dart finish checklist
+
+After finishing Dart/Flutter edits, always run this sequence and fix any issues it reports:
+
+```bash
+dart format . && dart fix --apply && dart analyze
+```
+
+Do not skip it, and do not declare the edit done until analyze is clean.
