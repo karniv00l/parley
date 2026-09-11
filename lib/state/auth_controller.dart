@@ -214,6 +214,12 @@ class AuthController extends Notifier<AuthState> {
     try {
       await ref.read(databaseProvider).clearAll();
     } catch (_) {}
-    state = const AuthState(phase: AuthPhase.signedOut);
+    final last = await ref.read(sessionStoreProvider).readLastServer();
+    state = AuthState(
+      phase: AuthPhase.signedOut,
+      lastBaseUrl: last.baseUrl,
+      lastLoginId: last.loginId,
+      trustBadCertificates: last.trust,
+    );
   }
 }

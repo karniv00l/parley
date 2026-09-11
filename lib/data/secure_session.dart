@@ -41,13 +41,15 @@ class SecureSessionStore {
   }
 
   Future<void> save(ParleySession session) async {
-    await saveLastServer(
-      baseUrl: session.baseUrl,
-      loginId: session.user.email.isNotEmpty
-          ? session.user.email
-          : session.user.username,
-      trustBadCertificates: session.trustBadCertificates,
-    );
+    if (!session.demo) {
+      await saveLastServer(
+        baseUrl: session.baseUrl,
+        loginId: session.user.email.isNotEmpty
+            ? session.user.email
+            : session.user.username,
+        trustBadCertificates: session.trustBadCertificates,
+      );
+    }
     try {
       await _storage.write(
         key: _sessionKey,

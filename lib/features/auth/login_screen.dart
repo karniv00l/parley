@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../../core/theme/parley_palette.dart';
+import '../../state/auth_controller.dart';
 import '../../state/providers.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -23,10 +24,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   @override
   void initState() {
     super.initState();
-    final auth = ref.read(authControllerProvider);
-    if (auth.lastBaseUrl.isNotEmpty) _url.text = auth.lastBaseUrl;
-    if (auth.lastLoginId.isNotEmpty) _login.text = auth.lastLoginId;
-    _trust = auth.trustBadCertificates;
+    _applyRemembered(ref.read(authControllerProvider));
+  }
+
+  void _applyRemembered(AuthState auth) {
+    if (auth.lastBaseUrl.isNotEmpty && _url.text.isEmpty) {
+      _url.text = auth.lastBaseUrl;
+    }
+    if (auth.lastLoginId.isNotEmpty && _login.text.isEmpty) {
+      _login.text = auth.lastLoginId;
+    }
+    if (!_probed) _trust = auth.trustBadCertificates;
   }
 
   @override
@@ -42,6 +50,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final auth = ref.watch(authControllerProvider);
+    ref.listen(authControllerProvider, (prev, next) {
+      _applyRemembered(next);
+      if (mounted) setState(() {});
+    });
     return Scaffold(
       backgroundColor: colors.bg,
       body: Stack(
