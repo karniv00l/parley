@@ -1,4 +1,3 @@
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:markdown/markdown.dart' as md;
@@ -18,6 +17,7 @@ class MmMarkdown extends StatelessWidget {
     this.resolveImageUrl,
     this.highlight,
     this.compact = false,
+    this.onSurface = false,
   });
 
   final String data;
@@ -26,6 +26,7 @@ class MmMarkdown extends StatelessWidget {
   final String Function(String src)? resolveImageUrl;
   final String? highlight;
   final bool compact;
+  final bool onSurface;
 
   @override
   Widget build(BuildContext context) {
@@ -56,9 +57,9 @@ class MmMarkdown extends StatelessWidget {
         ),
         style: TextStyle(
           fontFamily: colors.typography.ui,
-          fontSize: compact ? 13 : 14,
-          height: 1.4,
-          color: colors.textSecondary,
+          fontSize: compact ? 14 : 14,
+          height: 1.55,
+          color: onSurface ? colors.text : colors.textSecondary,
         ),
       ),
     );
@@ -200,7 +201,7 @@ class MmMarkdown extends StatelessWidget {
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
                 decoration: BoxDecoration(
-                  color: colors.input,
+                  color: colors.wash,
                   borderRadius: BorderRadius.circular(5),
                 ),
                 child: Text(
@@ -208,6 +209,7 @@ class MmMarkdown extends StatelessWidget {
                   style: TextStyle(
                     fontFamily: colors.typography.mono,
                     fontSize: 13,
+                    height: 1,
                     color: colors.text,
                   ),
                 ),
@@ -264,20 +266,24 @@ class MmMarkdown extends StatelessWidget {
       final token = match.group(0)!;
       if (token.startsWith('@')) {
         spans.add(
-          TextSpan(
-            text: token,
-            style: TextStyle(color: colors.accent, fontWeight: FontWeight.w500),
-            recognizer: TapGestureRecognizer()
-              ..onTap = () => onMention?.call(token.substring(1)),
+          WidgetSpan(
+            alignment: PlaceholderAlignment.baseline,
+            baseline: TextBaseline.alphabetic,
+            child: _MentionChip(
+              text: token,
+              onTap: () => onMention?.call(token.substring(1)),
+            ),
           ),
         );
       } else if (token.startsWith('#') || token.startsWith('~')) {
         spans.add(
-          TextSpan(
-            text: token,
-            style: TextStyle(color: colors.accent, fontWeight: FontWeight.w500),
-            recognizer: TapGestureRecognizer()
-              ..onTap = () => onChannel?.call(token.substring(1)),
+          WidgetSpan(
+            alignment: PlaceholderAlignment.baseline,
+            baseline: TextBaseline.alphabetic,
+            child: _ChannelChip(
+              text: token,
+              onTap: () => onChannel?.call(token.substring(1)),
+            ),
           ),
         );
       } else if (token.startsWith(':')) {
@@ -431,17 +437,20 @@ class _CodeFence extends StatelessWidget {
     final label = language.trim().isEmpty ? 'CODE' : language.toUpperCase();
     return Container(
       width: double.infinity,
-      margin: const EdgeInsets.symmetric(vertical: 6),
+      constraints: const BoxConstraints(maxWidth: 560),
+      margin: const EdgeInsets.only(top: 9),
       decoration: BoxDecoration(
-        color: colors.card,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: colors.border),
+        color: colors.diffBg,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: colors.hairline),
       ),
+      clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(10, 7, 8, 7),
+          Container(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+            color: colors.sidebar,
             child: Row(
               children: [
                 Expanded(
@@ -451,9 +460,9 @@ class _CodeFence extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontFamily: colors.typography.mono,
-                      fontSize: 10,
+                      fontSize: 10.5,
                       fontWeight: FontWeight.w500,
-                      letterSpacing: 0.8,
+                      letterSpacing: 0.63,
                       color: colors.textMuted,
                     ),
                   ),
@@ -465,31 +474,22 @@ class _CodeFence extends StatelessWidget {
           ),
           Container(height: 1, color: colors.hairline),
           Padding(
-            padding: const EdgeInsets.fromLTRB(0, 6, 0, 8),
+            padding: const EdgeInsets.fromLTRB(13, 11, 13, 11),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 for (final line in lines)
-                  ColoredBox(
-                    color: isDiff
-                        ? _diffColor(line, colors)
-                        : Colors.transparent,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 1,
-                      ),
-                      child: Text(
-                        line.isEmpty ? ' ' : line,
-                        softWrap: true,
-                        overflow: TextOverflow.fade,
-                        style: TextStyle(
-                          fontFamily: colors.typography.mono,
-                          fontSize: 12.5,
-                          height: 1.45,
-                          color: colors.text,
-                        ),
-                      ),
+                  Text(
+                    line.isEmpty ? ' ' : line,
+                    softWrap: true,
+                    overflow: TextOverflow.fade,
+                    style: TextStyle(
+                      fontFamily: colors.typography.mono,
+                      fontSize: 12.5,
+                      height: 1.7,
+                      color: isDiff
+                          ? _diffTextColor(line, colors)
+                          : colors.textIdle,
                     ),
                   ),
               ],
@@ -500,14 +500,10 @@ class _CodeFence extends StatelessWidget {
     );
   }
 
-  Color _diffColor(String line, ParleyColors colors) {
-    if (line.startsWith('+')) {
-      return colors.success.withValues(alpha: 0.16);
-    }
-    if (line.startsWith('-')) {
-      return colors.alert.withValues(alpha: 0.16);
-    }
-    return Colors.transparent;
+  Color _diffTextColor(String line, ParleyColors colors) {
+    if (line.startsWith('+')) return colors.diffAdd;
+    if (line.startsWith('-')) return colors.diffDel;
+    return colors.diffContext;
   }
 }
 
@@ -628,6 +624,93 @@ class _MarkdownTable extends StatelessWidget {
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+class _MentionChip extends StatefulWidget {
+  const _MentionChip({required this.text, this.onTap});
+
+  final String text;
+  final VoidCallback? onTap;
+
+  @override
+  State<_MentionChip> createState() => _MentionChipState();
+}
+
+class _MentionChipState extends State<_MentionChip> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: ParleyMotion.wash,
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+          decoration: BoxDecoration(
+            color: _hover ? colors.accent : colors.accentMuted,
+            borderRadius: BorderRadius.circular(4),
+          ),
+          child: Text(
+            widget.text,
+            style: TextStyle(
+              fontFamily: colors.typography.ui,
+              fontSize: 14,
+              height: 1.55,
+              fontWeight: FontWeight.w500,
+              color: _hover ? colors.accentOn : colors.accent,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ChannelChip extends StatefulWidget {
+  const _ChannelChip({required this.text, this.onTap});
+
+  final String text;
+  final VoidCallback? onTap;
+
+  @override
+  State<_ChannelChip> createState() => _ChannelChipState();
+}
+
+class _ChannelChipState extends State<_ChannelChip> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: ParleyMotion.wash,
+          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 1),
+          decoration: BoxDecoration(
+            color: _hover ? colors.accentMuted : Colors.transparent,
+            borderRadius: BorderRadius.circular(4),
+          ),
+          child: Text(
+            widget.text,
+            style: TextStyle(
+              fontFamily: colors.typography.ui,
+              fontSize: 14,
+              height: 1.55,
+              color: colors.accent,
+            ),
+          ),
+        ),
       ),
     );
   }

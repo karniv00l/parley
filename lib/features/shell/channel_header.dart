@@ -9,6 +9,7 @@ import '../../widgets/avatar.dart';
 import '../../widgets/channel_glyph.dart';
 import '../../widgets/hover.dart';
 import '../../widgets/parley_icon.dart';
+import '../../widgets/popover.dart';
 
 class ChannelHeader extends ConsumerWidget {
   const ChannelHeader({super.key});
@@ -33,7 +34,7 @@ class ChannelHeader extends ConsumerWidget {
     ];
     final shown = channel?.isDm == true
         ? const <MmUser>[]
-        : people.take(3).toList();
+        : people.take(2).toList();
     final extra = channel?.isDm == true ? 0 : people.length - shown.length;
     final starred = channel != null && workspace.isStarred(channel.id);
     final stats = channel == null ? null : workspace.statsFor(channel.id);
@@ -61,32 +62,47 @@ class ChannelHeader extends ConsumerWidget {
               radius: 9,
               status: workspace.statuses[peer.id],
               presenceBorder: colors.bg,
+              hoverLift: false,
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 9),
           ] else if (channel != null && !channel.isDirect) ...[
-            ChannelGlyph(channel: channel, size: 16),
+            ChannelGlyph(channel: channel, size: 14, color: colors.textMuted),
             const SizedBox(width: 8),
           ],
           Flexible(
-            child: Text(
-              title,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontFamily: colors.typography.display,
-                fontSize: 17,
-                fontWeight: FontWeight.w500,
-                color: colors.text,
+            child: GestureDetector(
+              onTap: channel == null
+                  ? null
+                  : () => _openChannelMenu(context, ref, channel),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: Text(
+                      title,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: colors.typography.display,
+                        fontSize: 17,
+                        height: 1,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: -0.255,
+                        color: colors.text,
+                      ),
+                    ),
+                  ),
+                  if (channel != null) ...[
+                    const SizedBox(width: 8),
+                    ParleyIcon(
+                      ParleyIconName.chevronDown,
+                      size: 14,
+                      color: colors.textMuted,
+                    ),
+                  ],
+                ],
               ),
             ),
           ),
-          if (channel != null) ...[
-            const SizedBox(width: 4),
-            ParleyIcon(
-              ParleyIconName.chevronDown,
-              size: 12,
-              color: colors.textFaint,
-            ),
-          ],
           if (connection.degraded) ...[
             const SizedBox(width: 12),
             Text(
@@ -98,8 +114,8 @@ class ChannelHeader extends ConsumerWidget {
               ),
             ),
           ],
-          const Spacer(),
           if (channel != null && !channel.isDm && stats != null) ...[
+            const SizedBox(width: 12),
             _HeaderStat(
               icon: ParleyIconName.pin,
               value: '${stats.pinnedCount}',
@@ -107,7 +123,7 @@ class ChannelHeader extends ConsumerWidget {
                   ? '1 pinned post'
                   : '${stats.pinnedCount} pinned posts',
             ),
-            _Dot(colors),
+            const SizedBox(width: 12),
             _HeaderStat(
               icon: ParleyIconName.file,
               value: '${stats.filesCount}',
@@ -115,14 +131,14 @@ class ChannelHeader extends ConsumerWidget {
                   ? '1 file'
                   : '${stats.filesCount} files',
             ),
-            _Dot(colors),
+            const SizedBox(width: 12),
             _HeaderStat(
               icon: ParleyIconName.members,
               value: '$memberCount',
               tooltip: memberCount == 1 ? '1 member' : '$memberCount members',
             ),
-            const SizedBox(width: 8),
           ] else if (channel != null && !channel.isDm && people.isNotEmpty) ...[
+            const SizedBox(width: 12),
             _HeaderStat(
               icon: ParleyIconName.members,
               value: '${people.length}',
@@ -130,35 +146,28 @@ class ChannelHeader extends ConsumerWidget {
                   ? '1 member'
                   : '${people.length} members',
             ),
-            const SizedBox(width: 8),
           ],
+          const Spacer(),
           if (shown.isNotEmpty)
             Padding(
-              padding: const EdgeInsets.only(right: 2),
+              padding: const EdgeInsets.only(right: 8),
               child: _MemberStack(shown: shown, extra: extra),
             ),
+          if (channel != null) ...[
+            HoverIcon(
+              icon: ParleyIconName.info,
+              tooltip: 'View info',
+              size: 26,
+              onTap: () => _showInfo(context, channel),
+            ),
+            HoverIcon(
+              icon: ParleyIconName.more,
+              tooltip: 'More',
+              size: 26,
+              onTap: () => _openChannelMenu(context, ref, channel),
+            ),
+          ],
         ],
-      ),
-    );
-  }
-}
-
-class _Dot extends StatelessWidget {
-  const _Dot(this.colors);
-
-  final ParleyColors colors;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 5),
-      child: Text(
-        '·',
-        style: TextStyle(
-          fontFamily: colors.typography.mono,
-          fontSize: 12,
-          color: colors.textFaint,
-        ),
       ),
     );
   }
@@ -181,25 +190,20 @@ class _StarButtonState extends State<_StarButton> {
   Widget build(BuildContext context) {
     final colors = context.colors;
     return Padding(
-      padding: const EdgeInsets.only(right: 6),
+      padding: const EdgeInsets.only(right: 9),
       child: MouseRegion(
         onEnter: (_) => setState(() => _hover = true),
         onExit: (_) => setState(() => _hover = false),
         child: PressScale(
           onTap: widget.onTap,
-          child: AnimatedScale(
-            scale: widget.starred ? 1.08 : 1,
-            duration: const Duration(milliseconds: 180),
-            curve: Curves.easeOutBack,
-            child: ParleyIcon(
-              widget.starred ? ParleyIconName.starFilled : ParleyIconName.star,
-              size: 16,
-              color: widget.starred
-                  ? colors.accent
-                  : _hover
-                  ? colors.text
-                  : colors.textFaint,
-            ),
+          child: ParleyIcon(
+            widget.starred ? ParleyIconName.starFilled : ParleyIconName.star,
+            size: 16,
+            color: widget.starred
+                ? colors.accent
+                : _hover
+                ? colors.text
+                : colors.textMuted,
           ),
         ),
       ),
@@ -226,13 +230,15 @@ class _HeaderStat extends StatelessWidget {
       waitDuration: const Duration(milliseconds: 400),
       child: Row(
         children: [
-          ParleyIcon(icon, size: 13, color: colors.textFaint),
-          const SizedBox(width: 5),
+          ParleyIcon(icon, size: 14, color: colors.textMuted),
+          const SizedBox(width: 4),
           Text(
             value,
             style: TextStyle(
               fontFamily: colors.typography.mono,
               fontSize: 11.5,
+              fontWeight: FontWeight.w500,
+              height: 1,
               color: colors.textMuted,
             ),
           ),
@@ -252,25 +258,30 @@ class _MemberStack extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     return HoverSpreadStack(
-      childSize: 28,
+      childSize: 24,
       restStep: 17,
-      hoverStep: 28,
+      hoverStep: 26,
       children: [
         for (final user in shown)
           Container(
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(12),
+              shape: BoxShape.circle,
               border: Border.all(color: colors.bg, width: 2),
             ),
-            child: InitialsAvatar(user: user, size: 24, radius: 12),
+            child: InitialsAvatar(
+              user: user,
+              size: 24,
+              radius: 12,
+              hoverLift: false,
+            ),
           ),
         if (extra > 0)
           Container(
-            width: 28,
-            height: 28,
+            width: 24,
+            height: 24,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: colors.input,
+              color: colors.wash,
               shape: BoxShape.circle,
               border: Border.all(color: colors.bg, width: 2),
             ),
@@ -279,6 +290,8 @@ class _MemberStack extends StatelessWidget {
               style: TextStyle(
                 fontFamily: colors.typography.ui,
                 fontSize: 9.5,
+                fontWeight: FontWeight.w500,
+                height: 1,
                 color: colors.textMuted,
               ),
             ),
@@ -286,4 +299,101 @@ class _MemberStack extends StatelessWidget {
       ],
     );
   }
+}
+
+Future<void> _openChannelMenu(
+  BuildContext context,
+  WidgetRef ref,
+  MmChannel channel,
+) async {
+  final workspace = ref.read(workspaceControllerProvider);
+  await showParleyMenu(
+    context: context,
+    position: popoverRect(context),
+    children: [
+      ParleyMenuRow(
+        item: ParleyMenuItem(
+          icon: ParleyIconName.info,
+          label: 'View info',
+          onTap: () {
+            Navigator.of(context).pop();
+            _showInfo(context, channel);
+          },
+        ),
+      ),
+      ParleyMenuRow(
+        item: ParleyMenuItem(
+          icon: ParleyIconName.mute,
+          label: workspace.isStarred(channel.id)
+              ? 'Notification preferences'
+              : channel.muted
+              ? 'Unmute channel'
+              : 'Notification preferences',
+          onTap: () {
+            Navigator.of(context).pop();
+            ref
+                .read(workspaceControllerProvider.notifier)
+                .toggleMute(channel.id);
+          },
+        ),
+      ),
+      const ParleyMenuRow(
+        item: ParleyMenuItem(
+          icon: ParleyIconName.drafts,
+          label: 'Edit channel header',
+        ),
+      ),
+      const ParleyMenuDivider(),
+      const ParleyMenuRow(
+        item: ParleyMenuItem(icon: ParleyIconName.folder, label: 'Move to…'),
+      ),
+      const ParleyMenuRow(
+        item: ParleyMenuItem(
+          icon: ParleyIconName.close,
+          label: 'Leave channel',
+          danger: true,
+        ),
+      ),
+    ],
+  );
+}
+
+void _showInfo(BuildContext context, MmChannel channel) {
+  final colors = context.colors;
+  showParleyPopover(
+    context: context,
+    position: popoverRect(context),
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            channel.title,
+            style: TextStyle(
+              fontFamily: colors.typography.ui,
+              fontSize: 13.5,
+              fontWeight: FontWeight.w600,
+              color: colors.text,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            channel.purpose.isNotEmpty
+                ? channel.purpose
+                : channel.header.isNotEmpty
+                ? channel.header
+                : 'No channel purpose yet.',
+            style: TextStyle(
+              fontFamily: colors.typography.ui,
+              fontSize: 12.5,
+              height: 1.45,
+              color: colors.textMuted,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }

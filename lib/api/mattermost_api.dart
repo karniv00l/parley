@@ -132,7 +132,17 @@ class MattermostApi {
   Future<List<Map<String, dynamic>>> channelMembersUnreads(
     String userId,
   ) async {
-    return _getList('/api/v4/users/$userId/channel_members');
+    const pageSize = 200;
+    final all = <Map<String, dynamic>>[];
+    for (var page = 0; ; page++) {
+      final chunk = await _getList(
+        '/api/v4/users/$userId/channel_members',
+        query: {'page': page, 'per_page': pageSize},
+      );
+      all.addAll(chunk);
+      if (chunk.length < pageSize) break;
+    }
+    return all;
   }
 
   Future<MmChannel> channel(String id) async {
@@ -411,9 +421,15 @@ class MattermostApi {
     }
   }
 
-  Future<List<Map<String, dynamic>>> _getList(String path) async {
+  Future<List<Map<String, dynamic>>> _getList(
+    String path, {
+    Map<String, dynamic>? query,
+  }) async {
     try {
-      final response = await dio.get<List<dynamic>>(path);
+      final response = await dio.get<List<dynamic>>(
+        path,
+        queryParameters: query,
+      );
       return (response.data ?? const [])
           .whereType<Map>()
           .map((e) => Map<String, dynamic>.from(e))

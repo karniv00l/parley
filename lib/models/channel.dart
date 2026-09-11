@@ -8,12 +8,15 @@ class MmChannel {
     this.header = '',
     this.purpose = '',
     this.lastPostAt = 0,
+    this.lastRootPostAt = 0,
     this.totalMsgCount = 0,
+    this.totalMsgCountRoot = 0,
     this.deleteAt = 0,
     this.msgCount = 0,
     this.mentionCount = 0,
     this.unread = false,
     this.muted = false,
+    this.lastViewedAt = 0,
   });
 
   final String id;
@@ -24,12 +27,15 @@ class MmChannel {
   final String header;
   final String purpose;
   final int lastPostAt;
+  final int lastRootPostAt;
   final int totalMsgCount;
+  final int totalMsgCountRoot;
   final int deleteAt;
   final int msgCount;
   final int mentionCount;
   final bool unread;
   final bool muted;
+  final int lastViewedAt;
 
   bool get isDm => type == 'D';
   bool get isGm => type == 'G';
@@ -49,7 +55,10 @@ class MmChannel {
     bool? unread,
     bool? muted,
     int? lastPostAt,
+    int? lastRootPostAt,
     int? totalMsgCount,
+    int? totalMsgCountRoot,
+    int? lastViewedAt,
   }) {
     return MmChannel(
       id: id,
@@ -60,12 +69,15 @@ class MmChannel {
       header: header,
       purpose: purpose,
       lastPostAt: lastPostAt ?? this.lastPostAt,
+      lastRootPostAt: lastRootPostAt ?? this.lastRootPostAt,
       totalMsgCount: totalMsgCount ?? this.totalMsgCount,
+      totalMsgCountRoot: totalMsgCountRoot ?? this.totalMsgCountRoot,
       deleteAt: deleteAt,
       msgCount: msgCount ?? this.msgCount,
       mentionCount: mentionCount ?? this.mentionCount,
       unread: unread ?? this.unread,
       muted: muted ?? this.muted,
+      lastViewedAt: lastViewedAt ?? this.lastViewedAt,
     );
   }
 
@@ -79,9 +91,11 @@ class MmChannel {
       header: json['header'] as String? ?? '',
       purpose: json['purpose'] as String? ?? '',
       lastPostAt: _asInt(json['last_post_at']),
+      lastRootPostAt: _asInt(json['last_root_post_at']),
       totalMsgCount: _asInt(json['total_msg_count']),
+      totalMsgCountRoot: _asInt(json['total_msg_count_root']),
       deleteAt: _asInt(json['delete_at']),
-      msgCount: _asInt(json['msg_count'] ?? json['total_msg_count']),
+      msgCount: _asInt(json['msg_count']),
       mentionCount: _asInt(json['mention_count']),
       muted: _isMuted(json['notify_props']),
     );

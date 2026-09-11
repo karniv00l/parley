@@ -141,34 +141,104 @@ class _ComposerState extends ConsumerState<Composer> {
             : 'Message #${channel.name}');
     final theirTime = noteToSelf ? null : nowInTimeZone(peer?.timezone.iana);
 
+    if (widget.rootId != null) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(14, 8, 14, 18),
+        child: Column(
+          children: [
+            Container(
+              padding: const EdgeInsets.fromLTRB(13, 11, 13, 11),
+              decoration: BoxDecoration(
+                color: colors.composer,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: colors.composerBorder),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _controller,
+                      focusNode: _focus,
+                      minLines: 1,
+                      maxLines: 4,
+                      style: TextStyle(
+                        fontFamily: colors.typography.ui,
+                        fontSize: 14,
+                        height: 1,
+                        color: colors.text,
+                      ),
+                      onChanged: (_) => ref
+                          .read(workspaceControllerProvider.notifier)
+                          .typingInComposer(parentId: widget.rootId ?? ''),
+                      decoration: InputDecoration(
+                        hintText: placeholder,
+                        hintStyle: TextStyle(
+                          color: colors.textMuted,
+                          fontSize: 14,
+                          height: 1,
+                        ),
+                        border: InputBorder.none,
+                        isDense: true,
+                        contentPadding: EdgeInsets.zero,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  _SendButton(onTap: _send, compact: true),
+                ],
+              ),
+            ),
+            const SizedBox(height: 9),
+            Row(
+              children: [
+                _MiniSwitch(
+                  value: workspace.alsoSendToChannel,
+                  onChanged: (v) => ref
+                      .read(workspaceControllerProvider.notifier)
+                      .setAlsoSend(v),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Also send to ${_alsoSendLabel(workspace, channel, me)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: colors.typography.ui,
+                      fontSize: 11,
+                      height: 1,
+                      color: colors.textMuted,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+    }
+
     return Padding(
-      padding: EdgeInsets.fromLTRB(
-        widget.rootId == null ? 20 : 12,
-        4,
-        widget.rootId == null ? 20 : 12,
-        widget.rootId == null ? 12 : 8,
-      ),
+      padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
       child: Column(
         children: [
           if (peer != null && theirTime != null)
             Padding(
-              padding: const EdgeInsets.only(left: 2, bottom: 8),
+              padding: const EdgeInsets.only(left: 0, bottom: 6),
               child: Row(
                 children: [
-                  Icon(
-                    isNightHour(theirTime)
-                        ? Icons.nightlight_round
-                        : Icons.wb_sunny_outlined,
-                    size: 13,
+                  ParleyIcon(
+                    ParleyIconName.clock,
+                    size: 12,
                     color: colors.textMuted,
                   ),
-                  const SizedBox(width: 6),
+                  const SizedBox(width: 9),
                   Text(
                     'The time for ${peer.shortName} is ${DateFormat('h:mm a').format(theirTime)}',
                     style: TextStyle(
                       fontFamily: colors.typography.ui,
                       fontSize: 12,
-                      height: 1.3,
+                      height: 1,
                       color: colors.textMuted,
                     ),
                   ),
@@ -177,16 +247,17 @@ class _ComposerState extends ConsumerState<Composer> {
             ),
           if (workspace.pendingFor(widget.rootId).isNotEmpty)
             Padding(
-              padding: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.only(bottom: 10),
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: Wrap(
-                  spacing: 6,
+                  spacing: 10,
                   children: [
                     for (final file in workspace.pendingFor(widget.rootId))
-                      InputChip(
-                        label: Text(file.name),
-                        onDeleted: () => ref
+                      _PendingTile(
+                        name: file.name,
+                        size: file.prettySize,
+                        onRemove: () => ref
                             .read(workspaceControllerProvider.notifier)
                             .removePendingFile(file.id),
                       ),
@@ -197,8 +268,8 @@ class _ComposerState extends ConsumerState<Composer> {
           Container(
             decoration: BoxDecoration(
               color: colors.composer,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: colors.border),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: colors.composerBorder),
             ),
             child: Column(
               children: [
@@ -218,28 +289,43 @@ class _ComposerState extends ConsumerState<Composer> {
                       .typingInComposer(parentId: widget.rootId ?? ''),
                   decoration: InputDecoration(
                     hintText: placeholder,
-                    hintStyle: TextStyle(color: colors.textFaint),
+                    hintStyle: TextStyle(color: colors.textMuted),
                     border: InputBorder.none,
-                    contentPadding: const EdgeInsets.fromLTRB(14, 10, 14, 2),
+                    contentPadding: const EdgeInsets.fromLTRB(14, 12, 14, 4),
                   ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 0, 8, 7),
+                  padding: const EdgeInsets.fromLTRB(10, 4, 10, 9),
                   child: Row(
                     children: [
-                      _tool(colors, 'B', () => _wrap('**')),
-                      _tool(colors, '{ }', () => _wrap('`'), mono: true),
-                      _tool(colors, '@', () => _wrap('@', ' ')),
-                      IconButton(
-                        tooltip: 'Attach',
-                        onPressed: _attach,
-                        icon: Icon(
-                          Icons.attach_file,
-                          size: 16,
-                          color: colors.textMuted,
-                        ),
-                        visualDensity: VisualDensity.compact,
+                      _tool(
+                        colors,
+                        'B',
+                        () => _wrap('**'),
+                        weight: FontWeight.w700,
                       ),
+                      _tool(
+                        colors,
+                        'I',
+                        () => _wrap('_'),
+                        italic: true,
+                        size: 15,
+                      ),
+                      _tool(colors, 'S', () => _wrap('~~'), strike: true),
+                      _divider(colors),
+                      _iconTool(ParleyIconName.attach, _attach),
+                      _tool(
+                        colors,
+                        '</>',
+                        () => _wrap('```\n', '\n```'),
+                        mono: true,
+                        size: 12,
+                      ),
+                      _iconTool(ParleyIconName.quote, () => _wrap('> ')),
+                      _iconTool(ParleyIconName.list, () => _wrap('- ')),
+                      _divider(colors),
+                      _tool(colors, '@', () => _wrap('@', ' ')),
+                      _iconTool(ParleyIconName.smile, () => _wrap(':', ':')),
                       const Spacer(),
                       _SendButton(onTap: _send),
                     ],
@@ -248,34 +334,24 @@ class _ComposerState extends ConsumerState<Composer> {
               ],
             ),
           ),
-          if (widget.rootId != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Also send to ${_alsoSendLabel(workspace, channel, me)}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: colors.typography.ui,
-                        fontSize: 11.5,
-                        color: colors.textMuted,
-                      ),
-                    ),
-                  ),
-                  _MiniSwitch(
-                    value: workspace.alsoSendToChannel,
-                    onChanged: (v) => ref
-                        .read(workspaceControllerProvider.notifier)
-                        .setAlsoSend(v),
-                  ),
-                ],
-              ),
-            ),
         ],
       ),
+    );
+  }
+
+  Widget _divider(ParleyColors colors) {
+    return Container(
+      width: 1,
+      height: 18,
+      margin: const EdgeInsets.symmetric(horizontal: 5),
+      color: colors.hairline,
+    );
+  }
+
+  Widget _iconTool(ParleyIconName icon, VoidCallback onTap) {
+    return _ComposerTool(
+      onTap: onTap,
+      child: ParleyIcon(icon, size: 15, color: context.colors.textMuted),
     );
   }
 
@@ -284,6 +360,10 @@ class _ComposerState extends ConsumerState<Composer> {
     String label,
     VoidCallback onTap, {
     bool mono = false,
+    bool italic = false,
+    bool strike = false,
+    FontWeight weight = FontWeight.w400,
+    double size = 14,
   }) {
     return _ComposerTool(
       onTap: onTap,
@@ -291,7 +371,10 @@ class _ComposerState extends ConsumerState<Composer> {
         label,
         style: TextStyle(
           fontFamily: mono ? colors.typography.mono : colors.typography.ui,
-          fontSize: 14,
+          fontSize: size,
+          fontWeight: weight,
+          fontStyle: italic ? FontStyle.italic : FontStyle.normal,
+          decoration: strike ? TextDecoration.lineThrough : null,
           color: colors.textMuted,
         ),
       ),
@@ -344,15 +427,14 @@ class _MiniSwitch extends StatelessWidget {
     return GestureDetector(
       onTap: () => onChanged(!value),
       child: SizedBox(
-        width: 28,
-        height: 16,
+        width: 26,
+        height: 14,
         child: Stack(
           children: [
             Container(
               decoration: BoxDecoration(
-                color: value ? colors.accent : colors.input,
+                color: value ? colors.accentMuted : colors.wash,
                 borderRadius: BorderRadius.circular(8),
-                border: value ? null : Border.all(color: colors.border),
               ),
             ),
             AnimatedAlign(
@@ -360,12 +442,12 @@ class _MiniSwitch extends StatelessWidget {
               curve: Curves.easeOut,
               alignment: value ? Alignment.centerRight : Alignment.centerLeft,
               child: Padding(
-                padding: const EdgeInsets.all(1.5),
+                padding: const EdgeInsets.all(2),
                 child: Container(
-                  width: 13,
-                  height: 13,
+                  width: 10,
+                  height: 10,
                   decoration: BoxDecoration(
-                    color: value ? colors.accentOn : colors.textMuted,
+                    color: value ? colors.accent : colors.textMuted,
                     shape: BoxShape.circle,
                   ),
                 ),
@@ -415,10 +497,75 @@ class _ComposerToolState extends State<_ComposerTool> {
   }
 }
 
+class _PendingTile extends StatelessWidget {
+  const _PendingTile({
+    required this.name,
+    required this.size,
+    required this.onRemove,
+  });
+
+  final String name;
+  final String size;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Container(
+      width: 96,
+      height: 96,
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(
+        color: colors.wash,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: colors.hairline),
+      ),
+      child: Stack(
+        children: [
+          Center(
+            child: Text(
+              '$name\n$size',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontFamily: colors.typography.mono,
+                fontSize: 10,
+                height: 1.3,
+                color: colors.textMuted,
+              ),
+            ),
+          ),
+          Positioned(
+            top: 0,
+            right: 0,
+            child: GestureDetector(
+              onTap: onRemove,
+              child: Container(
+                width: 20,
+                height: 20,
+                decoration: BoxDecoration(
+                  color: colors.text,
+                  shape: BoxShape.circle,
+                ),
+                alignment: Alignment.center,
+                child: ParleyIcon(
+                  ParleyIconName.close,
+                  size: 10,
+                  color: colors.bg,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _SendButton extends StatefulWidget {
-  const _SendButton({required this.onTap});
+  const _SendButton({required this.onTap, this.compact = false});
 
   final VoidCallback onTap;
+  final bool compact;
 
   @override
   State<_SendButton> createState() => _SendButtonState();
@@ -436,36 +583,24 @@ class _SendButtonState extends State<_SendButton> {
       child: PressScale(
         onTap: widget.onTap,
         child: AnimatedScale(
-          scale: _hover ? 1.06 : 1,
-          duration: const Duration(milliseconds: 140),
+          scale: widget.compact ? 1 : (_hover ? 1.06 : 1),
+          duration: ParleyMotion.wash,
           curve: Curves.easeOut,
-          child: AnimatedSlide(
-            offset: _hover ? const Offset(0, -1 / 30) : Offset.zero,
-            duration: const Duration(milliseconds: 140),
-            curve: Curves.easeOut,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 140),
-              width: 30,
-              height: 30,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: colors.accent,
-                borderRadius: BorderRadius.circular(9),
-                boxShadow: _hover
-                    ? [
-                        BoxShadow(
-                          color: colors.accent.withValues(alpha: 0.35),
-                          blurRadius: 10,
-                          offset: const Offset(0, 2),
-                        ),
-                      ]
-                    : const [],
-              ),
-              child: ParleyIcon(
-                ParleyIconName.send,
-                size: 14,
-                color: colors.accentOn,
-              ),
+          child: AnimatedContainer(
+            duration: ParleyMotion.wash,
+            width: widget.compact ? 26 : 30,
+            height: widget.compact ? 26 : 30,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: widget.compact
+                  ? colors.wash
+                  : (_hover ? colors.sendHover : colors.accent),
+              borderRadius: BorderRadius.circular(widget.compact ? 8 : 9),
+            ),
+            child: ParleyIcon(
+              ParleyIconName.send,
+              size: widget.compact ? 13 : 15,
+              color: widget.compact ? colors.text : colors.accentOn,
             ),
           ),
         ),

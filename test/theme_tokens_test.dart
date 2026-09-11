@@ -32,5 +32,19 @@ void main() {
     expect(ParleySpacing.titleBar, 42);
     expect(ParleySpacing.sidebar, 256);
     expect(ParleySpacing.thread, 334);
+    expect(ParleySpacing.header, 56);
+  });
+
+  test('graphite warm tokens match the 1d mock', () {
+    const colors = ParleyColors.graphiteWarm;
+    expect(colors.bg.toARGB32(), const Color(0xFF1A1917).toARGB32());
+    expect(colors.sidebar.toARGB32(), const Color(0xFF1C1B19).toARGB32());
+    expect(colors.accent.toARGB32(), const Color(0xFFE8A33D).toARGB32());
+    expect(colors.textIdle.toARGB32(), const Color(0xFFC5BFB3).toARGB32());
+    expect(colors.textMuted.toARGB32(), const Color(0xFF9A9488).toARGB32());
+    expect(colors.channelTab.toARGB32(), const Color(0xFF221F1C).toARGB32());
+    expect(colors.sendHover.toARGB32(), const Color(0xFFF2B357).toARGB32());
+    expect(colors.dnd.toARGB32(), const Color(0xFFA8324A).toARGB32());
+    expect(colors.typography.display, 'Instrument Sans');
   });
 }

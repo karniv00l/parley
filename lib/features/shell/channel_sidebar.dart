@@ -8,8 +8,8 @@ import '../../state/providers.dart';
 import '../../state/workspace_controller.dart';
 import '../../widgets/avatar.dart';
 import '../../widgets/channel_glyph.dart';
-import '../../widgets/hover.dart';
 import '../../widgets/parley_icon.dart';
+import '../../widgets/popover.dart';
 import '../../widgets/skeleton.dart';
 import '../../widgets/typing_dots.dart';
 import '../../widgets/unread_badge.dart';
@@ -35,78 +35,71 @@ class ChannelSidebar extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SizedBox(
-                height: ParleySpacing.header,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(15, 0, 10, 0),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: GestureDetector(
-                          onTap: workspace.teams.length > 1
-                              ? () => _pickTeam(context, ref)
-                              : null,
-                          child: Row(
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  workspace.team?.displayName ?? 'Parley',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontFamily: colors.typography.ui,
-                                    fontSize: 16,
-                                    height: 1.2,
-                                    fontWeight: FontWeight.w600,
-                                    letterSpacing: -0.2,
-                                    color: colors.text,
-                                  ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 15, 14, 12),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: GestureDetector(
+                        onTap: () => _pickTeam(context, ref),
+                        child: Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                workspace.team?.displayName ?? 'Parley',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontFamily: colors.typography.ui,
+                                  fontSize: 16,
+                                  height: 1.2,
+                                  fontWeight: FontWeight.w600,
+                                  letterSpacing: -0.24,
+                                  color: colors.text,
                                 ),
                               ),
-                              const SizedBox(width: 4),
-                              ParleyIcon(
-                                ParleyIconName.chevronDown,
-                                size: 12,
-                                color: colors.textMuted,
-                              ),
-                            ],
-                          ),
+                            ),
+                            const SizedBox(width: 7),
+                            ParleyIcon(
+                              ParleyIconName.chevronDown,
+                              size: 14,
+                              color: colors.textMuted,
+                            ),
+                          ],
                         ),
                       ),
-                      _IconWash(
-                        icon: ParleyIconName.plus,
-                        tooltip: 'Jump to',
-                        onTap: () => ref
-                            .read(workspaceControllerProvider.notifier)
-                            .setSearchOpen(true),
-                      ),
-                    ],
-                  ),
+                    ),
+                    const SizedBox(width: 9),
+                    _WashButton(
+                      icon: ParleyIconName.plus,
+                      onTap: () => ref
+                          .read(workspaceControllerProvider.notifier)
+                          .setSearchOpen(true),
+                    ),
+                  ],
                 ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 0, 10, 10),
-                child: _JumpField(
+                const SizedBox(height: 12),
+                _JumpField(
                   onTap: () => ref
                       .read(workspaceControllerProvider.notifier)
                       .setSearchOpen(true),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
           Expanded(
             child: workspace.channels.isEmpty
                 ? const SidebarListSkeleton()
                 : ListView(
-                    padding: const EdgeInsets.fromLTRB(7, 0, 7, 8),
+                    padding: const EdgeInsets.fromLTRB(7, 2, 7, 8),
                     children: [
                       _ShortcutRow(
                         icon: ParleyIconName.threads,
                         label: 'Threads',
                         count: workspace.threadCount,
+                        alert: workspace.threadCount > 0,
                         selected: rail == RailSection.threads,
                         onTap: () => ref
                             .read(workspaceControllerProvider.notifier)
@@ -149,7 +142,11 @@ class ChannelSidebar extends ConsumerWidget {
                           for (final channel in unread)
                             _ChannelRow(channel: channel),
                         ],
-                        _label(colors, 'Channels'),
+                        _label(
+                          colors,
+                          'Channels',
+                          trailing: '${channels.length}',
+                        ),
                         for (final channel in channels.where(
                           (c) => !unread.contains(c),
                         ))
@@ -168,18 +165,35 @@ class ChannelSidebar extends ConsumerWidget {
     );
   }
 
-  Widget _label(ParleyColors colors, String text) {
+  Widget _label(ParleyColors colors, String text, {String? trailing}) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 10, 8, 6),
-      child: Text(
-        text.toUpperCase(),
-        style: TextStyle(
-          fontFamily: colors.typography.ui,
-          fontSize: 10.5,
-          fontWeight: FontWeight.w500,
-          letterSpacing: 0.84,
-          color: colors.textMuted,
-        ),
+      padding: const EdgeInsets.fromLTRB(8, 15, 8, 6),
+      child: Row(
+        children: [
+          Text(
+            text.toUpperCase(),
+            style: TextStyle(
+              fontFamily: colors.typography.ui,
+              fontSize: 10.5,
+              fontWeight: FontWeight.w500,
+              letterSpacing: 0.84,
+              height: 1,
+              color: colors.textMuted,
+            ),
+          ),
+          if (trailing != null) ...[
+            const Spacer(),
+            Text(
+              trailing,
+              style: TextStyle(
+                fontFamily: colors.typography.ui,
+                fontSize: 11,
+                height: 1,
+                color: colors.textMuted,
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -197,37 +211,42 @@ class ChannelSidebar extends ConsumerWidget {
       ),
     );
   }
-
-  Future<void> _pickTeam(BuildContext context, WidgetRef ref) async {
-    final workspace = ref.read(workspaceControllerProvider);
-    final team = await showMenu<MmTeam>(
-      context: context,
-      position: const RelativeRect.fromLTRB(80, 80, 0, 0),
-      items: [
-        for (final team in workspace.teams)
-          PopupMenuItem(value: team, child: Text(team.displayName)),
-      ],
-    );
-    if (team != null) {
-      await ref.read(workspaceControllerProvider.notifier).selectTeam(team);
-    }
-  }
 }
 
-class _IconWash extends StatelessWidget {
-  const _IconWash({
-    required this.icon,
-    required this.tooltip,
-    required this.onTap,
-  });
+class _WashButton extends StatefulWidget {
+  const _WashButton({required this.icon, required this.onTap});
 
   final ParleyIconName icon;
-  final String tooltip;
   final VoidCallback onTap;
 
   @override
+  State<_WashButton> createState() => _WashButtonState();
+}
+
+class _WashButtonState extends State<_WashButton> {
+  bool _hover = false;
+
+  @override
   Widget build(BuildContext context) {
-    return HoverIcon(icon: icon, tooltip: tooltip, onTap: onTap, size: 26);
+    final colors = context.colors;
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: ParleyMotion.wash,
+          width: 26,
+          height: 26,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: _hover ? colors.washHover : colors.wash,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: ParleyIcon(widget.icon, size: 15, color: colors.text),
+        ),
+      ),
+    );
   }
 }
 
@@ -252,15 +271,12 @@ class _JumpFieldState extends State<_JumpField> {
       child: GestureDetector(
         onTap: widget.onTap,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 130),
+          duration: ParleyMotion.wash,
           height: 32,
           padding: const EdgeInsets.symmetric(horizontal: 10),
           decoration: BoxDecoration(
-            color: _hover ? colors.rowActive : colors.input,
+            color: _hover ? colors.washHover : colors.wash,
             borderRadius: BorderRadius.circular(9),
-            border: Border.all(
-              color: _hover ? colors.border : Colors.transparent,
-            ),
           ),
           child: Row(
             children: [
@@ -275,6 +291,7 @@ class _JumpFieldState extends State<_JumpField> {
                 style: TextStyle(
                   fontFamily: colors.typography.ui,
                   fontSize: 12.5,
+                  height: 1,
                   color: colors.textMuted,
                 ),
               ),
@@ -285,7 +302,8 @@ class _JumpFieldState extends State<_JumpField> {
                   fontFamily: colors.typography.mono,
                   fontSize: 10.5,
                   fontWeight: FontWeight.w500,
-                  color: colors.textFaint,
+                  height: 1,
+                  color: colors.textMuted,
                 ),
               ),
             ],
@@ -303,6 +321,7 @@ class _ShortcutRow extends StatelessWidget {
     required this.onTap,
     this.count = 0,
     this.selected = false,
+    this.alert = false,
   });
 
   final ParleyIconName icon;
@@ -310,6 +329,7 @@ class _ShortcutRow extends StatelessWidget {
   final VoidCallback onTap;
   final int count;
   final bool selected;
+  final bool alert;
 
   @override
   Widget build(BuildContext context) {
@@ -319,7 +339,7 @@ class _ShortcutRow extends StatelessWidget {
       onTap: onTap,
       child: Row(
         children: [
-          ParleyIcon(icon, size: 15, color: colors.textFaint),
+          ParleyIcon(icon, size: 15, color: colors.textMuted),
           const SizedBox(width: 9),
           Expanded(
             child: Text(
@@ -329,12 +349,13 @@ class _ShortcutRow extends StatelessWidget {
               style: TextStyle(
                 fontFamily: colors.typography.ui,
                 fontSize: 13.5,
-                fontWeight: count > 0 ? FontWeight.w600 : FontWeight.w400,
-                color: count > 0 || selected ? colors.text : colors.textMuted,
+                height: 1,
+                fontWeight: FontWeight.w400,
+                color: colors.textIdle,
               ),
             ),
           ),
-          if (count > 0) UnreadBadge(count: count),
+          if (count > 0) UnreadBadge(count: count, alert: alert, muted: !alert),
         ],
       ),
     );
@@ -370,8 +391,7 @@ class _HoverTileState extends State<_HoverTile> {
         child: GestureDetector(
           onTap: widget.onTap,
           child: Container(
-            clipBehavior: Clip.none,
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
             decoration: BoxDecoration(
               color: widget.selected
                   ? colors.rowActive
@@ -420,8 +440,9 @@ class _ThreadRow extends ConsumerWidget {
             InitialsAvatar(
               user: author,
               size: 20,
-              radius: 7,
+              radius: 10,
               status: workspace.statuses[author.id],
+              presenceBorder: colors.sidebar,
             )
           else if (channel != null)
             ChannelGlyph(channel: channel)
@@ -429,7 +450,7 @@ class _ThreadRow extends ConsumerWidget {
             ParleyIcon(
               ParleyIconName.threads,
               size: 16,
-              color: colors.textFaint,
+              color: colors.textMuted,
             ),
           const SizedBox(width: 9),
           Expanded(
@@ -505,7 +526,7 @@ class _DraftRow extends ConsumerWidget {
             ParleyIcon(
               ParleyIconName.drafts,
               size: 15,
-              color: colors.textFaint,
+              color: colors.textMuted,
             ),
           const SizedBox(width: 9),
           Expanded(
@@ -564,6 +585,7 @@ class _ChannelRow extends ConsumerWidget {
               size: 20,
               radius: 10,
               status: workspace.statuses[user.id] ?? 'offline',
+              presenceBorder: colors.sidebar,
               imageUrl: session == null || session.demo
                   ? null
                   : session.avatarUrl(
@@ -576,7 +598,7 @@ class _ChannelRow extends ConsumerWidget {
               channel: channel,
               color: mention
                   ? colors.alert
-                  : (selected ? colors.accent : colors.textFaint),
+                  : (selected ? colors.accent : colors.textMuted),
             ),
           const SizedBox(width: 9),
           Expanded(
@@ -587,19 +609,20 @@ class _ChannelRow extends ConsumerWidget {
               style: TextStyle(
                 fontFamily: colors.typography.ui,
                 fontSize: 13.5,
+                height: 1,
                 fontWeight: (channel.unread || mention)
                     ? FontWeight.w600
                     : FontWeight.w400,
                 color: (channel.unread || mention || selected)
                     ? colors.text
-                    : colors.textMuted,
+                    : colors.textIdle,
               ),
             ),
           ),
           if (typing)
             const Padding(
               padding: EdgeInsets.only(left: 6),
-              child: TypingDots(size: 3.5),
+              child: TypingDots(size: 5),
             ),
           if (channel.muted)
             Padding(
@@ -607,15 +630,60 @@ class _ChannelRow extends ConsumerWidget {
               child: ParleyIcon(
                 ParleyIconName.mute,
                 size: 13,
-                color: colors.textFaint,
+                color: colors.textMuted,
               ),
             ),
           if (mention)
             UnreadBadge(count: channel.mentionCount, alert: true)
           else if (channel.msgCount > 0 || channel.unread)
-            UnreadBadge(count: channel.msgCount > 0 ? channel.msgCount : 1),
+            UnreadBadge(
+              count: channel.msgCount > 0 ? channel.msgCount : 1,
+              alert: true,
+            ),
         ],
       ),
     );
   }
+}
+
+Future<void> _pickTeam(BuildContext context, WidgetRef ref) async {
+  final workspace = ref.read(workspaceControllerProvider);
+  await showParleyMenu(
+    context: context,
+    position: popoverRect(context),
+    children: [
+      for (final team in workspace.teams)
+        ParleyMenuRow(
+          item: ParleyMenuItem(
+            icon: ParleyIconName.workspace,
+            label: team.displayName,
+            subtitle: team.id == workspace.team?.id ? 'Current team' : null,
+            onTap: () {
+              Navigator.of(context).pop();
+              ref.read(workspaceControllerProvider.notifier).selectTeam(team);
+            },
+          ),
+        ),
+      if (workspace.teams.length > 1) const ParleyMenuDivider(),
+      const ParleyMenuRow(
+        item: ParleyMenuItem(
+          icon: ParleyIconName.invite,
+          label: 'Invite people',
+          subtitle: 'Add or invite people to the team',
+        ),
+      ),
+      const ParleyMenuRow(
+        item: ParleyMenuItem(
+          icon: ParleyIconName.settings,
+          label: 'Team settings',
+        ),
+      ),
+      const ParleyMenuRow(
+        item: ParleyMenuItem(
+          icon: ParleyIconName.members,
+          label: 'Manage members',
+        ),
+      ),
+    ],
+  );
 }

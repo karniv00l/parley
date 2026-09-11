@@ -9,6 +9,7 @@ import '../../core/local_time.dart';
 import '../../core/theme/parley_palette.dart';
 import '../../models/models.dart';
 import '../../state/providers.dart';
+import '../../state/workspace_controller.dart';
 import '../../widgets/auth_image.dart';
 import '../../widgets/avatar.dart';
 import '../../widgets/emoji.dart';
@@ -73,13 +74,13 @@ class MessageRow extends ConsumerWidget {
           top: grouped
               ? 1
               : sameAuthor
-              ? 4
-              : (compact ? 8 : 10),
+              ? 3
+              : (compact ? 0 : 16),
           bottom: grouped
               ? 1
               : sameAuthor
-              ? 2
-              : 4,
+              ? 0
+              : 0,
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -108,6 +109,30 @@ class MessageRow extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (!grouped && post.isPinned)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: Row(
+                        children: [
+                          ParleyIcon(
+                            ParleyIconName.pin,
+                            size: 12,
+                            color: colors.textMuted,
+                          ),
+                          const SizedBox(width: 7),
+                          Text(
+                            'Pinned',
+                            style: TextStyle(
+                              fontFamily: colors.typography.ui,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w500,
+                              height: 1,
+                              color: colors.textMuted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   if (!grouped)
                     Row(
                       children: [
@@ -115,10 +140,10 @@ class MessageRow extends ConsumerWidget {
                           name,
                           style: TextStyle(
                             fontFamily: colors.typography.ui,
-                            fontSize: compact ? 12.5 : 13.5,
+                            fontSize: compact ? 13.5 : 13.5,
                             fontWeight: FontWeight.w600,
                             color: colors.text,
-                            height: 1.15,
+                            height: 1,
                           ),
                         ),
                         if (bot) ...[
@@ -130,50 +155,63 @@ class MessageRow extends ConsumerWidget {
                           DateFormat('HH:mm').format(post.createdAt),
                           style: TextStyle(
                             fontFamily: colors.typography.mono,
-                            fontSize: compact ? 10.5 : 11,
+                            fontSize: 11,
                             color: colors.textMuted,
-                            height: 1.15,
+                            height: 1,
                           ),
                         ),
-                        if (post.isEdited) ...[
-                          const SizedBox(width: 6),
-                          Text(
-                            '(edited)',
-                            style: TextStyle(
-                              fontFamily: colors.typography.ui,
-                              fontSize: 11,
-                              color: colors.textFaint,
-                              height: 1.15,
+                        if (post.isUrgent) ...[
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.fromLTRB(5, 3, 5, 3),
+                            decoration: BoxDecoration(
+                              color: colors.alert.withValues(alpha: 0.16),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: Text(
+                              'URGENT',
+                              style: TextStyle(
+                                fontFamily: colors.typography.ui,
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: 0.67,
+                                height: 1,
+                                color: colors.alert,
+                              ),
                             ),
                           ),
                         ],
                       ],
                     ),
                   if (!grouped && post.message.trim().isNotEmpty)
-                    const SizedBox(height: 3),
+                    const SizedBox(height: 5),
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       if (post.message.trim().isNotEmpty)
-                        MmMarkdown(
-                          data: post.message,
-                          compact: compact,
-                          resolveImageUrl: (src) {
-                            if (src.startsWith('http')) return src;
-                            final base = session?.normalizedUrl ?? '';
-                            if (src.startsWith('/')) return '$base$src';
-                            return src;
-                          },
-                          onChannel: (name) {
-                            final match = workspace.channels.where(
-                              (c) => c.name == name,
-                            );
-                            if (match.isNotEmpty) {
-                              ref
-                                  .read(workspaceControllerProvider.notifier)
-                                  .openChannel(match.first.id);
-                            }
-                          },
+                        _MessageBody(
+                          post: post,
+                          child: MmMarkdown(
+                            data: post.message,
+                            compact: compact,
+                            onSurface: !compact,
+                            resolveImageUrl: (src) {
+                              if (src.startsWith('http')) return src;
+                              final base = session?.normalizedUrl ?? '';
+                              if (src.startsWith('/')) return '$base$src';
+                              return src;
+                            },
+                            onChannel: (name) {
+                              final match = workspace.channels.where(
+                                (c) => c.name == name,
+                              );
+                              if (match.isNotEmpty) {
+                                ref
+                                    .read(workspaceControllerProvider.notifier)
+                                    .openChannel(match.first.id);
+                              }
+                            },
+                          ),
                         ),
                       for (final attachment in post.attachments)
                         AttachmentCard(attachment: attachment),
@@ -224,6 +262,49 @@ class MessageRow extends ConsumerWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _MessageBody extends StatelessWidget {
+  const _MessageBody({required this.post, required this.child});
+
+  final MmPost post;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        child,
+        if (post.isEdited)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ParleyIcon(
+                  ParleyIconName.drafts,
+                  size: 11,
+                  color: colors.textMuted,
+                ),
+                const SizedBox(width: 3),
+                Text(
+                  'Edited',
+                  style: TextStyle(
+                    fontFamily: colors.typography.ui,
+                    fontSize: 11,
+                    fontStyle: FontStyle.italic,
+                    height: 1,
+                    color: colors.textMuted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
     );
   }
 }
@@ -340,49 +421,62 @@ class _MessageActions extends ConsumerWidget {
     final workspace = ref.watch(workspaceControllerProvider);
     return Material(
       color: colors.bgRaised,
-      elevation: 6,
-      shadowColor: colors.shadow,
-      borderRadius: BorderRadius.circular(8),
+      elevation: 0,
+      borderRadius: BorderRadius.circular(10),
       child: Container(
-        height: 28,
-        padding: const EdgeInsets.symmetric(horizontal: 2),
+        padding: const EdgeInsets.all(3),
         decoration: BoxDecoration(
           color: colors.bgRaised,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: colors.border),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: colors.hairline),
+          boxShadow: [
+            BoxShadow(
+              color: colors.shadow.withValues(alpha: 0.45),
+              blurRadius: 14,
+              offset: const Offset(0, 4),
+            ),
+          ],
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
+            _QuickEmoji(label: '👍', name: '+1', post: post),
+            _QuickEmoji(label: '✅', name: 'white_check_mark', post: post),
             HoverIcon(
               icon: ParleyIconName.react,
               tooltip: 'Add reaction',
-              size: 26,
+              size: 28,
               onTap: () => _pickReaction(context, ref, post),
+            ),
+            Container(
+              width: 1,
+              height: 18,
+              margin: const EdgeInsets.symmetric(horizontal: 2),
+              color: colors.hairline,
+            ),
+            HoverIcon(
+              icon: ParleyIconName.reply,
+              tooltip: 'Reply in thread',
+              size: 28,
+              onTap: () => ref
+                  .read(workspaceControllerProvider.notifier)
+                  .openThread(post.isRoot ? post.id : post.rootId),
             ),
             HoverIcon(
               icon: workspace.isFlagged(post.id)
                   ? ParleyIconName.bookmarkFilled
                   : ParleyIconName.bookmark,
               tooltip: workspace.isFlagged(post.id) ? 'Remove saved' : 'Save',
-              size: 26,
+              size: 28,
               active: workspace.isFlagged(post.id),
               onTap: () => ref
                   .read(workspaceControllerProvider.notifier)
                   .toggleFlag(post.id),
             ),
             HoverIcon(
-              icon: ParleyIconName.reply,
-              tooltip: 'Reply in thread',
-              size: 26,
-              onTap: () => ref
-                  .read(workspaceControllerProvider.notifier)
-                  .openThread(post.isRoot ? post.id : post.rootId),
-            ),
-            HoverIcon(
               icon: ParleyIconName.more,
               tooltip: 'More',
-              size: 26,
+              size: 28,
               onTap: () => _more(context, post),
             ),
           ],
@@ -410,6 +504,52 @@ class _MessageActions extends ConsumerWidget {
     if (choice == 'copy' && post.message.isNotEmpty) {
       await Clipboard.setData(ClipboardData(text: post.message));
     }
+  }
+}
+
+class _QuickEmoji extends ConsumerStatefulWidget {
+  const _QuickEmoji({
+    required this.label,
+    required this.name,
+    required this.post,
+  });
+
+  final String label;
+  final String name;
+  final MmPost post;
+
+  @override
+  ConsumerState<_QuickEmoji> createState() => _QuickEmojiState();
+}
+
+class _QuickEmojiState extends ConsumerState<_QuickEmoji> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
+        onTap: () => ref
+            .read(workspaceControllerProvider.notifier)
+            .toggleReaction(widget.post, widget.name),
+        child: AnimatedScale(
+          scale: _hover ? 1.2 : 1,
+          duration: const Duration(milliseconds: 130),
+          child: SizedBox(
+            width: 28,
+            height: 28,
+            child: Center(
+              child: Text(
+                widget.label,
+                style: const TextStyle(fontSize: 14, height: 1),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -464,8 +604,9 @@ class _ThreadFoot extends ConsumerWidget {
     final last = post.lastReplyAt > 0
         ? DateTime.fromMillisecondsSinceEpoch(post.lastReplyAt)
         : null;
+    final following = workspace.isFollowing(post.id);
     return Padding(
-      padding: const EdgeInsets.only(top: 9),
+      padding: const EdgeInsets.only(top: 10),
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
         child: GestureDetector(
@@ -481,10 +622,15 @@ class _ThreadFoot extends ConsumerWidget {
                   child: HoverSpreadStack(
                     childSize: 19,
                     restStep: 14,
-                    hoverStep: 22,
+                    hoverStep: 23,
                     children: [
                       for (final user in people)
-                        InitialsAvatar(user: user, size: 19, radius: 6),
+                        InitialsAvatar(
+                          user: user,
+                          size: 19,
+                          radius: 10,
+                          hoverLift: false,
+                        ),
                     ],
                   ),
                 ),
@@ -493,7 +639,7 @@ class _ThreadFoot extends ConsumerWidget {
                 style: TextStyle(
                   fontFamily: colors.typography.ui,
                   fontSize: 12,
-                  fontWeight: FontWeight.w500,
+                  height: 1,
                   color: colors.accent,
                 ),
               ),
@@ -504,10 +650,41 @@ class _ThreadFoot extends ConsumerWidget {
                   style: TextStyle(
                     fontFamily: colors.typography.ui,
                     fontSize: 12,
+                    height: 1,
                     color: colors.textMuted,
                   ),
                 ),
               ],
+              const SizedBox(width: 8),
+              GestureDetector(
+                onTap: () => ref
+                    .read(workspaceControllerProvider.notifier)
+                    .toggleFollowing(post.id),
+                child: Container(
+                  height: 24,
+                  padding: const EdgeInsets.symmetric(horizontal: 9),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: following ? colors.accentMuted : colors.wash,
+                    borderRadius: BorderRadius.circular(7),
+                    border: following
+                        ? Border.all(
+                            color: colors.accent.withValues(alpha: 0.3),
+                          )
+                        : null,
+                  ),
+                  child: Text(
+                    following ? 'Following' : 'Follow',
+                    style: TextStyle(
+                      fontFamily: colors.typography.ui,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w500,
+                      height: 1,
+                      color: following ? colors.accent : colors.text,
+                    ),
+                  ),
+                ),
+              ),
             ],
           ),
         ),
@@ -585,13 +762,16 @@ class _GroupedGutterState extends State<_GroupedGutter> {
           child: AnimatedOpacity(
             opacity: _hover ? 1 : 0,
             duration: const Duration(milliseconds: 80),
-            child: Text(
-              DateFormat('HH:mm').format(widget.time),
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontFamily: colors.typography.mono,
-                fontSize: 10,
-                color: colors.textFaint,
+            child: Transform.translate(
+              offset: const Offset(-8, 0),
+              child: Text(
+                DateFormat('HH:mm').format(widget.time),
+                textAlign: TextAlign.right,
+                style: TextStyle(
+                  fontFamily: colors.typography.mono,
+                  fontSize: 10,
+                  color: colors.textMuted,
+                ),
               ),
             ),
           ),
@@ -638,10 +818,8 @@ class _ReactionPillState extends ConsumerState<_ReactionPill> {
         ? '${names.first} reacted with $glyph'
         : '${names.sublist(0, names.length - 1).join(', ')} and ${names.last} reacted with $glyph';
     final fill = widget.mine
-        ? (_hover ? colors.accent.withValues(alpha: 0.22) : colors.accentMuted)
-        : (_hover
-              ? colors.text.withValues(alpha: colors.id.isDark ? 0.1 : 0.08)
-              : colors.input);
+        ? (_hover ? colors.accent.withValues(alpha: 0.24) : colors.accentMuted)
+        : (_hover ? colors.washHover : colors.wash);
     return Tooltip(
       message: tooltip,
       waitDuration: const Duration(milliseconds: 350),
@@ -652,18 +830,25 @@ class _ReactionPillState extends ConsumerState<_ReactionPill> {
         child: GestureDetector(
           onTap: widget.onTap,
           child: Container(
-            height: 28,
-            padding: const EdgeInsets.symmetric(horizontal: 8),
+            height: 26,
+            padding: const EdgeInsets.symmetric(horizontal: 9),
             decoration: BoxDecoration(
               color: fill,
               borderRadius: BorderRadius.circular(8),
-              border: Border.all(
-                color: widget.mine
-                    ? colors.accent.withValues(alpha: _hover ? 0.45 : 0.28)
-                    : _hover
-                    ? colors.border
-                    : Colors.transparent,
-              ),
+              boxShadow: widget.mine
+                  ? [
+                      BoxShadow(
+                        color: colors.accent.withValues(
+                          alpha: _hover ? 0.45 : 0.3,
+                        ),
+                      ),
+                    ]
+                  : null,
+              border: widget.mine
+                  ? null
+                  : Border.all(
+                      color: _hover ? colors.border : Colors.transparent,
+                    ),
             ),
             child: Center(
               widthFactor: 1,
@@ -675,18 +860,19 @@ class _ReactionPillState extends ConsumerState<_ReactionPill> {
                   Text(
                     glyph,
                     style: const TextStyle(
-                      fontSize: 16,
+                      fontSize: 13,
                       height: 1,
                       leadingDistribution: TextLeadingDistribution.even,
                     ),
                   ),
-                  const SizedBox(width: 4),
+                  const SizedBox(width: 5),
                   Text(
                     '${widget.group.count}',
                     style: TextStyle(
                       fontFamily: colors.typography.ui,
-                      fontSize: 12,
+                      fontSize: 11.5,
                       height: 1,
+                      fontFeatures: const [FontFeature.tabularFigures()],
                       leadingDistribution: TextLeadingDistribution.even,
                       fontWeight: FontWeight.w500,
                       color: widget.mine ? colors.accent : colors.textMuted,
@@ -727,29 +913,17 @@ class _AddReactionState extends ConsumerState<_AddReaction> {
         child: GestureDetector(
           onTap: () => _pickReaction(context, ref, widget.post),
           child: Container(
-            height: 28,
-            padding: const EdgeInsets.symmetric(horizontal: 9),
+            width: 26,
+            height: 26,
             decoration: BoxDecoration(
-              color: _hover
-                  ? colors.text.withValues(alpha: colors.id.isDark ? 0.1 : 0.08)
-                  : colors.input,
+              color: _hover ? colors.washHover : colors.wash,
               borderRadius: BorderRadius.circular(8),
-              border: Border.all(
-                color: _hover ? colors.border : Colors.transparent,
-              ),
             ),
-            child: Center(
-              widthFactor: 1,
-              heightFactor: 1,
-              child: Text(
-                '+',
-                style: TextStyle(
-                  color: _hover ? colors.text : colors.textMuted,
-                  fontSize: 15,
-                  height: 1,
-                  leadingDistribution: TextLeadingDistribution.even,
-                ),
-              ),
+            alignment: Alignment.center,
+            child: ParleyIcon(
+              ParleyIconName.react,
+              size: 14,
+              color: _hover ? colors.text : colors.textMuted,
             ),
           ),
         ),
@@ -840,6 +1014,16 @@ class _FileChip extends ConsumerWidget {
           bytes: Uint8List.fromList(bytes),
         );
         if (saved == null) return;
+        ref
+            .read(workspaceControllerProvider.notifier)
+            .recordDownload(
+              DownloadItem(
+                id: file.id,
+                name: file.name,
+                size: file.size,
+                image: file.isImage,
+              ),
+            );
         if (!context.mounted) return;
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text('Saved ${file.name}')));

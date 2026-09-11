@@ -3,10 +3,16 @@ import 'package:flutter/material.dart';
 import '../core/theme/parley_palette.dart';
 
 class UnreadBadge extends StatelessWidget {
-  const UnreadBadge({super.key, required this.count, this.alert = false});
+  const UnreadBadge({
+    super.key,
+    required this.count,
+    this.alert = false,
+    this.muted = false,
+  });
 
   final int count;
   final bool alert;
+  final bool muted;
 
   @override
   Widget build(BuildContext context) {
@@ -18,7 +24,12 @@ class UnreadBadge extends StatelessWidget {
         fontFamily: colors.typography.mono,
         fontSize: 10.5,
         fontWeight: FontWeight.w500,
-        color: alert ? colors.alert : colors.accent,
+        height: 1,
+        color: alert
+            ? colors.alert
+            : muted
+            ? colors.textMuted
+            : colors.alert,
       ),
     );
   }
@@ -30,11 +41,11 @@ class MentionDot extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 7,
-      height: 7,
+      width: 6,
+      height: 6,
       decoration: BoxDecoration(
         color: context.colors.alert,
-        shape: BoxShape.circle,
+        borderRadius: BorderRadius.circular(4),
       ),
     );
   }

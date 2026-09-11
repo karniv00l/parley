@@ -8,7 +8,7 @@ class ChannelGlyph extends StatelessWidget {
   const ChannelGlyph({
     super.key,
     required this.channel,
-    this.size = 16,
+    this.size = 14,
     this.color,
   });
 
@@ -19,28 +19,18 @@ class ChannelGlyph extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final tint = color ?? colors.textFaint;
-    Widget glyph;
-    if (channel.isGm) {
-      glyph = ParleyIcon(ParleyIconName.members, size: size, color: tint);
-    } else if (channel.isPrivate) {
-      glyph = ParleyIcon(ParleyIconName.lock, size: size, color: tint);
-    } else {
-      glyph = Text(
-        '#',
-        style: TextStyle(
-          fontFamily: colors.typography.ui,
-          fontSize: size - 2,
-          fontWeight: FontWeight.w500,
-          color: tint,
-          height: 1,
-        ),
-      );
-    }
+    final tint = color ?? colors.textMuted;
+    final icon = channel.isGm
+        ? ParleyIconName.members
+        : channel.isPrivate
+        ? ParleyIconName.lock
+        : ParleyIconName.globe;
     return SizedBox(
       width: size,
       height: size,
-      child: Center(child: glyph),
+      child: Center(
+        child: ParleyIcon(icon, size: size, color: tint),
+      ),
     );
   }
 }
@@ -49,8 +39,8 @@ Color presenceColor(String? status, ParleyColors colors) {
   return switch (status) {
     'online' => colors.presence,
     'away' => colors.accent,
-    'dnd' => colors.alert,
-    _ => colors.textFaint,
+    'dnd' => colors.dnd,
+    _ => colors.textMuted,
   };
 }
 
@@ -67,7 +57,7 @@ class PresenceDot extends StatelessWidget {
   const PresenceDot({
     super.key,
     required this.status,
-    this.size = 7,
+    this.size = 9,
     this.border,
   });
 
@@ -79,22 +69,36 @@ class PresenceDot extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final offline = status == null || status == 'offline';
-    final dot = Container(
+    final away = status == 'away';
+    final inner = Container(
       width: size,
       height: size,
+      alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: offline ? Colors.transparent : presenceColor(status, colors),
+        color: offline
+            ? (border ?? colors.sidebar)
+            : presenceColor(status, colors),
         shape: BoxShape.circle,
         border: offline
-            ? Border.all(color: colors.textFaint, width: 1.4)
+            ? Border.all(color: colors.textMuted, width: 1.9)
             : null,
+        boxShadow: border == null
+            ? null
+            : [BoxShadow(color: border!, spreadRadius: 1.8)],
       ),
+      child: away
+          ? ParleyIcon(
+              ParleyIconName.clock,
+              size: size * 0.7,
+              color: Colors.white,
+            )
+          : null,
     );
-    if (border == null) return dot;
+    if (border == null) return inner;
     return Container(
-      padding: const EdgeInsets.all(2),
       decoration: BoxDecoration(color: border, shape: BoxShape.circle),
-      child: dot,
+      padding: const EdgeInsets.all(1.8),
+      child: inner,
     );
   }
 }
