@@ -99,12 +99,29 @@ class _ParleyAppState extends ConsumerState<ParleyApp> with WindowListener {
       if (next.phase == AuthPhase.signedOut) {
         _bootstrappedUser = null;
         _seenPostIds.clear();
+        unawaited(_desktop?.clearAll());
         unawaited(ref.read(workspaceControllerProvider.notifier).reset());
       }
     });
 
     ref.listen(workspaceControllerProvider, (prev, next) {
       _desktop?.setUnread(next.mentionTotal);
+      if (next.focused && next.selectedChannelId != null) {
+        unawaited(_desktop?.clearChannel(next.selectedChannelId!));
+      }
+      if (prev != null) {
+        final unreadBefore = {
+          for (final channel in prev.channels)
+            if (channel.unread || channel.mentionCount > 0) channel.id,
+        };
+        for (final channel in next.channels) {
+          if (unreadBefore.contains(channel.id) &&
+              !channel.unread &&
+              channel.mentionCount == 0) {
+            unawaited(_desktop?.clearChannel(channel.id));
+          }
+        }
+      }
       final incoming = <MmPost>[
         for (final posts in next.posts.values)
           for (final post in posts)

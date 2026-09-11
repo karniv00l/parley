@@ -13,6 +13,8 @@ class DesktopServices {
   final void Function(String channelId, String? rootId) onOpenPost;
 
   bool _ready = false;
+  final Map<String, LocalNotification> _byPost = {};
+  final Map<String, Set<String>> _byChannel = {};
 
   Future<void> start() async {
     if (!Platform.isMacOS || _ready) return;
@@ -45,8 +47,36 @@ class DesktopServices {
       onOpenPost(post.channelId, post.rootId.isEmpty ? null : post.rootId);
       onShow();
     };
+    _byPost[post.id] = notification;
+    _byChannel.putIfAbsent(post.channelId, () => {}).add(post.id);
     await notification.show();
   }
 
-  Future<void> dispose() async {}
+  Future<void> clearChannel(String channelId) async {
+    final ids = _byChannel.remove(channelId);
+    if (ids == null) return;
+    for (final id in ids) {
+      await _close(_byPost.remove(id));
+    }
+  }
+
+  Future<void> clearAll() async {
+    final pending = List<LocalNotification>.from(_byPost.values);
+    _byPost.clear();
+    _byChannel.clear();
+    for (final notification in pending) {
+      await _close(notification);
+    }
+  }
+
+  Future<void> _close(LocalNotification? notification) async {
+    if (notification == null) return;
+    try {
+      await notification.close();
+    } catch (_) {}
+  }
+
+  Future<void> dispose() async {
+    await clearAll();
+  }
 }

@@ -745,7 +745,6 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       pendingPostId: pendingId,
       fileIds: fileIds,
       metadata: files.isEmpty ? null : MmPostMetadata(files: files),
-      delivery: PostDelivery.sending,
     );
     _upsertPost(optimistic);
     state = state.copyWith(
