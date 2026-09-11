@@ -1,0 +1,38 @@
+name: Analyze
+
+env:
+  FLUTTER_VERSION: "3.47.2"
+  FLUTTER_CACHE_KEY: flutter-linux-3.47.2
+  FLUTTER_PUB_CACHE_KEY: flutter-pub-linux-3.47.2
+
+concurrency:
+  group: ${{ github.ref }}-analyze
+  cancel-in-progress: true
+
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master]
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          cache: true
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache-key: ${{ env.FLUTTER_CACHE_KEY }}
+          pub-cache-key: ${{ env.FLUTTER_PUB_CACHE_KEY }}-${{ hashFiles('pubspec.lock') }}
+      - run: flutter pub get
+      - name: Format
+        run: dart format --set-exit-if-changed .
+      - name: Analyze Dart
+        uses: zgosalvez/github-actions-analyze-dart@v5
+        with:
+          fail-on-infos: true
+          fail-on-warnings: true

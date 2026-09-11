@@ -1,0 +1,151 @@
+import 'dart:convert';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../core/theme/parley_palette.dart';
+import '../models/session.dart';
+
+class SecureSessionStore {
+  SecureSessionStore({FlutterSecureStorage? storage})
+    : _storage = storage ?? _createStorage();
+
+  static const _sessionKey = 'parley.session';
+  static const _themeKey = 'parley.theme';
+  static const _draftPrefix = 'parley.draft.';
+  static const _lastUrlKey = 'parley.lastBaseUrl';
+  static const _lastLoginKey = 'parley.lastLoginId';
+  static const _lastTrustKey = 'parley.lastTrust';
+
+  final FlutterSecureStorage _storage;
+
+  static FlutterSecureStorage _createStorage() {
+    return const FlutterSecureStorage(
+      iOptions: IOSOptions(accountName: 'Parley'),
+      mOptions: MacOsOptions(
+        accountName: 'Parley',
+        usesDataProtectionKeychain: false,
+      ),
+      aOptions: AndroidOptions(
+        storageNamespace: 'parley',
+        preferencesKeyPrefix: 'parley',
+      ),
+      webOptions: WebOptions(
+        dbName: 'ParleyEncryptedStorage',
+        publicKey: 'Parley',
+      ),
+      wOptions: WindowsOptions(),
+      lOptions: LinuxOptions(),
+    );
+  }
+
+  Future<void> save(ParleySession session) async {
+    if (!session.demo) {
+      await saveLastServer(
+        baseUrl: session.baseUrl,
+        loginId: session.user.email.isNotEmpty
+            ? session.user.email
+            : session.user.username,
+        trustBadCertificates: session.trustBadCertificates,
+      );
+    }
+    try {
+      await _storage.write(
+        key: _sessionKey,
+        value: jsonEncode(session.toJson()),
+      );
+      await _forgetPlaintextSession();
+    } on PlatformException {
+      // Stay signed in for this process; last server is still remembered.
+    }
+  }
+
+  Future<ParleySession?> read() async {
+    try {
+      final raw = await _storage.read(key: _sessionKey);
+      if (raw == null || raw.isEmpty) return null;
+      await _forgetPlaintextSession();
+      return ParleySession.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+    } on PlatformException {
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> clear() async {
+    await _forgetPlaintextSession();
+    try {
+      await _storage.delete(key: _sessionKey);
+    } on PlatformException {
+      // Token may already be gone; last server is kept.
+    }
+  }
+
+  Future<void> saveLastServer({
+    required String baseUrl,
+    required String loginId,
+    required bool trustBadCertificates,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_lastUrlKey, baseUrl);
+    await prefs.setString(_lastLoginKey, loginId);
+    await prefs.setBool(_lastTrustKey, trustBadCertificates);
+  }
+
+  Future<({String baseUrl, String loginId, bool trust})>
+  readLastServer() async {
+    final prefs = await SharedPreferences.getInstance();
+    return (
+      baseUrl: prefs.getString(_lastUrlKey) ?? '',
+      loginId: prefs.getString(_lastLoginKey) ?? '',
+      trust: prefs.getBool(_lastTrustKey) ?? false,
+    );
+  }
+
+  Future<void> _forgetPlaintextSession() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_sessionKey);
+  }
+
+  Future<void> saveTheme(ParleyPaletteId id) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_themeKey, id.name);
+  }
+
+  Future<ParleyPaletteId> readTheme() async {
+    final prefs = await SharedPreferences.getInstance();
+    final name = prefs.getString(_themeKey);
+    return ParleyPaletteId.values.firstWhere(
+      (e) => e.name == name,
+      orElse: () => ParleyPaletteId.graphiteWarm,
+    );
+  }
+
+  Future<void> saveDraft(String channelId, String text) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (text.trim().isEmpty) {
+      await prefs.remove('$_draftPrefix$channelId');
+    } else {
+      await prefs.setString('$_draftPrefix$channelId', text);
+    }
+  }
+
+  Future<String> readDraft(String channelId) async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString('$_draftPrefix$channelId') ?? '';
+  }
+
+  Future<Map<String, String>> readDrafts() async {
+    final prefs = await SharedPreferences.getInstance();
+    final out = <String, String>{};
+    for (final key in prefs.getKeys()) {
+      if (!key.startsWith(_draftPrefix)) continue;
+      final text = prefs.getString(key) ?? '';
+      if (text.trim().isEmpty) continue;
+      out[key.substring(_draftPrefix.length)] = text;
+    }
+    return out;
+  }
+}
