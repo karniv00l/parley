@@ -16,6 +16,25 @@ void main() {
     );
   });
 
+  test('isUnauthorized is only 401 and 403', () {
+    expect(
+      const MmException('expired', statusCode: 401).isUnauthorized,
+      isTrue,
+    );
+    expect(
+      const MmException('forbidden', statusCode: 403).isUnauthorized,
+      isTrue,
+    );
+    expect(
+      const MmException('offline', statusCode: null).isUnauthorized,
+      isFalse,
+    );
+    expect(
+      const MmException('server error', statusCode: 500).isUnauthorized,
+      isFalse,
+    );
+  });
+
   test('needsMfa matches MFA wording on 401/403', () {
     expect(
       const MmException('MFA token required', statusCode: 401).needsMfa,

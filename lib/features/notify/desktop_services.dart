@@ -42,7 +42,7 @@ class DesktopServices {
       identifier: post.id,
     );
     notification.onClick = () {
-      onOpenPost(post.channelId, post.rootId.isEmpty ? post.id : post.rootId);
+      onOpenPost(post.channelId, post.rootId.isEmpty ? null : post.rootId);
       onShow();
     };
     await notification.show();

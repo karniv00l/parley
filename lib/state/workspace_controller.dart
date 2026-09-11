@@ -401,6 +401,8 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         statuses = await api.statuses(users.keys.toList());
       } catch (_) {}
 
+      final previousSelected = state.selectedChannelId;
+      final keepThread = state.threadRootId != null;
       state = state.copyWith(
         teams: teams,
         team: team,
@@ -412,8 +414,12 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         loading: false,
         mentionTotal: channels.fold<int>(0, (n, c) => n + c.mentionCount),
       );
-      if (selected != null) {
-        await openChannel(selected);
+      if (selected != null && selected != previousSelected) {
+        await openChannel(selected, keepThread: keepThread);
+      } else if (selected != null) {
+        unawaited(_loadPosts(selected, gen: ++_loadGen));
+        unawaited(_loadChannelMembers(selected));
+        unawaited(_loadChannelStats(selected));
       }
       unawaited(_loadPreferences(session.user.id));
       unawaited(refreshDrafts());
@@ -752,9 +758,11 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     if (api == null) return;
     try {
       if (alsoSendToChannel) {
-        unawaited(
-          api.createPost(channelId: channelId, message: text, fileIds: fileIds),
-        );
+        try {
+          _upsertPost(
+            await api.createPost(channelId: channelId, message: text),
+          );
+        } catch (_) {}
       }
       final created = await api.createPost(
         channelId: channelId,
@@ -1018,7 +1026,10 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       return;
     }
     final session = ref.read(authControllerProvider).session;
-    if (session == null) return;
+    if (session == null) {
+      state = state.copyWith(searching: false);
+      return;
+    }
     if (session.demo) {
       final all = DemoWorkspace.posts.values.expand((e) => e);
       final hits = [
@@ -1034,7 +1045,10 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     }
     final api = _api;
     final team = state.team;
-    if (api == null || team == null) return;
+    if (api == null || team == null) {
+      state = state.copyWith(searching: false);
+      return;
+    }
     try {
       final results = await api.searchPosts(teamId: team.id, terms: query);
       await _ensureUsers(results.messages.map((h) => h.post.userId));
@@ -1130,6 +1144,8 @@ class WorkspaceController extends Notifier<WorkspaceState> {
 
   void setFocused(bool focused) {
     state = state.copyWith(focused: focused);
+    final channelId = state.selectedChannelId;
+    if (focused && channelId != null) unawaited(_markViewed(channelId));
   }
 
   void typingInComposer({String parentId = ''}) {
@@ -1345,13 +1361,15 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       channels = [
         for (final channel in channels)
           if (channel.id == post.channelId &&
-              channel.id != state.selectedChannelId)
+              !(channel.id == state.selectedChannelId && state.focused))
             channel.copyWith(
               unread: true,
               lastPostAt: post.createAt,
               mentionCount:
                   channel.mentionCount +
-                  (me != null && post.userId != me.id && post.mentionsUser(me)
+                  (me != null &&
+                          post.userId != me.id &&
+                          (post.mentionsUser(me) || channel.isDirect)
                       ? 1
                       : 0),
             )

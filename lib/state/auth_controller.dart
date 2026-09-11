@@ -106,9 +106,9 @@ class AuthController extends Notifier<AuthState> {
         session: session,
         config: state.config,
       );
-    } catch (_) {
-      await logout();
-    }
+    } on MmException catch (error) {
+      if (error.isUnauthorized) await logout();
+    } catch (_) {}
   }
 
   Future<ClientConfig?> probe(
