@@ -151,55 +151,52 @@ class MessageRow extends ConsumerWidget {
                     ),
                   if (!grouped && post.message.trim().isNotEmpty)
                     const SizedBox(height: 3),
-                  Opacity(
-                    opacity: post.isSending ? 0.55 : 1,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (post.message.trim().isNotEmpty)
-                          MmMarkdown(
-                            data: post.message,
-                            compact: compact,
-                            resolveImageUrl: (src) {
-                              if (src.startsWith('http')) return src;
-                              final base = session?.normalizedUrl ?? '';
-                              if (src.startsWith('/')) return '$base$src';
-                              return src;
-                            },
-                            onChannel: (name) {
-                              final match = workspace.channels.where(
-                                (c) => c.name == name,
-                              );
-                              if (match.isNotEmpty) {
-                                ref
-                                    .read(workspaceControllerProvider.notifier)
-                                    .openChannel(match.first.id);
-                              }
-                            },
-                          ),
-                        for (final attachment in post.attachments)
-                          AttachmentCard(attachment: attachment),
-                        _PostFiles(
-                          post: post,
-                          padTop: post.message.trim().isNotEmpty,
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (post.message.trim().isNotEmpty)
+                        MmMarkdown(
+                          data: post.message,
+                          compact: compact,
+                          resolveImageUrl: (src) {
+                            if (src.startsWith('http')) return src;
+                            final base = session?.normalizedUrl ?? '';
+                            if (src.startsWith('/')) return '$base$src';
+                            return src;
+                          },
+                          onChannel: (name) {
+                            final match = workspace.channels.where(
+                              (c) => c.name == name,
+                            );
+                            if (match.isNotEmpty) {
+                              ref
+                                  .read(workspaceControllerProvider.notifier)
+                                  .openChannel(match.first.id);
+                            }
+                          },
                         ),
-                        for (final embed in post.embeds)
-                          if (embed.imageUrl.isNotEmpty)
-                            Padding(
-                              padding: EdgeInsets.only(
-                                top: post.message.trim().isNotEmpty ? 10 : 0,
-                              ),
-                              child: AuthImage(
-                                url: embed.imageUrl.startsWith('/')
-                                    ? '${session?.normalizedUrl ?? ''}${embed.imageUrl}'
-                                    : embed.imageUrl,
-                              ),
+                      for (final attachment in post.attachments)
+                        AttachmentCard(attachment: attachment),
+                      _PostFiles(
+                        post: post,
+                        padTop: post.message.trim().isNotEmpty,
+                      ),
+                      for (final embed in post.embeds)
+                        if (embed.imageUrl.isNotEmpty)
+                          Padding(
+                            padding: EdgeInsets.only(
+                              top: post.message.trim().isNotEmpty ? 10 : 0,
                             ),
-                      ],
-                    ),
+                            child: AuthImage(
+                              url: embed.imageUrl.startsWith('/')
+                                  ? '${session?.normalizedUrl ?? ''}${embed.imageUrl}'
+                                  : embed.imageUrl,
+                            ),
+                          ),
+                    ],
                   ),
                   if (post.isFailed) _FailedSend(post: post),
-                  if (groups.isNotEmpty && !post.isFailed && !post.isSending)
+                  if (groups.isNotEmpty && !post.isFailed)
                     Padding(
                       padding: const EdgeInsets.only(top: 10),
                       child: Wrap(

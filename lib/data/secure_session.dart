@@ -14,14 +14,19 @@ class SecureSessionStore {
   static const _sessionKey = 'parley.session';
   static const _themeKey = 'parley.theme';
   static const _draftPrefix = 'parley.draft.';
+  static const _lastUrlKey = 'parley.lastBaseUrl';
+  static const _lastLoginKey = 'parley.lastLoginId';
+  static const _lastTrustKey = 'parley.lastTrust';
 
   final FlutterSecureStorage _storage;
-  bool _secureStorageUsable = true;
 
   static FlutterSecureStorage _createStorage() {
     return const FlutterSecureStorage(
       iOptions: IOSOptions(accountName: 'Parley'),
-      mOptions: MacOsOptions(accountName: 'Parley'),
+      mOptions: MacOsOptions(
+        accountName: 'Parley',
+        usesDataProtectionKeychain: false,
+      ),
       aOptions: AndroidOptions(
         storageNamespace: 'parley',
         preferencesKeyPrefix: 'parley',
@@ -36,27 +41,31 @@ class SecureSessionStore {
   }
 
   Future<void> save(ParleySession session) async {
-    await _forgetPlaintextSession();
-    if (!_secureStorageUsable) return;
+    await saveLastServer(
+      baseUrl: session.baseUrl,
+      loginId: session.user.email.isNotEmpty
+          ? session.user.email
+          : session.user.username,
+      trustBadCertificates: session.trustBadCertificates,
+    );
     try {
       await _storage.write(
         key: _sessionKey,
         value: jsonEncode(session.toJson()),
       );
+      await _forgetPlaintextSession();
     } on PlatformException {
-      _secureStorageUsable = false;
+      // Stay signed in for this process; last server is still remembered.
     }
   }
 
   Future<ParleySession?> read() async {
-    await _forgetPlaintextSession();
-    if (!_secureStorageUsable) return null;
     try {
       final raw = await _storage.read(key: _sessionKey);
       if (raw == null || raw.isEmpty) return null;
+      await _forgetPlaintextSession();
       return ParleySession.fromJson(jsonDecode(raw) as Map<String, dynamic>);
     } on PlatformException {
-      _secureStorageUsable = false;
       return null;
     } catch (_) {
       return null;
@@ -65,12 +74,32 @@ class SecureSessionStore {
 
   Future<void> clear() async {
     await _forgetPlaintextSession();
-    if (!_secureStorageUsable) return;
     try {
       await _storage.delete(key: _sessionKey);
     } on PlatformException {
-      _secureStorageUsable = false;
+      // Token may already be gone; last server is kept.
     }
+  }
+
+  Future<void> saveLastServer({
+    required String baseUrl,
+    required String loginId,
+    required bool trustBadCertificates,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_lastUrlKey, baseUrl);
+    await prefs.setString(_lastLoginKey, loginId);
+    await prefs.setBool(_lastTrustKey, trustBadCertificates);
+  }
+
+  Future<({String baseUrl, String loginId, bool trust})>
+  readLastServer() async {
+    final prefs = await SharedPreferences.getInstance();
+    return (
+      baseUrl: prefs.getString(_lastUrlKey) ?? '',
+      loginId: prefs.getString(_lastLoginKey) ?? '',
+      trust: prefs.getBool(_lastTrustKey) ?? false,
+    );
   }
 
   Future<void> _forgetPlaintextSession() async {

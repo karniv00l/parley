@@ -795,9 +795,8 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         pendingPostId: pendingId,
       );
       _upsertPost(created);
-    } catch (error) {
+    } catch (_) {
       _markDelivery(pendingId, PostDelivery.failed);
-      state = state.copyWith(error: '$error');
     }
   }
 
@@ -805,7 +804,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     if (!post.isFailed) return;
     _markDelivery(
       post.pendingPostId.isEmpty ? post.id : post.pendingPostId,
-      PostDelivery.sending,
+      PostDelivery.sent,
     );
     await _commitMessage(
       channelId: post.channelId,

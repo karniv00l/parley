@@ -77,7 +77,13 @@ class AuthController extends Notifier<AuthState> {
       stored = null;
     }
     if (stored == null) {
-      state = const AuthState(phase: AuthPhase.signedOut);
+      final last = await ref.read(sessionStoreProvider).readLastServer();
+      state = AuthState(
+        phase: AuthPhase.signedOut,
+        lastBaseUrl: last.baseUrl,
+        lastLoginId: last.loginId,
+        trustBadCertificates: last.trust,
+      );
       return;
     }
     state = AuthState(phase: AuthPhase.signedIn, session: stored);
@@ -128,6 +134,13 @@ class AuthController extends Notifier<AuthState> {
       );
       await api.ping();
       final config = await api.clientConfig();
+      await ref
+          .read(sessionStoreProvider)
+          .saveLastServer(
+            baseUrl: baseUrl,
+            loginId: state.lastLoginId,
+            trustBadCertificates: trustBadCertificates,
+          );
       state = state.copyWith(busy: false, config: config);
       return config;
     } catch (error) {

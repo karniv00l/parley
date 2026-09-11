@@ -21,6 +21,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   bool _probed = false;
 
   @override
+  void initState() {
+    super.initState();
+    final auth = ref.read(authControllerProvider);
+    if (auth.lastBaseUrl.isNotEmpty) _url.text = auth.lastBaseUrl;
+    if (auth.lastLoginId.isNotEmpty) _login.text = auth.lastLoginId;
+    _trust = auth.trustBadCertificates;
+  }
+
+  @override
   void dispose() {
     _url.dispose();
     _login.dispose();
