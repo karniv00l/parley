@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../api/mattermost_api.dart';
 import '../api/websocket/mm_websocket.dart';
 import '../core/channel_label.dart';
+import '../core/logger.dart';
 import '../data/cache_store.dart';
 import '../fixtures/demo_workspace.dart';
 import '../models/models.dart';
@@ -46,6 +47,10 @@ class WorkspaceState {
     this.flaggedPostIds = const {},
     this.channelStats = const {},
     this.drafts = const {},
+    this.channelHistory = const [],
+    this.historyIndex = -1,
+    this.downloads = const [],
+    this.newLineAt = 0,
   });
 
   final List<MmTeam> teams;
@@ -79,6 +84,14 @@ class WorkspaceState {
   final Set<String> flaggedPostIds;
   final Map<String, ChannelStats> channelStats;
   final Map<String, String> drafts;
+  final List<String> channelHistory;
+  final int historyIndex;
+  final List<DownloadItem> downloads;
+  final int newLineAt;
+
+  bool get canGoBack => historyIndex > 0;
+  bool get canGoForward =>
+      historyIndex >= 0 && historyIndex < channelHistory.length - 1;
 
   MmChannel? get selectedChannel {
     final id = selectedChannelId;
@@ -150,6 +163,28 @@ class WorkspaceState {
   int get unreadChannelCount =>
       channels.where((c) => c.unread || c.mentionCount > 0).length;
 
+  List<MmPost> mentionsFor(MmUser user) {
+    final out = <MmPost>[];
+    for (final list in posts.values) {
+      for (final post in list) {
+        if (!post.isDeleted && post.mentionsUser(user)) out.add(post);
+      }
+    }
+    out.sort((a, b) => b.createAt.compareTo(a.createAt));
+    return out;
+  }
+
+  List<MmPost> get flaggedPosts {
+    final out = <MmPost>[];
+    for (final list in posts.values) {
+      for (final post in list) {
+        if (flaggedPostIds.contains(post.id)) out.add(post);
+      }
+    }
+    out.sort((a, b) => b.createAt.compareTo(a.createAt));
+    return out;
+  }
+
   WorkspaceState copyWith({
     List<MmTeam>? teams,
     MmTeam? team,
@@ -183,6 +218,10 @@ class WorkspaceState {
     Set<String>? flaggedPostIds,
     Map<String, ChannelStats>? channelStats,
     Map<String, String>? drafts,
+    List<String>? channelHistory,
+    int? historyIndex,
+    List<DownloadItem>? downloads,
+    int? newLineAt,
     bool clearThread = false,
     bool clearSelected = false,
   }) {
@@ -220,7 +259,31 @@ class WorkspaceState {
       flaggedPostIds: flaggedPostIds ?? this.flaggedPostIds,
       channelStats: channelStats ?? this.channelStats,
       drafts: drafts ?? this.drafts,
+      channelHistory: channelHistory ?? this.channelHistory,
+      historyIndex: historyIndex ?? this.historyIndex,
+      downloads: downloads ?? this.downloads,
+      newLineAt: newLineAt ?? this.newLineAt,
     );
+  }
+}
+
+class DownloadItem {
+  const DownloadItem({
+    required this.id,
+    required this.name,
+    required this.size,
+    this.image = false,
+  });
+
+  final String id;
+  final String name;
+  final int size;
+  final bool image;
+
+  String get prettySize {
+    if (size < 1024) return '$size B';
+    if (size < 1024 * 1024) return '${(size / 1024).toStringAsFixed(0)} kB';
+    return '${(size / (1024 * 1024)).toStringAsFixed(1)} MB';
   }
 }
 
@@ -357,11 +420,20 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         } catch (_) {}
       }
       try {
-        channels = _withUnreads(
-          channels,
-          await api.channelMembersUnreads(session.user.id),
+        final members = await api.channelMembersUnreads(session.user.id);
+        logger.d(
+          'unread snapshot channels=${channels.length} members=${members.length}',
         );
-      } catch (_) {}
+        channels = _withUnreads(channels, members);
+        final flagged = [
+          for (final c in channels)
+            if (c.unread || c.mentionCount > 0 || c.msgCount > 0)
+              '${c.title}:${c.msgCount}/${c.mentionCount}',
+        ];
+        logger.d('unreads ${flagged.isEmpty ? '(none)' : flagged.join(', ')}');
+      } catch (error) {
+        logger.w('unread refresh failed: $error');
+      }
 
       channels = channels.where((c) => !c.isDeleted).toList()
         ..sort(
@@ -464,9 +536,30 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     await refreshWorkspace();
   }
 
-  Future<void> openChannel(String channelId, {bool keepThread = false}) async {
+  Future<void> openChannel(
+    String channelId, {
+    bool keepThread = false,
+    bool fromHistory = false,
+  }) async {
     _prevChannelId = state.selectedChannelId;
     final gen = ++_loadGen;
+    var history = List<String>.from(state.channelHistory);
+    var index = state.historyIndex;
+    if (!fromHistory) {
+      history = history.sublist(0, (index + 1).clamp(0, history.length));
+      if (history.isEmpty || history.last != channelId) {
+        history = [...history, channelId];
+      }
+      index = history.length - 1;
+    }
+    MmChannel? opened;
+    for (final channel in state.channels) {
+      if (channel.id == channelId) {
+        opened = channel;
+        break;
+      }
+    }
+    final cutoff = opened != null && opened.unread ? opened.lastViewedAt : 0;
     final existing = state.posts[channelId] ?? const <MmPost>[];
     var hasPosts = existing.isNotEmpty;
     state = state.copyWith(
@@ -477,6 +570,9 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       pendingFiles: const [],
       pendingThreadFiles: keepThread ? null : const [],
       clearThread: !keepThread,
+      channelHistory: history,
+      historyIndex: index,
+      newLineAt: cutoff,
     );
     if (ref.read(authControllerProvider).isDemo) {
       state = state.copyWith(loading: false);
@@ -879,6 +975,45 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     return api.downloadFile(fileId);
   }
 
+  void recordDownload(DownloadItem item) {
+    state = state.copyWith(
+      downloads: [
+        item,
+        ...state.downloads.where((entry) => entry.id != item.id),
+      ],
+    );
+  }
+
+  void clearDownloads() {
+    state = state.copyWith(downloads: const []);
+  }
+
+  Future<void> goBack() async {
+    if (!state.canGoBack) return;
+    final index = state.historyIndex - 1;
+    state = state.copyWith(historyIndex: index);
+    await openChannel(state.channelHistory[index], fromHistory: true);
+  }
+
+  Future<void> goForward() async {
+    if (!state.canGoForward) return;
+    final index = state.historyIndex + 1;
+    state = state.copyWith(historyIndex: index);
+    await openChannel(state.channelHistory[index], fromHistory: true);
+  }
+
+  void toggleMute(String channelId) {
+    state = state.copyWith(
+      channels: [
+        for (final channel in state.channels)
+          if (channel.id == channelId)
+            channel.copyWith(muted: !channel.muted)
+          else
+            channel,
+      ],
+    );
+  }
+
   Future<void> openThread(String rootId) async {
     final keep = state.threadRootId == rootId
         ? state.threadPosts
@@ -902,11 +1037,11 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     if (api == null) return;
     try {
       final list = await api.thread(rootId);
-      var posts = list.chronological;
+      var posts = _oldestFirst(list.chronological);
       if (state.threadRootId != rootId) return;
       state = state.copyWith(threadPosts: posts, threadRootId: rootId);
       unawaited(_ensureUsers(posts.map((p) => p.userId)));
-      posts = await _hydrateFiles(posts);
+      posts = _oldestFirst(await _hydrateFiles(posts));
       if (state.threadRootId != rootId) return;
       state = state.copyWith(threadPosts: posts);
     } catch (error) {
@@ -1379,10 +1514,12 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       channels = [
         for (final channel in channels)
           if (channel.id == post.channelId &&
-              !(channel.id == state.selectedChannelId && state.focused))
+              !(channel.id == state.selectedChannelId && state.focused) &&
+              post.isRoot)
             channel.copyWith(
               unread: true,
               lastPostAt: post.createAt,
+              lastRootPostAt: post.createAt,
               mentionCount:
                   channel.mentionCount +
                   (me != null &&
@@ -1516,9 +1653,11 @@ class WorkspaceController extends Notifier<WorkspaceState> {
                   : current!.participants,
             );
     }
-    final list = map.values.toList()
-      ..sort((a, b) => a.createAt.compareTo(b.createAt));
-    return list;
+    return _oldestFirst(map.values);
+  }
+
+  List<MmPost> _oldestFirst(Iterable<MmPost> posts) {
+    return posts.toList()..sort((a, b) => a.createAt.compareTo(b.createAt));
   }
 
   List<MmChannel> _withUnreads(
@@ -1530,17 +1669,56 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       final id = member['channel_id'] as String? ?? '';
       final channel = byId[id];
       if (channel == null) continue;
-      final msg = _asInt(member['msg_count']);
-      final mention = _asInt(member['mention_count']);
       final lastViewed = _asInt(member['last_viewed_at']);
+      final useRoot =
+          member.containsKey('msg_count_root') && channel.totalMsgCountRoot > 0;
+      final seen = _asInt(
+        useRoot ? member['msg_count_root'] : member['msg_count'],
+      );
+      final total = useRoot ? channel.totalMsgCountRoot : channel.totalMsgCount;
+      final mention = _asInt(
+        useRoot
+            ? (member['mention_count_root'] ?? member['mention_count'])
+            : member['mention_count'],
+      );
+      final unreadMsgs = (total - seen).clamp(0, 1 << 30);
+      final unread = mention > 0 || unreadMsgs > 0;
       final notify = member['notify_props'];
       final muted = notify is Map && notify['mark_unread'] == 'mention';
+      final staleLastPost = channel.lastPostAt > lastViewed;
+      final watch =
+          unread ||
+          staleLastPost ||
+          channel.title.toLowerCase().contains('mcu') ||
+          channel.title.toLowerCase().contains('matty');
+      if (watch) {
+        logger.d(
+          '${unread ? 'unread' : 'read'} ${channel.title} '
+          'mention=$mention msgs=$unreadMsgs total=$total seen=$seen '
+          'lastPost=${channel.lastPostAt} lastRoot=${channel.lastRootPostAt} '
+          'lastViewed=$lastViewed lastPostAhead=$staleLastPost useRoot=$useRoot',
+        );
+      }
       byId[id] = channel.copyWith(
-        msgCount: (channel.totalMsgCount - msg).clamp(0, 1 << 30),
+        msgCount: unreadMsgs,
         mentionCount: mention,
-        unread: mention > 0 || channel.lastPostAt > lastViewed,
+        unread: unread,
         muted: muted,
+        lastViewedAt: lastViewed,
       );
+    }
+    final memberIds = {
+      for (final member in members) '${member['channel_id'] ?? ''}',
+    };
+    for (final channel in channels) {
+      final name = channel.title.toLowerCase();
+      if (memberIds.contains(channel.id)) continue;
+      if (name.contains('mcu') || name.contains('matty')) {
+        logger.d(
+          'unread no member row for ${channel.title} ${channel.id} '
+          'msgCount=${channel.msgCount} lastPost=${channel.lastPostAt}',
+        );
+      }
     }
     return byId.values.toList();
   }

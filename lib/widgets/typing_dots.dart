@@ -4,13 +4,17 @@ import 'package:flutter_animate/flutter_animate.dart';
 import '../core/theme/parley_palette.dart';
 
 class TypingDots extends StatelessWidget {
-  const TypingDots({super.key, this.size = 5});
+  const TypingDots({super.key, this.size = 5, this.colors = const []});
 
   final double size;
+  final List<Color> colors;
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
+    final palette = context.colors;
+    final dots = colors.isEmpty
+        ? [palette.textMuted, palette.textMuted, palette.wash]
+        : colors;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -18,22 +22,16 @@ class TypingDots extends StatelessWidget {
           Container(
                 width: size,
                 height: size,
-                margin: EdgeInsets.symmetric(horizontal: size * 0.3),
+                margin: EdgeInsets.only(right: i == 2 ? 0 : 3),
                 decoration: BoxDecoration(
-                  color: colors.accent,
-                  shape: BoxShape.circle,
+                  color: dots[i.clamp(0, dots.length - 1)],
+                  borderRadius: BorderRadius.circular(4),
                 ),
               )
               .animate(onPlay: (controller) => controller.repeat())
-              .fadeIn(delay: (i * 110).ms, duration: 280.ms)
+              .fade(begin: 0.45, end: 1, duration: 420.ms, delay: (i * 90).ms)
               .then()
-              .fadeOut(duration: 280.ms)
-              .moveY(
-                begin: 0,
-                end: -size * 0.4,
-                duration: 280.ms,
-                delay: (i * 110).ms,
-              ),
+              .fade(begin: 1, end: 0.45, duration: 420.ms),
       ],
     );
   }

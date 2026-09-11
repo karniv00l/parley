@@ -9,7 +9,7 @@ import 'auth_image.dart';
 import 'channel_glyph.dart';
 import 'hover.dart';
 
-class InitialsAvatar extends ConsumerWidget {
+class InitialsAvatar extends ConsumerStatefulWidget {
   const InitialsAvatar({
     super.key,
     required this.user,
@@ -19,6 +19,7 @@ class InitialsAvatar extends ConsumerWidget {
     this.online,
     this.status,
     this.presenceBorder,
+    this.hoverLift = true,
   });
 
   final MmUser user;
@@ -28,87 +29,135 @@ class InitialsAvatar extends ConsumerWidget {
   final bool? online;
   final String? status;
   final Color? presenceBorder;
+  final bool hoverLift;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<InitialsAvatar> createState() => _InitialsAvatarState();
+}
+
+class _InitialsAvatarState extends ConsumerState<InitialsAvatar> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
     final colors = context.colors;
     final session = ref.watch(authControllerProvider).session;
-    final hue = user.colorSeed.hue.toDouble();
+    final hue = widget.user.colorSeed.hue.toDouble();
     final fill = HSLColor.fromAHSL(
       1,
       hue,
       colors.id.isDark ? 0.28 : 0.32,
       colors.id.isDark ? 0.42 : 0.55,
     ).toColor();
-    final r = radius ?? (size > 28 ? 11 : size * 0.32);
+    final r = widget.radius ?? (widget.size > 28 ? 11 : widget.size * 0.32);
+    final initialsSize = widget.size >= 32
+        ? 13.0
+        : widget.size >= 24
+        ? 9.0
+        : 7.0;
     Widget face = Container(
-      width: size,
-      height: size,
+      width: widget.size,
+      height: widget.size,
       alignment: Alignment.center,
       decoration: BoxDecoration(
         color: fill,
         borderRadius: BorderRadius.circular(r),
       ),
       child: Text(
-        user.initials,
+        widget.user.initials,
         style: TextStyle(
           fontFamily: colors.typography.ui,
-          fontSize: size * 0.34,
+          fontSize: initialsSize,
           fontWeight: FontWeight.w500,
+          height: 1,
           color: Colors.white,
         ),
       ),
     );
     final resolvedUrl =
-        imageUrl ??
+        widget.imageUrl ??
         (session == null || session.demo
             ? null
             : session.avatarUrl(
-                user.id,
-                lastPictureUpdate: user.lastPictureUpdate,
+                widget.user.id,
+                lastPictureUpdate: widget.user.lastPictureUpdate,
               ));
     if (resolvedUrl != null && resolvedUrl.isNotEmpty) {
-      final fallback = face;
       face = ClipRRect(
         borderRadius: BorderRadius.circular(r),
         child: CachedNetworkImage(
           imageUrl: resolvedUrl,
           cacheKey: resolvedUrl,
           cacheManager: ParleyImageCache.manager,
-          width: size,
-          height: size,
+          width: widget.size,
+          height: widget.size,
           fit: BoxFit.cover,
           fadeInDuration: Duration.zero,
           fadeOutDuration: Duration.zero,
-          placeholderFadeInDuration: Duration.zero,
           httpHeaders: session != null && !session.demo
               ? {'Authorization': 'Bearer ${session.token}'}
               : null,
-          placeholder: (_, _) => fallback,
-          errorWidget: (_, _, _) => fallback,
+          errorWidget: (_, _, _) => face,
         ),
       );
     }
     final presence =
-        status ?? (online == null ? null : (online! ? 'online' : 'offline'));
-    if (presence == null) return face;
-    return SizedBox(
-      width: size,
-      height: size,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          face,
-          Positioned(
-            right: size >= 32 ? -5 : -4,
-            bottom: size >= 32 ? -5 : -4,
-            child: PresenceDot(
-              status: presence,
-              size: size >= 32 ? 11 : (size >= 24 ? 10 : 9),
-              border: presenceBorder ?? colors.sidebar,
+        widget.status ??
+        (widget.online == null
+            ? null
+            : (widget.online! ? 'online' : 'offline'));
+    final body = presence == null
+        ? face
+        : SizedBox(
+            width: widget.size,
+            height: widget.size,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                face,
+                Positioned(
+                  right: -2,
+                  bottom: -2,
+                  child: PresenceDot(
+                    status: presence,
+                    size: 9,
+                    border: widget.presenceBorder ?? colors.sidebar,
+                  ),
+                ),
+              ],
+            ),
+          );
+    if (!widget.hoverLift) return body;
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: SizedBox(
+        width: widget.size,
+        height: widget.size,
+        child: AnimatedScale(
+          scale: _hover ? 1.09 : 1,
+          duration: ParleyMotion.avatar,
+          curve: ParleyMotion.avatarCurve,
+          child: AnimatedRotation(
+            turns: _hover ? -2.5 / 360 : 0,
+            duration: ParleyMotion.avatar,
+            curve: ParleyMotion.avatarCurve,
+            child: AnimatedContainer(
+              duration: ParleyMotion.avatar,
+              curve: Curves.easeOut,
+              decoration: BoxDecoration(
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: _hover ? 0.22 : 0),
+                    blurRadius: _hover ? 18 : 0.01,
+                    offset: Offset(0, _hover ? 8 : 0),
+                  ),
+                ],
+              ),
+              child: body,
             ),
           ),
-        ],
+        ),
       ),
     );
   }
@@ -157,14 +206,12 @@ class IntegrationAvatar extends ConsumerWidget {
         fit: BoxFit.cover,
         fadeInDuration: Duration.zero,
         fadeOutDuration: Duration.zero,
-        placeholderFadeInDuration: Duration.zero,
         httpHeaders:
             session != null &&
                 !session.demo &&
                 url.startsWith(session.normalizedUrl)
             ? {'Authorization': 'Bearer ${session.token}'}
             : null,
-        placeholder: (_, _) => face,
         errorWidget: (_, _, _) => face,
       ),
     );
@@ -188,10 +235,11 @@ class SelfAvatarButton extends ConsumerWidget {
           ref.read(workspaceControllerProvider.notifier).setSettingsOpen(true),
       child: InitialsAvatar(
         user: me,
-        size: 26,
-        radius: 13,
+        size: 24,
+        radius: 12,
         status: status,
-        presenceBorder: presenceBorder ?? colors.bg,
+        presenceBorder: presenceBorder ?? colors.rail,
+        hoverLift: false,
       ),
     );
   }

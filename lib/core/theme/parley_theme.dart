@@ -52,7 +52,7 @@ ThemeData buildParleyTheme(ParleyPaletteId id) {
       titleLarge: ui(size: 16, weight: FontWeight.w600),
       titleMedium: ui(size: 14.5, weight: FontWeight.w600),
       titleSmall: ui(size: 13.5, weight: FontWeight.w600),
-      bodyLarge: ui(size: 14, height: 1.55, color: colors.textSecondary),
+      bodyLarge: ui(size: 14, height: 1.55, color: colors.text),
       bodyMedium: ui(size: 13.5, height: 1.55, color: colors.textSecondary),
       bodySmall: ui(size: 12, color: colors.textMuted),
       labelLarge: ui(size: 12, weight: FontWeight.w500),

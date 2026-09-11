@@ -31,6 +31,7 @@ class MmPost {
     this.fileIds = const [],
     this.metadata,
     this.isFollowing = false,
+    this.isPinned = false,
     this.delivery = PostDelivery.sent,
   });
 
@@ -56,6 +57,7 @@ class MmPost {
   final List<String> fileIds;
   final MmPostMetadata? metadata;
   final bool isFollowing;
+  final bool isPinned;
   final PostDelivery delivery;
 
   bool get isSending => delivery == PostDelivery.sending;
@@ -88,6 +90,15 @@ class MmPost {
   bool get isSystem => type.startsWith('system_');
   bool get hasThread => replyCount > 0;
   bool get isEdited => editAt > 0;
+
+  bool get isUrgent {
+    final raw = props['priority'];
+    if (raw is String) return raw.toLowerCase() == 'urgent';
+    if (raw is Map) {
+      return '${raw['priority']}'.toLowerCase() == 'urgent';
+    }
+    return false;
+  }
 
   bool mentionsUser(MmUser user) {
     final raw = props['mentions'];
@@ -140,6 +151,7 @@ class MmPost {
     MmPostMetadata? metadata,
     Map<String, dynamic>? props,
     bool? isFollowing,
+    bool? isPinned,
     PostDelivery? delivery,
   }) {
     return MmPost(
@@ -165,6 +177,7 @@ class MmPost {
       fileIds: fileIds ?? this.fileIds,
       metadata: metadata ?? this.metadata,
       isFollowing: isFollowing ?? this.isFollowing,
+      isPinned: isPinned ?? this.isPinned,
       delivery: delivery ?? this.delivery,
     );
   }
@@ -217,6 +230,7 @@ class MmPost {
           ? MmPostMetadata.fromJson(Map<String, dynamic>.from(metadataJson))
           : null,
       isFollowing: json['is_following'] == true,
+      isPinned: json['is_pinned'] == true,
     );
   }
 }

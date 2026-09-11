@@ -220,14 +220,12 @@ class _HoverIconState extends State<HoverIcon> {
             height: widget.size,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: _hover || widget.active
-                  ? colors.input
-                  : Colors.transparent,
+              color: _hover || widget.active ? colors.wash : Colors.transparent,
               borderRadius: BorderRadius.circular(8),
             ),
             child: ParleyIcon(
               widget.icon,
-              size: widget.size * 0.52,
+              size: widget.size >= 26 ? 15 : widget.size * 0.52,
               color: widget.active
                   ? colors.accent
                   : _hover

@@ -72,7 +72,7 @@ class _MessageTimelineState extends ConsumerState<MessageTimeline> {
     return ListView.builder(
       controller: _controller,
       reverse: true,
-      padding: const EdgeInsets.fromLTRB(24, 20, 24, 8),
+      padding: const EdgeInsets.fromLTRB(18, 14, 18, 6),
       itemCount: newestFirst.length + (workspace.loadingMore ? 1 : 0),
       itemBuilder: (context, index) {
         if (workspace.loadingMore && index == newestFirst.length) {
@@ -87,13 +87,19 @@ class _MessageTimelineState extends ConsumerState<MessageTimeline> {
             : null;
         final showDate =
             older == null || !_sameDay(older.createdAt, post.createdAt);
+        final cutoff = workspace.newLineAt;
+        final showNew =
+            cutoff > 0 &&
+            post.createAt > cutoff &&
+            (older == null || older.createAt <= cutoff);
         return Column(
           children: [
             if (showDate) _DateDivider(date: post.createdAt),
+            if (showNew) const _NewMessagesDivider(),
             MessageRow(
               post: post,
-              grouped: !showDate && isContinuation(post, older),
-              sameAuthor: isSamePoster(post, older),
+              grouped: !showDate && !showNew && isContinuation(post, older),
+              sameAuthor: !showNew && isSamePoster(post, older),
             ),
             if (index == 0 && typing.isNotEmpty) _TypingLine(names: typing),
           ],
@@ -115,20 +121,21 @@ class _TypingLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     return Padding(
-      padding: const EdgeInsets.only(top: 10, left: 49),
+      padding: const EdgeInsets.fromLTRB(0, 10, 0, 6),
       child: Align(
         alignment: Alignment.centerLeft,
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const TypingDots(),
-            const SizedBox(width: 8),
+            TypingDots(colors: [colors.accent, colors.textMuted, colors.wash]),
+            const SizedBox(width: 9),
             Flexible(
               child: Text(
-                '${names.join(', ')} ${names.length == 1 ? 'is' : 'are'} typing',
+                '${names.join(', ')} ${names.length == 1 ? 'is' : 'are'} typing…',
                 style: TextStyle(
                   fontFamily: colors.typography.ui,
                   fontSize: 12,
+                  height: 1,
                   color: colors.textMuted,
                 ),
               ),
@@ -166,11 +173,43 @@ class _DateDivider extends StatelessWidget {
                 fontFamily: colors.typography.ui,
                 fontSize: 11,
                 fontWeight: FontWeight.w500,
+                height: 1,
                 color: colors.textMuted,
               ),
             ),
           ),
           Expanded(child: Container(height: 1, color: colors.hairline)),
+        ],
+      ),
+    );
+  }
+}
+
+class _NewMessagesDivider extends StatelessWidget {
+  const _NewMessagesDivider();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(
+        children: [
+          Expanded(child: Container(height: 1, color: colors.alert)),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: Text(
+              'NEW MESSAGES',
+              style: TextStyle(
+                fontFamily: colors.typography.ui,
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
+                letterSpacing: 0.9,
+                height: 1,
+                color: colors.alert,
+              ),
+            ),
+          ),
         ],
       ),
     );
