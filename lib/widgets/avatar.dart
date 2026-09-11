@@ -68,6 +68,7 @@ class InitialsAvatar extends ConsumerWidget {
                 lastPictureUpdate: user.lastPictureUpdate,
               ));
     if (resolvedUrl != null && resolvedUrl.isNotEmpty) {
+      final fallback = face;
       face = ClipRRect(
         borderRadius: BorderRadius.circular(r),
         child: CachedNetworkImage(
@@ -79,10 +80,12 @@ class InitialsAvatar extends ConsumerWidget {
           fit: BoxFit.cover,
           fadeInDuration: Duration.zero,
           fadeOutDuration: Duration.zero,
+          placeholderFadeInDuration: Duration.zero,
           httpHeaders: session != null && !session.demo
               ? {'Authorization': 'Bearer ${session.token}'}
               : null,
-          errorWidget: (_, _, _) => face,
+          placeholder: (_, _) => fallback,
+          errorWidget: (_, _, _) => fallback,
         ),
       );
     }
@@ -154,12 +157,14 @@ class IntegrationAvatar extends ConsumerWidget {
         fit: BoxFit.cover,
         fadeInDuration: Duration.zero,
         fadeOutDuration: Duration.zero,
+        placeholderFadeInDuration: Duration.zero,
         httpHeaders:
             session != null &&
                 !session.demo &&
                 url.startsWith(session.normalizedUrl)
             ? {'Authorization': 'Bearer ${session.token}'}
             : null,
+        placeholder: (_, _) => face,
         errorWidget: (_, _, _) => face,
       ),
     );

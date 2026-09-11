@@ -11,8 +11,6 @@ import 'skeleton.dart';
 class ParleyImageCache {
   ParleyImageCache._();
 
-  static final seen = <String>{};
-
   static final manager = CacheManager(
     Config(
       'parleyImages',
@@ -21,25 +19,6 @@ class ParleyImageCache {
     ),
   );
 
-  static CachedNetworkImageProvider provider(
-    String url, {
-    Map<String, String>? headers,
-  }) {
-    return CachedNetworkImageProvider(
-      url,
-      headers: headers,
-      cacheKey: url,
-      cacheManager: manager,
-    );
-  }
-
-  static bool ready(String url) {
-    if (seen.contains(url)) return true;
-    return PaintingBinding.instance.imageCache.containsKey(provider(url));
-  }
-
-  static void mark(String url) => seen.add(url);
-
   static void configureMemory() {
     final cache = PaintingBinding.instance.imageCache;
     cache.maximumSize = 400;
@@ -47,7 +26,7 @@ class ParleyImageCache {
   }
 }
 
-class AuthImage extends ConsumerStatefulWidget {
+class AuthImage extends ConsumerWidget {
   const AuthImage({
     super.key,
     required this.url,
@@ -66,92 +45,49 @@ class AuthImage extends ConsumerStatefulWidget {
   final double maxHeight;
 
   @override
-  ConsumerState<AuthImage> createState() => _AuthImageState();
-}
-
-class _AuthImageState extends ConsumerState<AuthImage> {
-  String? _precached;
-
-  CachedNetworkImageProvider? _provider() {
-    final session = ref.read(authControllerProvider).session;
-    if (session == null || session.demo || widget.url.isEmpty) return null;
-    final headers = widget.url.startsWith(session.normalizedUrl)
-        ? {'Authorization': 'Bearer ${session.token}'}
-        : null;
-    return ParleyImageCache.provider(widget.url, headers: headers);
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final provider = _provider();
-    if (provider == null || _precached == widget.url) return;
-    _precached = widget.url;
-    precacheImage(provider, context).then((_) {
-      ParleyImageCache.mark(widget.url);
-      if (mounted) setState(() {});
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final session = ref.watch(authControllerProvider).session;
     final colors = context.colors;
-    if (session == null || session.demo || widget.url.isEmpty) {
+    if (session == null || session.demo || url.isEmpty) {
       return const SizedBox.shrink();
     }
-    final headers = widget.url.startsWith(session.normalizedUrl)
+    final headers = url.startsWith(session.normalizedUrl)
         ? {'Authorization': 'Bearer ${session.token}'}
         : null;
-    final provider = ParleyImageCache.provider(widget.url, headers: headers);
-    final instant = ParleyImageCache.ready(widget.url);
     return Align(
       alignment: Alignment.centerLeft,
       child: SelectionContainer.disabled(
         child: MouseRegion(
           cursor: SystemMouseCursors.click,
           child: GestureDetector(
-            onTap: () => showAuthImagePreview(
-              context,
-              url: widget.url,
-              headers: headers,
-            ),
+            onTap: () =>
+                showAuthImagePreview(context, url: url, headers: headers),
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(widget.radius),
+              borderRadius: BorderRadius.circular(radius),
               child: ConstrainedBox(
                 constraints: BoxConstraints(
-                  maxWidth: widget.width ?? 420,
-                  maxHeight: widget.height ?? widget.maxHeight,
+                  maxWidth: width ?? 420,
+                  maxHeight: height ?? maxHeight,
                 ),
                 child: Hero(
-                  tag: widget.url,
-                  child: Image(
-                    image: provider,
+                  tag: url,
+                  child: CachedNetworkImage(
+                    imageUrl: url,
+                    cacheKey: url,
+                    cacheManager: ParleyImageCache.manager,
+                    httpHeaders: headers,
                     alignment: Alignment.topLeft,
-                    fit: widget.fit,
-                    gaplessPlayback: true,
-                    frameBuilder: (context, child, frame, sync) {
-                      if (sync || frame != null) {
-                        ParleyImageCache.mark(widget.url);
-                        return Align(
-                          alignment: Alignment.centerLeft,
-                          child: child,
-                        );
-                      }
-                      if (instant) {
-                        return Align(
-                          alignment: Alignment.centerLeft,
-                          child: child,
-                        );
-                      }
-                      return ParleyBone(
-                        width: widget.width ?? 220,
-                        height: widget.height ?? 140,
-                        radius: widget.radius,
-                      );
-                    },
-                    errorBuilder: (_, _, _) => Container(
-                      width: widget.width ?? 180,
+                    fit: fit,
+                    fadeInDuration: Duration.zero,
+                    fadeOutDuration: Duration.zero,
+                    placeholderFadeInDuration: Duration.zero,
+                    placeholder: (_, _) => ParleyBone(
+                      width: width ?? 220,
+                      height: height ?? 140,
+                      radius: radius,
+                    ),
+                    errorWidget: (_, _, _) => Container(
+                      width: width ?? 180,
                       height: 72,
                       alignment: Alignment.center,
                       color: colors.input,
@@ -210,10 +146,23 @@ class _ImagePreview extends StatelessWidget {
               child: Center(
                 child: Hero(
                   tag: url,
-                  child: Image(
-                    image: ParleyImageCache.provider(url, headers: headers),
+                  child: CachedNetworkImage(
+                    imageUrl: url,
+                    cacheKey: url,
+                    cacheManager: ParleyImageCache.manager,
+                    httpHeaders: headers,
                     fit: BoxFit.contain,
-                    gaplessPlayback: true,
+                    fadeInDuration: Duration.zero,
+                    fadeOutDuration: Duration.zero,
+                    placeholderFadeInDuration: Duration.zero,
+                    placeholder: (_, _) => const SizedBox(
+                      width: 36,
+                      height: 36,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white54,
+                      ),
+                    ),
                   ),
                 ),
               ),
