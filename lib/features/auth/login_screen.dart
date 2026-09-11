@@ -24,17 +24,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   @override
   void initState() {
     super.initState();
-    _applyRemembered(ref.read(authControllerProvider));
+    _applyRemembered(ref.read(authControllerProvider), includeTrust: true);
   }
 
-  void _applyRemembered(AuthState auth) {
+  void _applyRemembered(AuthState auth, {bool includeTrust = false}) {
     if (auth.lastBaseUrl.isNotEmpty && _url.text.isEmpty) {
       _url.text = auth.lastBaseUrl;
     }
     if (auth.lastLoginId.isNotEmpty && _login.text.isEmpty) {
       _login.text = auth.lastLoginId;
     }
-    if (!_probed) _trust = auth.trustBadCertificates;
+    if (includeTrust) _trust = auth.trustBadCertificates;
   }
 
   @override
