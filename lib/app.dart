@@ -115,7 +115,7 @@ class _ParleyAppState extends ConsumerState<ParleyApp> with WindowListener {
           for (final post in posts) post.id,
       ]);
       final session = ref.read(authControllerProvider).session;
-      if (session == null || next.focused || incoming.isEmpty) return;
+      if (session == null || incoming.isEmpty) return;
       final now = DateTime.now().millisecondsSinceEpoch;
       final channels = {
         for (final channel in next.channels) channel.id: channel,
@@ -123,6 +123,9 @@ class _ParleyAppState extends ConsumerState<ParleyApp> with WindowListener {
       for (final post in incoming) {
         if (post.userId == session.user.id || post.isSystem) continue;
         if (now - post.createAt > 45 * 1000) continue;
+        final viewing =
+            next.focused && post.channelId == next.selectedChannelId;
+        if (viewing) continue;
         final channel = channels[post.channelId];
         final mention = post.mentionsUser(session.user);
         final isDm = channel?.isDirect == true;

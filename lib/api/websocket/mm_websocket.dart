@@ -28,6 +28,11 @@ class MmWsEvent {
     );
   }
 
+  String get channelId {
+    final raw = data['channel_id'] ?? broadcast['channel_id'];
+    return raw == null ? '' : '$raw';
+  }
+
   Map<String, dynamic>? postJson() {
     final raw = data['post'];
     if (raw is String) {

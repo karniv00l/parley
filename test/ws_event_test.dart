@@ -12,6 +12,7 @@ void main() {
       'broadcast': {'channel_id': 'ch1'},
     });
     expect(event.event, 'posted');
+    expect(event.channelId, 'ch1');
     expect(event.broadcast['channel_id'], 'ch1');
     expect(event.postJson()?['id'], 'p1');
   });
@@ -29,5 +30,19 @@ void main() {
   test('returns null when post payload is missing', () {
     final event = MmWsEvent.fromJson({'event': 'typing', 'data': {}});
     expect(event.postJson(), isNull);
+  });
+
+  test('reads typing channel from broadcast or data', () {
+    final fromBroadcast = MmWsEvent.fromJson({
+      'event': 'typing',
+      'data': {'user_id': 'u1'},
+      'broadcast': {'channel_id': 'dm1'},
+    });
+    expect(fromBroadcast.channelId, 'dm1');
+    final fromData = MmWsEvent.fromJson({
+      'event': 'typing',
+      'data': {'user_id': 'u1', 'channel_id': 'ch2'},
+    });
+    expect(fromData.channelId, 'ch2');
   });
 }

@@ -58,7 +58,7 @@ class WorkspaceState {
   final Map<String, String> statuses;
   final String? threadRootId;
   final List<MmPost> threadPosts;
-  final Set<String> typing;
+  final Map<String, Set<String>> typing;
   final bool loading;
   final bool loadingMore;
   final bool hasMore;
@@ -140,6 +140,13 @@ class WorkspaceState {
   List<MmFileInfo> pendingFor(String? rootId) =>
       rootId == null || rootId.isEmpty ? pendingFiles : pendingThreadFiles;
 
+  Set<String> typingIn(String? channelId) {
+    if (channelId == null || channelId.isEmpty) return const {};
+    return typing[channelId] ?? const {};
+  }
+
+  bool someoneTypingIn(String channelId) => typingIn(channelId).isNotEmpty;
+
   int get unreadChannelCount =>
       channels.where((c) => c.unread || c.mentionCount > 0).length;
 
@@ -154,7 +161,7 @@ class WorkspaceState {
     Map<String, String>? statuses,
     String? threadRootId,
     List<MmPost>? threadPosts,
-    Set<String>? typing,
+    Map<String, Set<String>>? typing,
     bool? loading,
     bool? loadingMore,
     bool? hasMore,
@@ -177,12 +184,15 @@ class WorkspaceState {
     Map<String, ChannelStats>? channelStats,
     Map<String, String>? drafts,
     bool clearThread = false,
+    bool clearSelected = false,
   }) {
     return WorkspaceState(
       teams: teams ?? this.teams,
       team: team ?? this.team,
       channels: channels ?? this.channels,
-      selectedChannelId: selectedChannelId ?? this.selectedChannelId,
+      selectedChannelId: clearSelected
+          ? null
+          : (selectedChannelId ?? this.selectedChannelId),
       posts: posts ?? this.posts,
       users: users ?? this.users,
       channelMembers: channelMembers ?? this.channelMembers,
@@ -222,7 +232,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
   int _lastSince = 0;
   int _loadGen = 0;
   String? _prevChannelId;
-  Timer? _typingPrune;
+  final Map<String, Timer> _typingPrune = {};
 
   @override
   WorkspaceState build() {
@@ -403,6 +413,15 @@ class WorkspaceController extends Notifier<WorkspaceState> {
 
       final previousSelected = state.selectedChannelId;
       final keepThread = state.threadRootId != null;
+      if (state.focused && selected != null && selected == previousSelected) {
+        channels = [
+          for (final channel in channels)
+            if (channel.id == selected)
+              channel.copyWith(unread: false, mentionCount: 0, msgCount: 0)
+            else
+              channel,
+        ];
+      }
       state = state.copyWith(
         teams: teams,
         team: team,
@@ -420,6 +439,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         unawaited(_loadPosts(selected, gen: ++_loadGen));
         unawaited(_loadChannelMembers(selected));
         unawaited(_loadChannelStats(selected));
+        if (state.focused) unawaited(_markViewed(selected));
       }
       unawaited(_loadPreferences(session.user.id));
       unawaited(refreshDrafts());
@@ -435,7 +455,12 @@ class WorkspaceController extends Notifier<WorkspaceState> {
   }
 
   Future<void> selectTeam(MmTeam team) async {
-    state = state.copyWith(team: team, selectedChannelId: null);
+    state = state.copyWith(
+      team: team,
+      clearSelected: true,
+      clearThread: true,
+      pendingThreadFiles: const [],
+    );
     await refreshWorkspace();
   }
 
@@ -451,7 +476,6 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       hasMore: true,
       pendingFiles: const [],
       pendingThreadFiles: keepThread ? null : const [],
-      typing: const {},
       clearThread: !keepThread,
     );
     if (ref.read(authControllerProvider).isDemo) {
@@ -757,7 +781,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     final api = _api;
     if (api == null) return;
     try {
-      if (alsoSendToChannel) {
+      if (alsoSendToChannel && text.trim().isNotEmpty) {
         try {
           _upsertPost(
             await api.createPost(channelId: channelId, message: text),
@@ -1213,6 +1237,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         final json = event.postJson();
         if (json != null) {
           final post = MmPost.fromJson(json);
+          _rememberPostedChannel(event, post);
           _upsertPost(post);
           unawaited(_ensureUsers([post.userId]));
         }
@@ -1244,21 +1269,9 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         }
       case 'typing':
         final userId = event.data['user_id'] as String? ?? '';
-        final channelId =
-            event.data['channel_id'] as String? ??
-            event.broadcast['channel_id'] as String? ??
-            '';
-        if (userId.isEmpty) return;
-        if (channelId.isNotEmpty && channelId != state.selectedChannelId) {
-          return;
-        }
-        final next = {...state.typing, userId};
-        state = state.copyWith(typing: next);
-        _typingPrune?.cancel();
-        _typingPrune = Timer(const Duration(seconds: 4), () {
-          final pruned = {...state.typing}..remove(userId);
-          state = state.copyWith(typing: pruned);
-        });
+        final channelId = event.channelId;
+        if (userId.isEmpty || channelId.isEmpty) return;
+        _noteTyping(channelId, userId);
       case 'status_change':
         final userId = event.data['user_id'] as String? ?? '';
         final status = event.data['status'] as String? ?? 'offline';
@@ -1293,25 +1306,32 @@ class WorkspaceController extends Notifier<WorkspaceState> {
   }
 
   Future<void> _markViewed(String channelId) async {
-    final api = _api;
     final session = ref.read(authControllerProvider).session;
-    if (api == null || session == null || session.demo) return;
+    if (session == null) return;
+    _clearLocalUnreads(channelId);
+    final api = _api;
+    if (api == null || session.demo) return;
     try {
       await api.viewChannel(
         userId: session.user.id,
         channelId: channelId,
         prevChannelId: _prevChannelId ?? '',
       );
-      state = state.copyWith(
-        channels: [
-          for (final channel in state.channels)
-            if (channel.id == channelId)
-              channel.copyWith(unread: false, mentionCount: 0, msgCount: 0)
-            else
-              channel,
-        ],
-      );
     } catch (_) {}
+  }
+
+  void _clearLocalUnreads(String channelId) {
+    final channels = [
+      for (final channel in state.channels)
+        if (channel.id == channelId)
+          channel.copyWith(unread: false, mentionCount: 0, msgCount: 0)
+        else
+          channel,
+    ];
+    state = state.copyWith(
+      channels: channels,
+      mentionTotal: channels.fold<int>(0, (n, c) => n + c.mentionCount),
+    );
   }
 
   Future<void> _ensureUsers(Iterable<String> ids) async {
@@ -1533,11 +1553,53 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     return int.tryParse('$value') ?? 0;
   }
 
+  void _rememberPostedChannel(MmWsEvent event, MmPost post) {
+    if (state.channels.any((channel) => channel.id == post.channelId)) {
+      return;
+    }
+    final type = '${event.data['channel_type'] ?? ''}';
+    if (type != 'D' && type != 'G') return;
+    state = state.copyWith(
+      channels: [
+        ...state.channels,
+        MmChannel(
+          id: post.channelId,
+          teamId: '${event.data['team_id'] ?? ''}',
+          type: type,
+          name: '${event.data['channel_name'] ?? ''}',
+          displayName: '${event.data['channel_display_name'] ?? ''}',
+        ),
+      ],
+    );
+  }
+
+  void _noteTyping(String channelId, String userId) {
+    final next = {
+      for (final entry in state.typing.entries) entry.key: {...entry.value},
+    };
+    next.putIfAbsent(channelId, () => {}).add(userId);
+    state = state.copyWith(typing: next);
+    final key = '$channelId:$userId';
+    _typingPrune[key]?.cancel();
+    _typingPrune[key] = Timer(const Duration(seconds: 4), () {
+      _typingPrune.remove(key);
+      final pruned = {
+        for (final entry in state.typing.entries) entry.key: {...entry.value},
+      };
+      pruned[channelId]?.remove(userId);
+      if (pruned[channelId]?.isEmpty ?? false) pruned.remove(channelId);
+      state = state.copyWith(typing: pruned);
+    });
+  }
+
   Future<void> _disposeSockets() async {
     await _wsEvents?.cancel();
     await _wsStatus?.cancel();
     await _ws?.dispose();
     _ws = null;
-    _typingPrune?.cancel();
+    for (final timer in _typingPrune.values) {
+      timer.cancel();
+    }
+    _typingPrune.clear();
   }
 }

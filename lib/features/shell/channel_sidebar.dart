@@ -11,6 +11,7 @@ import '../../widgets/channel_glyph.dart';
 import '../../widgets/hover.dart';
 import '../../widgets/parley_icon.dart';
 import '../../widgets/skeleton.dart';
+import '../../widgets/typing_dots.dart';
 import '../../widgets/unread_badge.dart';
 
 class ChannelSidebar extends ConsumerWidget {
@@ -540,6 +541,10 @@ class _ChannelRow extends ConsumerWidget {
     final members = workspace.channelMembers[channel.id] ?? const <String>[];
     final user = dmPeer(channel, workspace.users, me, memberIds: members);
     final mention = channel.mentionCount > 0;
+    final typing = workspace
+        .typingIn(channel.id)
+        .where((id) => id != me)
+        .isNotEmpty;
     final label = channelLabel(
       channel,
       workspace.users,
@@ -591,6 +596,11 @@ class _ChannelRow extends ConsumerWidget {
               ),
             ),
           ),
+          if (typing)
+            const Padding(
+              padding: EdgeInsets.only(left: 6),
+              child: TypingDots(size: 3.5),
+            ),
           if (channel.muted)
             Padding(
               padding: const EdgeInsets.only(left: 6),

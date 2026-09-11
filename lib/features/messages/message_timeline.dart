@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
@@ -9,6 +8,7 @@ import '../../models/models.dart';
 import '../../state/providers.dart';
 import '../../widgets/auth_image.dart';
 import '../../widgets/skeleton.dart';
+import '../../widgets/typing_dots.dart';
 import 'message_row.dart';
 
 class MessageTimeline extends ConsumerStatefulWidget {
@@ -47,8 +47,10 @@ class _MessageTimelineState extends ConsumerState<MessageTimeline> {
         .where((p) => p.isRoot && !p.isDeleted)
         .toList();
     final newestFirst = posts.reversed.toList();
-    final typing = workspace.typing
-        .where((id) => id != ref.watch(authControllerProvider).session?.user.id)
+    final me = ref.watch(authControllerProvider).session?.user.id;
+    final typing = workspace
+        .typingIn(workspace.selectedChannelId)
+        .where((id) => id != me)
         .map((id) => workspace.users[id]?.displayName ?? 'Someone')
         .toList();
 
@@ -119,7 +121,7 @@ class _TypingLine extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            _TypingDots(),
+            const TypingDots(),
             const SizedBox(width: 8),
             Flexible(
               child: Text(
@@ -134,33 +136,6 @@ class _TypingLine extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-class _TypingDots extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (var i = 0; i < 3; i++)
-          Container(
-                width: 5,
-                height: 5,
-                margin: const EdgeInsets.symmetric(horizontal: 1.5),
-                decoration: BoxDecoration(
-                  color: colors.accent,
-                  shape: BoxShape.circle,
-                ),
-              )
-              .animate(onPlay: (controller) => controller.repeat())
-              .fadeIn(delay: (i * 110).ms, duration: 280.ms)
-              .then()
-              .fadeOut(duration: 280.ms)
-              .moveY(begin: 0, end: -2, duration: 280.ms, delay: (i * 110).ms),
-      ],
     );
   }
 }
