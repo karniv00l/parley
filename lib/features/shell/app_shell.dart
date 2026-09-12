@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/parley_palette.dart';
 import '../../features/composer/composer.dart';
 import '../../features/messages/message_timeline.dart';
+import '../../features/search/find_overlay.dart';
 import '../../features/search/search_overlay.dart';
 import '../../features/settings/settings_panel.dart';
 import '../../features/threads/thread_pane.dart';
@@ -22,21 +23,78 @@ class AppShell extends ConsumerWidget {
     final colors = context.colors;
     final workspace = ref.watch(workspaceControllerProvider);
     final threadOpen = workspace.threadRootId != null;
+    final notifier = ref.read(workspaceControllerProvider.notifier);
+
+    void ifNav(VoidCallback action) {
+      if (workspace.searchOpen ||
+          workspace.settingsOpen ||
+          workspace.findOpen) {
+        return;
+      }
+      if (_textInputFocused()) return;
+      action();
+    }
 
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.keyK, meta: true): () {
-          ref.read(workspaceControllerProvider.notifier).setSearchOpen(true);
+          notifier.setSearchOpen(true);
+        },
+        const SingleActivator(LogicalKeyboardKey.keyF, meta: true): () {
+          if (workspace.searchOpen || workspace.settingsOpen) return;
+          notifier.setFindOpen(true);
         },
         const SingleActivator(LogicalKeyboardKey.escape): () {
-          final notifier = ref.read(workspaceControllerProvider.notifier);
-          if (workspace.searchOpen) {
+          if (workspace.findOpen) {
+            notifier.setFindOpen(false);
+          } else if (workspace.editingPostId != null) {
+            notifier.cancelEdit();
+          } else if (workspace.searchOpen) {
             notifier.setSearchOpen(false);
           } else if (workspace.settingsOpen) {
             notifier.setSettingsOpen(false);
           } else if (workspace.threadRootId != null) {
             notifier.closeThread();
           }
+        },
+        const SingleActivator(LogicalKeyboardKey.keyJ): () {
+          ifNav(() => notifier.moveSidebar(1));
+        },
+        const SingleActivator(LogicalKeyboardKey.arrowDown): () {
+          ifNav(() => notifier.moveSidebar(1));
+        },
+        const SingleActivator(LogicalKeyboardKey.keyK): () {
+          ifNav(() => notifier.moveSidebar(-1));
+        },
+        const SingleActivator(LogicalKeyboardKey.arrowUp): () {
+          ifNav(() => notifier.moveSidebar(-1));
+        },
+        const SingleActivator(LogicalKeyboardKey.digit1, meta: true): () {
+          ifNav(() => notifier.jumpShortcut(0));
+        },
+        const SingleActivator(LogicalKeyboardKey.digit2, meta: true): () {
+          ifNav(() => notifier.jumpShortcut(1));
+        },
+        const SingleActivator(LogicalKeyboardKey.digit3, meta: true): () {
+          ifNav(() => notifier.jumpShortcut(2));
+        },
+        const SingleActivator(LogicalKeyboardKey.digit4, meta: true): () {
+          ifNav(() => notifier.jumpShortcut(3));
+        },
+        const SingleActivator(LogicalKeyboardKey.digit5, meta: true): () {
+          ifNav(() => notifier.jumpShortcut(4));
+        },
+        const SingleActivator(LogicalKeyboardKey.digit6, meta: true): () {
+          ifNav(() => notifier.jumpShortcut(5));
+        },
+        const SingleActivator(LogicalKeyboardKey.digit7, meta: true): () {
+          ifNav(() => notifier.jumpShortcut(6));
+        },
+        const SingleActivator(LogicalKeyboardKey.digit8, meta: true): () {
+          ifNav(() => notifier.jumpShortcut(7));
+        },
+        const SingleActivator(LogicalKeyboardKey.digit9, meta: true): () {
+          ifNav(() => notifier.jumpShortcut(8));
         },
       },
       child: Focus(
@@ -87,6 +145,7 @@ class AppShell extends ConsumerWidget {
                 ],
               ),
               if (workspace.searchOpen) const SearchOverlay(),
+              if (workspace.findOpen) const FindOverlay(),
               if (workspace.settingsOpen) const SettingsPanel(),
             ],
           ),
@@ -94,4 +153,12 @@ class AppShell extends ConsumerWidget {
       ),
     );
   }
+}
+
+bool _textInputFocused() {
+  final node = FocusManager.instance.primaryFocus;
+  final ctx = node?.context;
+  if (ctx == null) return false;
+  return ctx.widget is EditableText ||
+      ctx.findAncestorStateOfType<EditableTextState>() != null;
 }

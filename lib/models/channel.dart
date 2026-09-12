@@ -102,6 +102,43 @@ class MmChannel {
   }
 }
 
+class MmChannelCategory {
+  const MmChannelCategory({
+    required this.id,
+    required this.displayName,
+    required this.type,
+    this.channelIds = const [],
+    this.sortOrder = 0,
+  });
+
+  final String id;
+  final String displayName;
+  final String type;
+  final List<String> channelIds;
+  final int sortOrder;
+
+  String get label {
+    return switch (type) {
+      'favorites' => displayName.isEmpty ? 'Favorites' : displayName,
+      'channels' => displayName.isEmpty ? 'Channels' : displayName,
+      'direct_messages' => displayName.isEmpty ? 'Direct' : displayName,
+      _ => displayName.isEmpty ? 'Channels' : displayName,
+    };
+  }
+
+  factory MmChannelCategory.fromJson(Map<String, dynamic> json) {
+    return MmChannelCategory(
+      id: json['id'] as String? ?? '',
+      displayName: json['display_name'] as String? ?? '',
+      type: json['type'] as String? ?? 'custom',
+      channelIds: [
+        for (final id in json['channel_ids'] as List? ?? const []) '$id',
+      ],
+      sortOrder: _asInt(json['sort_order']),
+    );
+  }
+}
+
 class ChannelStats {
   const ChannelStats({
     this.memberCount = 0,

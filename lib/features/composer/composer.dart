@@ -39,8 +39,32 @@ class _ComposerState extends ConsumerState<Composer> {
     _restoreDraft();
     _controller.addListener(_persistDraft);
     _focus.onKeyEvent = (node, event) {
-      if (event is KeyDownEvent &&
-          event.logicalKey == LogicalKeyboardKey.enter &&
+      if (event is! KeyDownEvent) return KeyEventResult.ignored;
+      final editing = ref.read(workspaceControllerProvider).editingPostId;
+      if (event.logicalKey == LogicalKeyboardKey.escape && editing != null) {
+        ref.read(workspaceControllerProvider.notifier).cancelEdit();
+        return KeyEventResult.handled;
+      }
+      if (event.logicalKey == LogicalKeyboardKey.arrowUp &&
+          HardwareKeyboard.instance.isMetaPressed &&
+          _controller.text.trim().isEmpty &&
+          editing == null) {
+        final notifier = ref.read(workspaceControllerProvider.notifier);
+        if (widget.rootId == null || widget.rootId!.isEmpty) {
+          notifier.startEditLast();
+        } else {
+          final me = ref.read(authControllerProvider).session?.user.id;
+          final posts = ref.read(workspaceControllerProvider).threadPosts;
+          for (final post in posts.reversed) {
+            if (me == null || post.userId != me) continue;
+            if (post.isSystem || post.isFailed || post.isDeleted) continue;
+            notifier.startEdit(post.id);
+            break;
+          }
+        }
+        return KeyEventResult.handled;
+      }
+      if (event.logicalKey == LogicalKeyboardKey.enter &&
           !HardwareKeyboard.instance.isShiftPressed) {
         _send();
         return KeyEventResult.handled;
@@ -49,7 +73,34 @@ class _ComposerState extends ConsumerState<Composer> {
     };
   }
 
+  bool _ownsEdit(MmPost post) {
+    if (widget.rootId == null || widget.rootId!.isEmpty) {
+      return post.isRoot;
+    }
+    return post.id == widget.rootId || post.rootId == widget.rootId;
+  }
+
+  void _applyEdit(String? id) {
+    if (id == null) return;
+    final workspace = ref.read(workspaceControllerProvider);
+    MmPost? post;
+    for (final item in [...workspace.timeline, ...workspace.threadPosts]) {
+      if (item.id == id) {
+        post = item;
+        break;
+      }
+    }
+    if (post == null || !_ownsEdit(post)) return;
+    _controller.removeListener(_persistDraft);
+    _controller
+      ..text = post.message
+      ..selection = TextSelection.collapsed(offset: post.message.length);
+    _focus.requestFocus();
+    _controller.addListener(_persistDraft);
+  }
+
   Future<void> _restoreDraft() async {
+    if (ref.read(workspaceControllerProvider).editingPostId != null) return;
     final channel = ref.read(workspaceControllerProvider).selectedChannelId;
     if (channel == null) return;
     final key = widget.rootId == null ? channel : '$channel:${widget.rootId}';
@@ -58,6 +109,7 @@ class _ComposerState extends ConsumerState<Composer> {
   }
 
   Future<void> _persistDraft() async {
+    if (ref.read(workspaceControllerProvider).editingPostId != null) return;
     final channel = ref.read(workspaceControllerProvider).selectedChannelId;
     if (channel == null) return;
     final key = widget.rootId == null ? channel : '$channel:${widget.rootId}';
@@ -78,12 +130,18 @@ class _ComposerState extends ConsumerState<Composer> {
   }
 
   void _send() {
+    final workspace = ref.read(workspaceControllerProvider);
+    if (workspace.editingPostId != null) {
+      final text = _controller.text;
+      if (text.trim().isEmpty) return;
+      _controller.clear();
+      unawaited(
+        ref.read(workspaceControllerProvider.notifier).editMessage(text),
+      );
+      return;
+    }
     final text = _controller.text;
-    if (text.trim().isEmpty &&
-        ref
-            .read(workspaceControllerProvider)
-            .pendingFor(widget.rootId)
-            .isEmpty) {
+    if (text.trim().isEmpty && workspace.pendingFor(widget.rootId).isEmpty) {
       return;
     }
     _controller.clear();
@@ -113,6 +171,29 @@ class _ComposerState extends ConsumerState<Composer> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<String?>(
+      workspaceControllerProvider.select((s) => s.editingPostId),
+      (previous, next) {
+        if (next != null && next != previous) _applyEdit(next);
+        if (next == null && previous != null) {
+          MmPost? post;
+          final workspace = ref.read(workspaceControllerProvider);
+          for (final item in [
+            ...workspace.timeline,
+            ...workspace.threadPosts,
+          ]) {
+            if (item.id == previous) {
+              post = item;
+              break;
+            }
+          }
+          if (post != null && _ownsEdit(post)) {
+            _controller.clear();
+            unawaited(_restoreDraft());
+          }
+        }
+      },
+    );
     final colors = context.colors;
     final workspace = ref.watch(workspaceControllerProvider);
     final channel = workspace.selectedChannel;
@@ -140,12 +221,29 @@ class _ComposerState extends ConsumerState<Composer> {
             ? 'Reply in thread…'
             : 'Message #${channel.name}');
     final theirTime = noteToSelf ? null : nowInTimeZone(peer?.timezone.iana);
+    MmPost? editing;
+    final editingId = workspace.editingPostId;
+    if (editingId != null) {
+      for (final post in [...workspace.timeline, ...workspace.threadPosts]) {
+        if (post.id == editingId) {
+          editing = post;
+          break;
+        }
+      }
+    }
+    final editingHere = editing != null && _ownsEdit(editing);
 
     if (widget.rootId != null) {
       return Padding(
         padding: const EdgeInsets.fromLTRB(14, 8, 14, 18),
         child: Column(
           children: [
+            if (editingHere)
+              _EditingBanner(
+                onCancel: () {
+                  ref.read(workspaceControllerProvider.notifier).cancelEdit();
+                },
+              ),
             Container(
               padding: const EdgeInsets.fromLTRB(13, 11, 13, 11),
               decoration: BoxDecoration(
@@ -184,7 +282,11 @@ class _ComposerState extends ConsumerState<Composer> {
                     ),
                   ),
                   const SizedBox(width: 10),
-                  _SendButton(onTap: _send, compact: true),
+                  _SendButton(
+                    onTap: _send,
+                    compact: true,
+                    editing: editingHere,
+                  ),
                 ],
               ),
             ),
@@ -222,6 +324,12 @@ class _ComposerState extends ConsumerState<Composer> {
       padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
       child: Column(
         children: [
+          if (editingHere)
+            _EditingBanner(
+              onCancel: () {
+                ref.read(workspaceControllerProvider.notifier).cancelEdit();
+              },
+            ),
           if (peer != null && theirTime != null)
             Padding(
               padding: const EdgeInsets.only(left: 0, bottom: 6),
@@ -325,9 +433,17 @@ class _ComposerState extends ConsumerState<Composer> {
                       _iconTool(ParleyIconName.list, () => _wrap('- ')),
                       _divider(colors),
                       _tool(colors, '@', () => _wrap('@', ' ')),
+                      _tool(colors, '#', () {
+                        final name = channel?.name;
+                        if (name == null || name.isEmpty) {
+                          _wrap('#', ' ');
+                          return;
+                        }
+                        _wrap('#$name', ' ');
+                      }),
                       _iconTool(ParleyIconName.smile, () => _wrap(':', ':')),
                       const Spacer(),
-                      _SendButton(onTap: _send),
+                      _SendButton(onTap: _send, editing: editingHere),
                     ],
                   ),
                 ),
@@ -561,11 +677,55 @@ class _PendingTile extends StatelessWidget {
   }
 }
 
+class _EditingBanner extends StatelessWidget {
+  const _EditingBanner({required this.onCancel});
+
+  final VoidCallback onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Row(
+        children: [
+          Text(
+            'Editing message',
+            style: TextStyle(
+              fontFamily: colors.typography.ui,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w500,
+              color: colors.accent,
+            ),
+          ),
+          const SizedBox(width: 8),
+          GestureDetector(
+            onTap: onCancel,
+            child: Text(
+              'Esc to cancel',
+              style: TextStyle(
+                fontFamily: colors.typography.ui,
+                fontSize: 11.5,
+                color: colors.textMuted,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _SendButton extends StatefulWidget {
-  const _SendButton({required this.onTap, this.compact = false});
+  const _SendButton({
+    required this.onTap,
+    this.compact = false,
+    this.editing = false,
+  });
 
   final VoidCallback onTap;
   final bool compact;
+  final bool editing;
 
   @override
   State<_SendButton> createState() => _SendButtonState();
@@ -598,7 +758,7 @@ class _SendButtonState extends State<_SendButton> {
               borderRadius: BorderRadius.circular(widget.compact ? 8 : 9),
             ),
             child: ParleyIcon(
-              ParleyIconName.send,
+              widget.editing ? ParleyIconName.check : ParleyIconName.send,
               size: widget.compact ? 13 : 15,
               color: widget.compact ? colors.text : colors.accentOn,
             ),

@@ -26,12 +26,14 @@ class MessageRow extends ConsumerWidget {
     this.compact = false,
     this.grouped = false,
     this.sameAuthor = false,
+    this.highlight,
   });
 
   final MmPost post;
   final bool compact;
   final bool grouped;
   final bool sameAuthor;
+  final String? highlight;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -195,6 +197,11 @@ class MessageRow extends ConsumerWidget {
                             data: post.message,
                             compact: compact,
                             onSurface: !compact,
+                            highlight:
+                                highlight ??
+                                (workspace.findOpen
+                                    ? workspace.findQuery
+                                    : null),
                             resolveImageUrl: (src) {
                               if (src.startsWith('http')) return src;
                               final base = session?.normalizedUrl ?? '';
@@ -419,6 +426,7 @@ class _MessageActions extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
     final workspace = ref.watch(workspaceControllerProvider);
+    final me = ref.watch(authControllerProvider).session?.user.id;
     return Material(
       color: colors.bgRaised,
       elevation: 0,
@@ -462,6 +470,15 @@ class _MessageActions extends ConsumerWidget {
                   .read(workspaceControllerProvider.notifier)
                   .openThread(post.isRoot ? post.id : post.rootId),
             ),
+            if (_canEdit(me, post))
+              HoverIcon(
+                icon: ParleyIconName.edit,
+                tooltip: 'Edit',
+                size: 28,
+                onTap: () => ref
+                    .read(workspaceControllerProvider.notifier)
+                    .startEdit(post.id),
+              ),
             HoverIcon(
               icon: workspace.isFlagged(post.id)
                   ? ParleyIconName.bookmarkFilled
@@ -477,7 +494,7 @@ class _MessageActions extends ConsumerWidget {
               icon: ParleyIconName.more,
               tooltip: 'More',
               size: 28,
-              onTap: () => _more(context, post),
+              onTap: () => _more(context, ref, post),
             ),
           ],
         ),
@@ -485,7 +502,15 @@ class _MessageActions extends ConsumerWidget {
     );
   }
 
-  Future<void> _more(BuildContext context, MmPost post) async {
+  bool _canEdit(String? me, MmPost post) {
+    return me != null &&
+        post.userId == me &&
+        !post.isSystem &&
+        !post.isFailed &&
+        !post.isDeleted;
+  }
+
+  Future<void> _more(BuildContext context, WidgetRef ref, MmPost post) async {
     final box = context.findRenderObject() as RenderBox?;
     final overlay =
         Overlay.of(context).context.findRenderObject() as RenderBox?;
@@ -499,10 +524,17 @@ class _MessageActions extends ConsumerWidget {
         overlay.size.width - origin.dx - box.size.width,
         overlay.size.height - origin.dy,
       ),
-      items: const [PopupMenuItem(value: 'copy', child: Text('Copy text'))],
+      items: [
+        const PopupMenuItem(value: 'copy', child: Text('Copy text')),
+        if (_canEdit(ref.read(authControllerProvider).session?.user.id, post))
+          const PopupMenuItem(value: 'edit', child: Text('Edit')),
+      ],
     );
     if (choice == 'copy' && post.message.isNotEmpty) {
       await Clipboard.setData(ClipboardData(text: post.message));
+    }
+    if (choice == 'edit') {
+      ref.read(workspaceControllerProvider.notifier).startEdit(post.id);
     }
   }
 }

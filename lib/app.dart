@@ -51,9 +51,14 @@ class _ParleyAppState extends ConsumerState<ParleyApp> with WindowListener {
     windowManager.addListener(this);
     if (Platform.isMacOS) {
       _desktop = DesktopServices(
-        onShow: () =>
-            ref.read(workspaceControllerProvider.notifier).setFocused(true),
+        onShow: () async {
+          await windowManager.show();
+          await windowManager.focus();
+          ref.read(workspaceControllerProvider.notifier).setFocused(true);
+        },
         onOpenPost: (channelId, rootId) async {
+          await windowManager.show();
+          await windowManager.focus();
           await ref
               .read(workspaceControllerProvider.notifier)
               .openChannel(channelId);
@@ -133,6 +138,10 @@ class _ParleyAppState extends ConsumerState<ParleyApp> with WindowListener {
       ]);
       final session = ref.read(authControllerProvider).session;
       if (session == null || incoming.isEmpty) return;
+      if (!next.desktopNotify) return;
+      final desktopPref = '${session.user.notifyProps['desktop'] ?? 'mention'}'
+          .toLowerCase();
+      if (desktopPref == 'none') return;
       final now = DateTime.now().millisecondsSinceEpoch;
       final channels = {
         for (final channel in next.channels) channel.id: channel,
@@ -146,7 +155,8 @@ class _ParleyAppState extends ConsumerState<ParleyApp> with WindowListener {
         final channel = channels[post.channelId];
         final mention = post.mentionsUser(session.user);
         final isDm = channel?.isDirect == true;
-        if (!mention && !isDm) continue;
+        if (channel?.muted == true && !mention) continue;
+        if (desktopPref != 'all' && !mention && !isDm) continue;
         final author =
             next.users[post.userId] ??
             MmUser(id: post.userId, username: 'someone', email: '');

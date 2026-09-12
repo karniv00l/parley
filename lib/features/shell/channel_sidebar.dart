@@ -142,19 +142,23 @@ class ChannelSidebar extends ConsumerWidget {
                           for (final channel in unread)
                             _ChannelRow(channel: channel),
                         ],
-                        _label(
-                          colors,
-                          'Channels',
-                          trailing: '${channels.length}',
-                        ),
-                        for (final channel in channels.where(
-                          (c) => !unread.contains(c),
-                        ))
-                          _ChannelRow(channel: channel),
-                        if (dms.isNotEmpty) ...[
-                          _label(colors, 'Direct'),
-                          for (final channel in dms)
+                        if (workspace.categories.isNotEmpty)
+                          ..._categoryRows(colors, workspace, unread)
+                        else ...[
+                          _label(
+                            colors,
+                            'Channels',
+                            trailing: '${channels.length}',
+                          ),
+                          for (final channel in channels.where(
+                            (c) => !unread.contains(c),
+                          ))
                             _ChannelRow(channel: channel),
+                          if (dms.isNotEmpty) ...[
+                            _label(colors, 'Direct'),
+                            for (final channel in dms)
+                              _ChannelRow(channel: channel),
+                          ],
                         ],
                       ],
                     ],
@@ -163,6 +167,30 @@ class ChannelSidebar extends ConsumerWidget {
         ],
       ),
     );
+  }
+
+  List<Widget> _categoryRows(
+    ParleyColors colors,
+    WorkspaceState workspace,
+    List<MmChannel> unread,
+  ) {
+    final unreadIds = {for (final channel in unread) channel.id};
+    final byId = {
+      for (final channel in workspace.channels) channel.id: channel,
+    };
+    final rows = <Widget>[];
+    for (final category in workspace.categories) {
+      final items = [
+        for (final id in category.channelIds)
+          if (byId[id] != null && !unreadIds.contains(id)) byId[id]!,
+      ];
+      if (items.isEmpty) continue;
+      rows.add(_label(colors, category.label, trailing: '${items.length}'));
+      for (final channel in items) {
+        rows.add(_ChannelRow(channel: channel));
+      }
+    }
+    return rows;
   }
 
   Widget _label(ParleyColors colors, String text, {String? trailing}) {
@@ -367,11 +395,13 @@ class _HoverTile extends StatefulWidget {
     required this.child,
     required this.onTap,
     this.selected = false,
+    this.focused = false,
   });
 
   final Widget child;
   final VoidCallback onTap;
   final bool selected;
+  final bool focused;
 
   @override
   State<_HoverTile> createState() => _HoverTileState();
@@ -395,6 +425,8 @@ class _HoverTileState extends State<_HoverTile> {
             decoration: BoxDecoration(
               color: widget.selected
                   ? colors.rowActive
+                  : widget.focused
+                  ? colors.washHover
                   : _hover
                   ? colors.text.withValues(
                       alpha: colors.id.isDark ? 0.06 : 0.05,
@@ -557,6 +589,7 @@ class _ChannelRow extends ConsumerWidget {
     final colors = context.colors;
     final workspace = ref.watch(workspaceControllerProvider);
     final selected = workspace.selectedChannelId == channel.id;
+    final focused = workspace.focusedChannelId == channel.id && !selected;
     final session = ref.watch(authControllerProvider).session;
     final me = session?.user.id;
     final members = workspace.channelMembers[channel.id] ?? const <String>[];
@@ -574,6 +607,7 @@ class _ChannelRow extends ConsumerWidget {
     );
     return _HoverTile(
       selected: selected,
+      focused: focused,
       onTap: () => ref
           .read(workspaceControllerProvider.notifier)
           .openChannel(channel.id),

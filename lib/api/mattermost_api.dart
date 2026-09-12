@@ -262,6 +262,68 @@ class MattermostApi {
     return MmPost.fromJson(data);
   }
 
+  Future<MmPost> updatePost({
+    required String id,
+    required String message,
+  }) async {
+    final data = await _put('/api/v4/posts/$id', {
+      'id': id,
+      'message': message,
+    });
+    return MmPost.fromJson(data);
+  }
+
+  Future<void> followThread({
+    required String userId,
+    required String teamId,
+    required String threadId,
+  }) async {
+    await _put(
+      '/api/v4/users/$userId/teams/$teamId/threads/$threadId/following',
+      const {},
+    );
+  }
+
+  Future<void> unfollowThread({
+    required String userId,
+    required String teamId,
+    required String threadId,
+  }) async {
+    try {
+      await dio.delete(
+        '/api/v4/users/$userId/teams/$teamId/threads/$threadId/following',
+      );
+    } on DioException catch (error) {
+      throw _wrap(error);
+    }
+  }
+
+  Future<List<MmChannelCategory>> channelCategories({
+    required String userId,
+    required String teamId,
+  }) async {
+    final data = await _get(
+      '/api/v4/users/$userId/teams/$teamId/channels/categories',
+    );
+    final raw = data['categories'];
+    if (raw is! List) return const [];
+    return raw
+        .whereType<Map>()
+        .map((e) => MmChannelCategory.fromJson(Map<String, dynamic>.from(e)))
+        .toList();
+  }
+
+  Future<void> updateChannelNotifyProps({
+    required String channelId,
+    required String userId,
+    required Map<String, String> props,
+  }) async {
+    await _put(
+      '/api/v4/channels/$channelId/members/$userId/notify_props',
+      props,
+    );
+  }
+
   Future<MmPostList> thread(String postId) async {
     return MmPostList.fromJson(
       await _get(
@@ -434,6 +496,19 @@ class MattermostApi {
           .whereType<Map>()
           .map((e) => Map<String, dynamic>.from(e))
           .toList();
+    } on DioException catch (error) {
+      throw _wrap(error);
+    }
+  }
+
+  Future<Map<String, dynamic>> _put(String path, Object data) async {
+    try {
+      final response = await dio.put<Map<String, dynamic>>(
+        path,
+        data: data,
+        options: Options(contentType: Headers.jsonContentType),
+      );
+      return response.data ?? const {};
     } on DioException catch (error) {
       throw _wrap(error);
     }
