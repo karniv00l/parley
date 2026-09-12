@@ -40,6 +40,7 @@ enum ParleyIconName {
   folder,
   image,
   check,
+  edit,
 }
 
 class ParleyIcon extends StatelessWidget {
@@ -138,4 +139,5 @@ const _paths = <ParleyIconName, String>{
   ParleyIconName.folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   ParleyIconName.image: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="1.8"/><path d="M4 18l5-4 4 3 3-2 4 3"/>',
   ParleyIconName.check: '<path d="M5 13l4 4 10-10"/>',
+  ParleyIconName.edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z"/>',
 };

@@ -17,6 +17,11 @@ class SecureSessionStore {
   static const _lastUrlKey = 'parley.lastBaseUrl';
   static const _lastLoginKey = 'parley.lastLoginId';
   static const _lastTrustKey = 'parley.lastTrust';
+  static const _lastTeamKey = 'parley.lastTeamId';
+  static const _lastChannelKey = 'parley.lastChannelId';
+  static const _lastThreadKey = 'parley.lastThreadId';
+  static const _anchorPrefix = 'parley.anchor.';
+  static const _notifyKey = 'parley.desktopNotify';
 
   final FlutterSecureStorage _storage;
 
@@ -147,5 +152,86 @@ class SecureSessionStore {
       out[key.substring(_draftPrefix.length)] = text;
     }
     return out;
+  }
+
+  Future<void> saveLastLocation({
+    String? teamId,
+    String? channelId,
+    String? threadRootId,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (teamId == null || teamId.isEmpty) {
+      await prefs.remove(_lastTeamKey);
+    } else {
+      await prefs.setString(_lastTeamKey, teamId);
+    }
+    if (channelId == null || channelId.isEmpty) {
+      await prefs.remove(_lastChannelKey);
+    } else {
+      await prefs.setString(_lastChannelKey, channelId);
+    }
+    if (threadRootId == null || threadRootId.isEmpty) {
+      await prefs.remove(_lastThreadKey);
+    } else {
+      await prefs.setString(_lastThreadKey, threadRootId);
+    }
+  }
+
+  Future<({String? teamId, String? channelId, String? threadRootId})>
+  readLastLocation() async {
+    final prefs = await SharedPreferences.getInstance();
+    return (
+      teamId: prefs.getString(_lastTeamKey),
+      channelId: prefs.getString(_lastChannelKey),
+      threadRootId: prefs.getString(_lastThreadKey),
+    );
+  }
+
+  Future<void> saveScrollAnchor(
+    String channelId, {
+    required bool pinned,
+    String? postId,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    final key = '$_anchorPrefix$channelId';
+    if (pinned) {
+      await prefs.setString(key, 'pinned');
+      return;
+    }
+    if (postId == null || postId.isEmpty) {
+      await prefs.remove(key);
+      return;
+    }
+    await prefs.setString(key, postId);
+  }
+
+  Future<({bool pinned, String? postId})> readScrollAnchor(
+    String channelId,
+  ) async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString('$_anchorPrefix$channelId');
+    if (raw == null || raw.isEmpty) return (pinned: true, postId: null);
+    if (raw == 'pinned') return (pinned: true, postId: null);
+    return (pinned: false, postId: raw);
+  }
+
+  Future<void> saveDesktopNotify(bool enabled) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_notifyKey, enabled);
+  }
+
+  Future<bool> readDesktopNotify() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_notifyKey) ?? true;
+  }
+
+  Future<void> clearWorkspaceNav() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_lastTeamKey);
+    await prefs.remove(_lastChannelKey);
+    await prefs.remove(_lastThreadKey);
+    for (final key in prefs.getKeys().toList()) {
+      if (key.startsWith(_anchorPrefix)) await prefs.remove(key);
+    }
   }
 }

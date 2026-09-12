@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -5,17 +7,93 @@ import '../../core/channel_label.dart';
 import '../../core/theme/parley_palette.dart';
 import '../../features/composer/composer.dart';
 import '../../features/messages/message_row.dart';
+import '../../features/messages/message_timeline.dart';
 import '../../models/models.dart';
 import '../../state/providers.dart';
 import '../../widgets/hover.dart';
 import '../../widgets/parley_icon.dart';
 import '../../widgets/skeleton.dart';
 
-class ThreadPane extends ConsumerWidget {
+class ThreadPane extends ConsumerStatefulWidget {
   const ThreadPane({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ThreadPane> createState() => _ThreadPaneState();
+}
+
+class _ThreadPaneState extends ConsumerState<ThreadPane> {
+  final _controller = ScrollController();
+  final _postKeys = <String, GlobalKey>{};
+  int _arrivalCount = 0;
+  bool _arrivalMention = false;
+  String? _rootId;
+  bool _pinQueued = false;
+
+  GlobalKey _keyFor(String id) => _postKeys.putIfAbsent(id, GlobalKey.new);
+
+  bool get _pinned {
+    if (!_controller.hasClients) return true;
+    final pos = _controller.position;
+    return pos.pixels >= pos.maxScrollExtent - 80;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.addListener(_onScroll);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    if (!_controller.hasClients) return;
+    if (_pinned && (_arrivalCount > 0 || _arrivalMention)) {
+      setState(() {
+        _arrivalCount = 0;
+        _arrivalMention = false;
+      });
+    }
+  }
+
+  void _pinToEnd({bool animate = true}) {
+    if (!_controller.hasClients) return;
+    final end = _controller.position.maxScrollExtent;
+    if (animate) {
+      unawaited(
+        _controller.animateTo(
+          end,
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOutCubic,
+        ),
+      );
+    } else {
+      _controller.jumpTo(end);
+    }
+  }
+
+  void _queuePin() {
+    if (_pinQueued) return;
+    _pinQueued = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _pinQueued = false;
+      if (mounted) _pinToEnd(animate: false);
+    });
+  }
+
+  void _tapChip() {
+    setState(() {
+      _arrivalCount = 0;
+      _arrivalMention = false;
+    });
+    _pinToEnd();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final colors = context.colors;
     final workspace = ref.watch(workspaceControllerProvider);
     final posts = [...workspace.threadPosts]
@@ -34,10 +112,89 @@ class ThreadPane extends ConsumerWidget {
     final following =
         workspace.threadRootId != null &&
         workspace.isFollowing(workspace.threadRootId!);
-    final me = ref.watch(authControllerProvider).session?.user.id;
+    final me = ref.watch(authControllerProvider).session?.user;
     final subtitle = channel == null
         ? '$replyCount ${replyCount == 1 ? 'reply' : 'replies'}'
-        : '${channel.isDirect ? channelLabel(channel, workspace.users, me) : '#${channel.name}'} · $replyCount ${replyCount == 1 ? 'reply' : 'replies'}';
+        : '${channel.isDirect ? channelLabel(channel, workspace.users, me?.id) : '#${channel.name}'} · $replyCount ${replyCount == 1 ? 'reply' : 'replies'}';
+
+    if (workspace.threadRootId != _rootId) {
+      _rootId = workspace.threadRootId;
+      _arrivalCount = 0;
+      _arrivalMention = false;
+      _postKeys.clear();
+      final jumpId = workspace.scrollToPostId;
+      final jumpingHere =
+          jumpId != null && posts.any((post) => post.id == jumpId);
+      if (posts.isNotEmpty && !jumpingHere) _queuePin();
+    }
+
+    ref.listen(workspaceControllerProvider.select((s) => s.scrollEpoch), (
+      previous,
+      next,
+    ) {
+      if (previous == next) return;
+      final id = ref.read(workspaceControllerProvider).scrollToPostId;
+      if (id == null) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final ctx = _postKeys[id]?.currentContext;
+        if (ctx != null && ctx.mounted) {
+          unawaited(
+            Scrollable.ensureVisible(
+              ctx,
+              alignment: 0.35,
+              duration: const Duration(milliseconds: 180),
+              curve: Curves.easeOutCubic,
+            ),
+          );
+        }
+      });
+    });
+
+    ref.listen(workspaceControllerProvider.select((s) => s.threadPosts), (
+      previous,
+      next,
+    ) {
+      if (previous == null) return;
+      if (previous.isEmpty && next.isNotEmpty) {
+        final jumpId = ref.read(workspaceControllerProvider).scrollToPostId;
+        if (jumpId == null || !next.any((post) => post.id == jumpId)) {
+          _queuePin();
+        }
+        return;
+      }
+      final seen = {for (final post in previous) post.id};
+      final mine = [
+        for (final post in next)
+          if (!seen.contains(post.id) && me != null && post.userId == me.id)
+            post,
+      ];
+      if (mine.isNotEmpty) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _pinToEnd();
+        });
+        return;
+      }
+      if (_pinned) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _pinned) _pinToEnd(animate: false);
+        });
+        return;
+      }
+      var count = 0;
+      var mention = false;
+      for (final post in next) {
+        if (post.isDeleted || seen.contains(post.id)) continue;
+        if (me != null && post.userId == me.id) continue;
+        count++;
+        if (me != null && post.mentionsUser(me)) mention = true;
+      }
+      if (count > 0 && mounted) {
+        setState(() {
+          _arrivalCount += count;
+          _arrivalMention = _arrivalMention || mention;
+        });
+      }
+    });
 
     return Container(
       width: ParleySpacing.thread,
@@ -112,28 +269,52 @@ class ThreadPane extends ConsumerWidget {
           Expanded(
             child: posts.isEmpty
                 ? const ThreadSkeleton()
-                : ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+                : Stack(
                     children: [
-                      MessageRow(post: root!, compact: true),
-                      Container(
-                        margin: const EdgeInsets.only(top: 13, bottom: 14),
-                        height: 1,
-                        color: colors.hairline,
-                      ),
-                      for (var i = 0; i < replies.length; i++)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 14),
-                          child: MessageRow(
-                            post: replies[i],
-                            compact: true,
-                            grouped: isContinuation(
-                              replies[i],
-                              i == 0 ? root : replies[i - 1],
+                      ListView(
+                        controller: _controller,
+                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+                        children: [
+                          KeyedSubtree(
+                            key: _keyFor(root!.id),
+                            child: MessageRow(post: root, compact: true),
+                          ),
+                          Container(
+                            margin: const EdgeInsets.only(top: 13, bottom: 14),
+                            height: 1,
+                            color: colors.hairline,
+                          ),
+                          for (var i = 0; i < replies.length; i++)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 14),
+                              child: KeyedSubtree(
+                                key: _keyFor(replies[i].id),
+                                child: MessageRow(
+                                  post: replies[i],
+                                  compact: true,
+                                  grouped: isContinuation(
+                                    replies[i],
+                                    i == 0 ? root : replies[i - 1],
+                                  ),
+                                  sameAuthor: isSamePoster(
+                                    replies[i],
+                                    i == 0 ? root : replies[i - 1],
+                                  ),
+                                ),
+                              ),
                             ),
-                            sameAuthor: isSamePoster(
-                              replies[i],
-                              i == 0 ? root : replies[i - 1],
+                        ],
+                      ),
+                      if (_arrivalCount > 0)
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: 10,
+                          child: Center(
+                            child: ArrivalChip(
+                              count: _arrivalCount,
+                              mention: _arrivalMention,
+                              onTap: _tapChip,
                             ),
                           ),
                         ),

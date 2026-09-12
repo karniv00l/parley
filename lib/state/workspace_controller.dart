@@ -51,6 +51,15 @@ class WorkspaceState {
     this.historyIndex = -1,
     this.downloads = const [],
     this.newLineAt = 0,
+    this.editingPostId,
+    this.findOpen = false,
+    this.findQuery = '',
+    this.focusedChannelId,
+    this.categories = const [],
+    this.pinEpoch = 0,
+    this.desktopNotify = true,
+    this.scrollToPostId,
+    this.scrollEpoch = 0,
   });
 
   final List<MmTeam> teams;
@@ -88,6 +97,15 @@ class WorkspaceState {
   final int historyIndex;
   final List<DownloadItem> downloads;
   final int newLineAt;
+  final String? editingPostId;
+  final bool findOpen;
+  final String findQuery;
+  final String? focusedChannelId;
+  final List<MmChannelCategory> categories;
+  final int pinEpoch;
+  final bool desktopNotify;
+  final String? scrollToPostId;
+  final int scrollEpoch;
 
   bool get canGoBack => historyIndex > 0;
   bool get canGoForward =>
@@ -160,6 +178,36 @@ class WorkspaceState {
 
   bool someoneTypingIn(String channelId) => typingIn(channelId).isNotEmpty;
 
+  List<MmChannel> get sidebarChannels {
+    final seen = <String>{};
+    final out = <MmChannel>[];
+    void add(MmChannel channel) {
+      if (channel.isDeleted || !seen.add(channel.id)) return;
+      out.add(channel);
+    }
+
+    for (final channel in unread) {
+      add(channel);
+    }
+    if (categories.isNotEmpty) {
+      final byId = {for (final channel in channels) channel.id: channel};
+      for (final category in categories) {
+        for (final id in category.channelIds) {
+          final channel = byId[id];
+          if (channel != null) add(channel);
+        }
+      }
+    } else {
+      for (final channel in publicChannels) {
+        add(channel);
+      }
+      for (final channel in dms) {
+        add(channel);
+      }
+    }
+    return out;
+  }
+
   int get unreadChannelCount =>
       channels.where((c) => c.unread || c.mentionCount > 0).length;
 
@@ -222,8 +270,19 @@ class WorkspaceState {
     int? historyIndex,
     List<DownloadItem>? downloads,
     int? newLineAt,
+    String? editingPostId,
+    bool? findOpen,
+    String? findQuery,
+    String? focusedChannelId,
+    List<MmChannelCategory>? categories,
+    int? pinEpoch,
+    bool? desktopNotify,
+    String? scrollToPostId,
+    int? scrollEpoch,
     bool clearThread = false,
     bool clearSelected = false,
+    bool clearEditing = false,
+    bool clearScrollTo = false,
   }) {
     return WorkspaceState(
       teams: teams ?? this.teams,
@@ -263,6 +322,19 @@ class WorkspaceState {
       historyIndex: historyIndex ?? this.historyIndex,
       downloads: downloads ?? this.downloads,
       newLineAt: newLineAt ?? this.newLineAt,
+      editingPostId: clearEditing
+          ? null
+          : (editingPostId ?? this.editingPostId),
+      findOpen: findOpen ?? this.findOpen,
+      findQuery: findQuery ?? this.findQuery,
+      focusedChannelId: focusedChannelId ?? this.focusedChannelId,
+      categories: categories ?? this.categories,
+      pinEpoch: pinEpoch ?? this.pinEpoch,
+      desktopNotify: desktopNotify ?? this.desktopNotify,
+      scrollToPostId: clearScrollTo
+          ? null
+          : (scrollToPostId ?? this.scrollToPostId),
+      scrollEpoch: scrollEpoch ?? this.scrollEpoch,
     );
   }
 }
@@ -309,6 +381,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     _lastSince = 0;
     _loadGen++;
     _prevChannelId = null;
+    unawaited(ref.read(sessionStoreProvider).clearWorkspaceNav());
     state = const WorkspaceState();
   }
 
@@ -316,6 +389,9 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     final auth = ref.read(authControllerProvider);
     final session = auth.session;
     if (session == null) return;
+    final store = ref.read(sessionStoreProvider);
+    final notify = await store.readDesktopNotify();
+    state = state.copyWith(desktopNotify: notify);
     if (session.demo) {
       _loadDemo();
       unawaited(refreshDrafts());
@@ -337,17 +413,13 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       final channels = await cache.channels();
       final users = await cache.users();
       if (channels.isEmpty) return;
-      state = state.copyWith(
-        channels: channels,
-        users: users,
-        selectedChannelId: state.selectedChannelId ?? channels.first.id,
-      );
-      final selected = state.selectedChannelId;
-      if (selected != null) {
-        final posts = await cache.postsFor(selected);
-        if (posts.isNotEmpty) {
-          state = state.copyWith(posts: {selected: posts});
-        }
+      final location = await ref.read(sessionStoreProvider).readLastLocation();
+      state = state.copyWith(channels: channels, users: users);
+      final prefetch = location.channelId;
+      if (prefetch == null || prefetch.isEmpty) return;
+      final posts = await cache.postsFor(prefetch);
+      if (posts.isNotEmpty) {
+        state = state.copyWith(posts: {prefetch: posts});
       }
     } catch (_) {}
   }
@@ -407,7 +479,17 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     state = state.copyWith(loading: true, clearError: true);
     try {
       final teams = await api.myTeams();
-      final team = teams.isEmpty ? null : (state.team ?? teams.first);
+      final location = await ref.read(sessionStoreProvider).readLastLocation();
+      MmTeam? team = state.team;
+      if (team == null && location.teamId != null) {
+        for (final item in teams) {
+          if (item.id == location.teamId) {
+            team = item;
+            break;
+          }
+        }
+      }
+      team ??= teams.isEmpty ? null : teams.first;
       var channels = <MmChannel>[];
       if (team != null) {
         channels = await api.myChannels(team.id);
@@ -439,15 +521,23 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         ..sort(
           (a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()),
         );
-      final selected =
-          state.selectedChannelId ??
-          channels
-              .cast<MmChannel?>()
-              .firstWhere(
-                (c) => c?.name == 'town-square' || c?.name == 'off-topic',
-                orElse: () => channels.isEmpty ? null : channels.first,
-              )
-              ?.id;
+      final firstLoad = state.team == null;
+      String? selected = state.selectedChannelId;
+      if ((firstLoad || selected == null) && location.channelId != null) {
+        for (final channel in channels) {
+          if (channel.id == location.channelId) {
+            selected = channel.id;
+            break;
+          }
+        }
+      }
+      selected ??= channels
+          .cast<MmChannel?>()
+          .firstWhere(
+            (c) => c?.name == 'town-square' || c?.name == 'off-topic',
+            orElse: () => channels.isEmpty ? null : channels.first,
+          )
+          ?.id;
 
       final userIds = <String>{session.user.id};
       final membersByChannel = Map<String, List<String>>.from(
@@ -505,13 +595,21 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         loading: false,
         mentionTotal: channels.fold<int>(0, (n, c) => n + c.mentionCount),
       );
-      if (selected != null && selected != previousSelected) {
-        await openChannel(selected, keepThread: keepThread);
+      if (selected != null && (firstLoad || selected != previousSelected)) {
+        await openChannel(selected, keepThread: keepThread || firstLoad);
       } else if (selected != null) {
         unawaited(_loadPosts(selected, gen: ++_loadGen));
         unawaited(_loadChannelMembers(selected));
         unawaited(_loadChannelStats(selected));
         if (state.focused) unawaited(_markViewed(selected));
+      }
+      if (firstLoad &&
+          location.threadRootId != null &&
+          location.threadRootId!.isNotEmpty) {
+        unawaited(openThread(location.threadRootId!));
+      }
+      if (team != null) {
+        unawaited(_loadCategories(session.user.id, team.id));
       }
       unawaited(_loadPreferences(session.user.id));
       unawaited(refreshDrafts());
@@ -534,6 +632,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       pendingThreadFiles: const [],
     );
     await refreshWorkspace();
+    unawaited(_persistLocation());
   }
 
   Future<void> openChannel(
@@ -562,8 +661,10 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     final cutoff = opened != null && opened.unread ? opened.lastViewedAt : 0;
     final existing = state.posts[channelId] ?? const <MmPost>[];
     var hasPosts = existing.isNotEmpty;
+    final switching = state.selectedChannelId != channelId;
     state = state.copyWith(
       selectedChannelId: channelId,
+      focusedChannelId: channelId,
       rail: RailSection.channels,
       loading: !hasPosts,
       hasMore: true,
@@ -573,6 +674,10 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       channelHistory: history,
       historyIndex: index,
       newLineAt: cutoff,
+      clearEditing: switching,
+      findOpen: switching ? false : state.findOpen,
+      findQuery: switching ? '' : state.findQuery,
+      clearScrollTo: switching,
     );
     if (ref.read(authControllerProvider).isDemo) {
       state = state.copyWith(loading: false);
@@ -596,6 +701,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     unawaited(_markViewed(channelId));
     unawaited(_loadChannelMembers(channelId));
     unawaited(_loadChannelStats(channelId));
+    unawaited(_persistLocation());
   }
 
   Future<void> _loadChannelStats(String channelId) async {
@@ -716,6 +822,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       merged = await _hydrateFiles(merged);
       if (gen != null && gen != _loadGen) return;
       _applyHydratedFiles(channelId, merged);
+      _mergeFollowing(merged);
     } catch (error) {
       if (gen != null && gen != _loadGen) return;
       state = state.copyWith(
@@ -822,6 +929,9 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         pendingThreadFiles: rootId == null
             ? state.pendingThreadFiles
             : const [],
+        pinEpoch: rootId == null || rootId.isEmpty
+            ? state.pinEpoch + 1
+            : state.pinEpoch,
       );
       return;
     }
@@ -846,6 +956,9 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     state = state.copyWith(
       pendingFiles: rootId == null ? const [] : state.pendingFiles,
       pendingThreadFiles: rootId == null ? state.pendingThreadFiles : const [],
+      pinEpoch: rootId == null || rootId.isEmpty
+          ? state.pinEpoch + 1
+          : state.pinEpoch,
     );
     unawaited(
       ref
@@ -1002,16 +1115,31 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     await openChannel(state.channelHistory[index], fromHistory: true);
   }
 
-  void toggleMute(String channelId) {
+  Future<void> toggleMute(String channelId) async {
+    MmChannel? current;
+    for (final channel in state.channels) {
+      if (channel.id == channelId) current = channel;
+    }
+    final muted = !(current?.muted ?? false);
     state = state.copyWith(
       channels: [
         for (final channel in state.channels)
           if (channel.id == channelId)
-            channel.copyWith(muted: !channel.muted)
+            channel.copyWith(muted: muted)
           else
             channel,
       ],
     );
+    final session = ref.read(authControllerProvider).session;
+    final api = _api;
+    if (session == null || session.demo || api == null) return;
+    try {
+      await api.updateChannelNotifyProps(
+        channelId: channelId,
+        userId: session.user.id,
+        props: {'mark_unread': muted ? 'mention' : 'all'},
+      );
+    } catch (_) {}
   }
 
   Future<void> openThread(String rootId) async {
@@ -1044,13 +1172,16 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       posts = _oldestFirst(await _hydrateFiles(posts));
       if (state.threadRootId != rootId) return;
       state = state.copyWith(threadPosts: posts);
+      _mergeFollowing(posts);
     } catch (error) {
       state = state.copyWith(error: '$error');
     }
+    unawaited(_persistLocation());
   }
 
   void closeThread() {
     state = state.copyWith(clearThread: true, pendingThreadFiles: const []);
+    unawaited(_persistLocation());
   }
 
   Future<void> openChannelThread(String channelId, String rootId) async {
@@ -1108,10 +1239,30 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     } catch (_) {}
   }
 
-  void toggleFollowing(String rootId) {
+  Future<void> toggleFollowing(String rootId) async {
     final next = {...state.followingThreadIds};
-    if (!next.remove(rootId)) next.add(rootId);
+    final follow = !next.remove(rootId);
+    if (follow) next.add(rootId);
     state = state.copyWith(followingThreadIds: next);
+    final session = ref.read(authControllerProvider).session;
+    final team = state.team;
+    final api = _api;
+    if (session == null || session.demo || api == null || team == null) return;
+    try {
+      if (follow) {
+        await api.followThread(
+          userId: session.user.id,
+          teamId: team.id,
+          threadId: rootId,
+        );
+      } else {
+        await api.unfollowThread(
+          userId: session.user.id,
+          teamId: team.id,
+          threadId: rootId,
+        );
+      }
+    } catch (_) {}
   }
 
   void setAlsoSend(bool value) {
@@ -1288,8 +1439,38 @@ class WorkspaceController extends Notifier<WorkspaceState> {
   void setSearchOpen(bool open) {
     state = state.copyWith(
       searchOpen: open,
+      findOpen: open ? false : state.findOpen,
       rail: open ? RailSection.search : RailSection.channels,
     );
+  }
+
+  void setFindOpen(bool open, {String query = ''}) {
+    state = state.copyWith(
+      findOpen: open,
+      findQuery: open ? query : '',
+      searchOpen: open ? false : state.searchOpen,
+    );
+  }
+
+  void setFindQuery(String query) {
+    state = state.copyWith(findQuery: query);
+  }
+
+  void revealFindHit(MmPost post) {
+    state = state.copyWith(
+      findOpen: false,
+      scrollToPostId: post.id,
+      scrollEpoch: post.isRoot ? state.scrollEpoch + 1 : state.scrollEpoch,
+    );
+    if (!post.isRoot) {
+      unawaited(_openThreadAndScroll(post));
+    }
+  }
+
+  Future<void> _openThreadAndScroll(MmPost post) async {
+    await openThread(post.rootId);
+    if (state.scrollToPostId != post.id) return;
+    state = state.copyWith(scrollEpoch: state.scrollEpoch + 1);
   }
 
   void setSettingsOpen(bool open) {
@@ -1299,10 +1480,152 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     );
   }
 
+  void clearNewLine() {
+    if (state.newLineAt == 0) return;
+    state = state.copyWith(newLineAt: 0);
+  }
+
+  void markViewedCurrent() {
+    final id = state.selectedChannelId;
+    if (id != null) unawaited(_markViewed(id));
+  }
+
+  void startEdit(String postId) {
+    state = state.copyWith(editingPostId: postId);
+  }
+
+  void cancelEdit() {
+    state = state.copyWith(clearEditing: true);
+  }
+
+  void startEditLast() {
+    final me = ref.read(authControllerProvider).session?.user.id;
+    if (me == null) return;
+    for (final post in state.timeline.reversed) {
+      if (post.userId != me) continue;
+      if (post.isSystem || post.isFailed || post.isDeleted) continue;
+      if (!post.isRoot) continue;
+      startEdit(post.id);
+      return;
+    }
+  }
+
+  Future<void> editMessage(String message) async {
+    final id = state.editingPostId;
+    if (id == null) return;
+    final post = _postById(id);
+    if (post == null) return;
+    final text = message.trim();
+    if (text.isEmpty) return;
+    final edited = post.copyWith(
+      message: text,
+      editAt: DateTime.now().millisecondsSinceEpoch,
+    );
+    _replacePost(edited);
+    state = state.copyWith(clearEditing: true);
+    if (ref.read(authControllerProvider).isDemo) return;
+    final api = _api;
+    if (api == null) return;
+    try {
+      _replacePost(await api.updatePost(id: id, message: text));
+    } catch (error) {
+      _replacePost(post);
+      state = state.copyWith(error: '$error');
+    }
+  }
+
+  void moveSidebar(int delta) {
+    final list = state.sidebarChannels;
+    if (list.isEmpty) return;
+    final current = state.focusedChannelId ?? state.selectedChannelId;
+    var index = list.indexWhere((channel) => channel.id == current);
+    if (index < 0) {
+      index = 0;
+    } else {
+      index = (index + delta).clamp(0, list.length - 1);
+    }
+    final next = list[index];
+    state = state.copyWith(focusedChannelId: next.id);
+    unawaited(openChannel(next.id));
+  }
+
+  void jumpShortcut(int index) {
+    if (state.teams.length > 1) {
+      if (index < state.teams.length) {
+        unawaited(selectTeam(state.teams[index]));
+      }
+      return;
+    }
+    final list = state.sidebarChannels;
+    if (index < list.length) {
+      unawaited(openChannel(list[index].id));
+    }
+  }
+
+  Future<void> setDesktopNotify(bool enabled) async {
+    state = state.copyWith(desktopNotify: enabled);
+    await ref.read(sessionStoreProvider).saveDesktopNotify(enabled);
+  }
+
+  Future<void> persistScrollAnchor({
+    required bool pinned,
+    String? postId,
+    String? channelId,
+  }) async {
+    final id = channelId ?? state.selectedChannelId;
+    if (id == null) return;
+    await ref
+        .read(sessionStoreProvider)
+        .saveScrollAnchor(id, pinned: pinned, postId: postId);
+  }
+
+  Future<({bool pinned, String? postId})> readScrollAnchor(String channelId) {
+    return ref.read(sessionStoreProvider).readScrollAnchor(channelId);
+  }
+
+  Future<void> _persistLocation() async {
+    final teamId = state.team?.id;
+    final channelId = state.selectedChannelId;
+    if (teamId == null || channelId == null) return;
+    await ref
+        .read(sessionStoreProvider)
+        .saveLastLocation(
+          teamId: teamId,
+          channelId: channelId,
+          threadRootId: state.threadRootId,
+        );
+  }
+
+  Future<void> _loadCategories(String userId, String teamId) async {
+    final api = _api;
+    if (api == null) return;
+    try {
+      final categories = await api.channelCategories(
+        userId: userId,
+        teamId: teamId,
+      );
+      categories.sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
+      state = state.copyWith(categories: categories);
+    } catch (_) {}
+  }
+
+  void _mergeFollowing(Iterable<MmPost> posts) {
+    final next = {...state.followingThreadIds};
+    var changed = false;
+    for (final post in posts) {
+      if (!post.isRoot) continue;
+      if (post.isFollowing) {
+        if (next.add(post.id)) changed = true;
+      }
+    }
+    if (changed) state = state.copyWith(followingThreadIds: next);
+  }
+
   void setFocused(bool focused) {
     state = state.copyWith(focused: focused);
     final channelId = state.selectedChannelId;
     if (focused && channelId != null) unawaited(_markViewed(channelId));
+    if (!focused) unawaited(_persistLocation());
   }
 
   void typingInComposer({String parentId = ''}) {
@@ -1454,12 +1777,21 @@ class WorkspaceController extends Notifier<WorkspaceState> {
   }
 
   void _clearLocalUnreads(String channelId) {
-    final channels = [
+    final current = [
       for (final channel in state.channels)
-        if (channel.id == channelId)
-          channel.copyWith(unread: false, mentionCount: 0, msgCount: 0)
+        if (channel.id == channelId) channel,
+    ];
+    if (current.isEmpty) return;
+    final channel = current.first;
+    if (!channel.unread && channel.mentionCount == 0 && channel.msgCount == 0) {
+      return;
+    }
+    final channels = [
+      for (final item in state.channels)
+        if (item.id == channelId)
+          item.copyWith(unread: false, mentionCount: 0, msgCount: 0)
         else
-          channel,
+          item,
     ];
     state = state.copyWith(
       channels: channels,

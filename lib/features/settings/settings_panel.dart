@@ -99,6 +99,23 @@ class SettingsPanel extends ConsumerWidget {
               ),
               const SizedBox(height: 22),
               Text(
+                'NOTIFICATIONS',
+                style: TextStyle(
+                  fontFamily: colors.typography.ui,
+                  fontSize: 10.5,
+                  letterSpacing: 0.8,
+                  color: colors.textMuted,
+                ),
+              ),
+              const SizedBox(height: 10),
+              _NotifyToggle(
+                enabled: ref.watch(workspaceControllerProvider).desktopNotify,
+                onChanged: (value) => ref
+                    .read(workspaceControllerProvider.notifier)
+                    .setDesktopNotify(value),
+              ),
+              const SizedBox(height: 22),
+              Text(
                 'THEME',
                 style: TextStyle(
                   fontFamily: colors.typography.ui,
@@ -140,6 +157,55 @@ class SettingsPanel extends ConsumerWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _NotifyToggle extends StatelessWidget {
+  const _NotifyToggle({required this.enabled, required this.onChanged});
+
+  final bool enabled;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: colors.input,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: colors.border),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Desktop notifications',
+                  style: TextStyle(
+                    fontFamily: colors.typography.ui,
+                    fontWeight: FontWeight.w600,
+                    color: colors.text,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  enabled ? 'Banners when you are away' : 'Off on this device',
+                  style: TextStyle(
+                    fontFamily: colors.typography.ui,
+                    fontSize: 11.5,
+                    color: colors.textMuted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Switch.adaptive(value: enabled, onChanged: onChanged),
+        ],
       ),
     );
   }
