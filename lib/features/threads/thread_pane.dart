@@ -23,10 +23,13 @@ class ThreadPane extends ConsumerStatefulWidget {
 
 class _ThreadPaneState extends ConsumerState<ThreadPane> {
   final _controller = ScrollController();
+  final _postKeys = <String, GlobalKey>{};
   int _arrivalCount = 0;
   bool _arrivalMention = false;
   String? _rootId;
   bool _pinQueued = false;
+
+  GlobalKey _keyFor(String id) => _postKeys.putIfAbsent(id, GlobalKey.new);
 
   bool get _pinned {
     if (!_controller.hasClients) return true;
@@ -118,8 +121,34 @@ class _ThreadPaneState extends ConsumerState<ThreadPane> {
       _rootId = workspace.threadRootId;
       _arrivalCount = 0;
       _arrivalMention = false;
-      if (posts.isNotEmpty) _queuePin();
+      _postKeys.clear();
+      final jumpId = workspace.scrollToPostId;
+      final jumpingHere =
+          jumpId != null && posts.any((post) => post.id == jumpId);
+      if (posts.isNotEmpty && !jumpingHere) _queuePin();
     }
+
+    ref.listen(workspaceControllerProvider.select((s) => s.scrollEpoch), (
+      previous,
+      next,
+    ) {
+      if (previous == next) return;
+      final id = ref.read(workspaceControllerProvider).scrollToPostId;
+      if (id == null) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final ctx = _postKeys[id]?.currentContext;
+        if (ctx != null && ctx.mounted) {
+          unawaited(
+            Scrollable.ensureVisible(
+              ctx,
+              alignment: 0.35,
+              duration: const Duration(milliseconds: 180),
+              curve: Curves.easeOutCubic,
+            ),
+          );
+        }
+      });
+    });
 
     ref.listen(workspaceControllerProvider.select((s) => s.threadPosts), (
       previous,
@@ -127,7 +156,10 @@ class _ThreadPaneState extends ConsumerState<ThreadPane> {
     ) {
       if (previous == null) return;
       if (previous.isEmpty && next.isNotEmpty) {
-        _queuePin();
+        final jumpId = ref.read(workspaceControllerProvider).scrollToPostId;
+        if (jumpId == null || !next.any((post) => post.id == jumpId)) {
+          _queuePin();
+        }
         return;
       }
       final seen = {for (final post in previous) post.id};
@@ -243,7 +275,10 @@ class _ThreadPaneState extends ConsumerState<ThreadPane> {
                         controller: _controller,
                         padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
                         children: [
-                          MessageRow(post: root!, compact: true),
+                          KeyedSubtree(
+                            key: _keyFor(root!.id),
+                            child: MessageRow(post: root, compact: true),
+                          ),
                           Container(
                             margin: const EdgeInsets.only(top: 13, bottom: 14),
                             height: 1,
@@ -252,16 +287,19 @@ class _ThreadPaneState extends ConsumerState<ThreadPane> {
                           for (var i = 0; i < replies.length; i++)
                             Padding(
                               padding: const EdgeInsets.only(bottom: 14),
-                              child: MessageRow(
-                                post: replies[i],
-                                compact: true,
-                                grouped: isContinuation(
-                                  replies[i],
-                                  i == 0 ? root : replies[i - 1],
-                                ),
-                                sameAuthor: isSamePoster(
-                                  replies[i],
-                                  i == 0 ? root : replies[i - 1],
+                              child: KeyedSubtree(
+                                key: _keyFor(replies[i].id),
+                                child: MessageRow(
+                                  post: replies[i],
+                                  compact: true,
+                                  grouped: isContinuation(
+                                    replies[i],
+                                    i == 0 ? root : replies[i - 1],
+                                  ),
+                                  sameAuthor: isSamePoster(
+                                    replies[i],
+                                    i == 0 ? root : replies[i - 1],
+                                  ),
                                 ),
                               ),
                             ),

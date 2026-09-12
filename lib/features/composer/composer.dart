@@ -77,7 +77,15 @@ class _ComposerState extends ConsumerState<Composer> {
     if (widget.rootId == null || widget.rootId!.isEmpty) {
       return post.isRoot;
     }
-    return post.id == widget.rootId || post.rootId == widget.rootId;
+    return post.rootId == widget.rootId;
+  }
+
+  MmPost? _postForEdit(WorkspaceState workspace, String? id) {
+    if (id == null) return null;
+    for (final item in [...workspace.timeline, ...workspace.threadPosts]) {
+      if (item.id == id) return item;
+    }
+    return null;
   }
 
   void _applyEdit(String? id) {
@@ -100,8 +108,10 @@ class _ComposerState extends ConsumerState<Composer> {
   }
 
   Future<void> _restoreDraft() async {
-    if (ref.read(workspaceControllerProvider).editingPostId != null) return;
-    final channel = ref.read(workspaceControllerProvider).selectedChannelId;
+    final workspace = ref.read(workspaceControllerProvider);
+    final editing = _postForEdit(workspace, workspace.editingPostId);
+    if (editing != null && _ownsEdit(editing)) return;
+    final channel = workspace.selectedChannelId;
     if (channel == null) return;
     final key = widget.rootId == null ? channel : '$channel:${widget.rootId}';
     final draft = await ref.read(sessionStoreProvider).readDraft(key);
@@ -109,11 +119,13 @@ class _ComposerState extends ConsumerState<Composer> {
   }
 
   Future<void> _persistDraft() async {
-    if (ref.read(workspaceControllerProvider).editingPostId != null) return;
-    final channel = ref.read(workspaceControllerProvider).selectedChannelId;
+    final workspace = ref.read(workspaceControllerProvider);
+    final editing = _postForEdit(workspace, workspace.editingPostId);
+    if (editing != null && _ownsEdit(editing)) return;
+    final channel = workspace.selectedChannelId;
     if (channel == null) return;
     final key = widget.rootId == null ? channel : '$channel:${widget.rootId}';
-    final had = ref.read(workspaceControllerProvider).drafts.containsKey(key);
+    final had = workspace.drafts.containsKey(key);
     await ref.read(sessionStoreProvider).saveDraft(key, _controller.text);
     final empty = _controller.text.trim().isEmpty;
     if (had == empty) {
@@ -131,7 +143,8 @@ class _ComposerState extends ConsumerState<Composer> {
 
   void _send() {
     final workspace = ref.read(workspaceControllerProvider);
-    if (workspace.editingPostId != null) {
+    final editing = _postForEdit(workspace, workspace.editingPostId);
+    if (editing != null && _ownsEdit(editing)) {
       final text = _controller.text;
       if (text.trim().isEmpty) return;
       _controller.clear();
@@ -221,16 +234,7 @@ class _ComposerState extends ConsumerState<Composer> {
             ? 'Reply in thread…'
             : 'Message #${channel.name}');
     final theirTime = noteToSelf ? null : nowInTimeZone(peer?.timezone.iana);
-    MmPost? editing;
-    final editingId = workspace.editingPostId;
-    if (editingId != null) {
-      for (final post in [...workspace.timeline, ...workspace.threadPosts]) {
-        if (post.id == editingId) {
-          editing = post;
-          break;
-        }
-      }
-    }
+    final editing = _postForEdit(workspace, workspace.editingPostId);
     final editingHere = editing != null && _ownsEdit(editing);
 
     if (widget.rootId != null) {

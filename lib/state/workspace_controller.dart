@@ -58,6 +58,8 @@ class WorkspaceState {
     this.categories = const [],
     this.pinEpoch = 0,
     this.desktopNotify = true,
+    this.scrollToPostId,
+    this.scrollEpoch = 0,
   });
 
   final List<MmTeam> teams;
@@ -102,6 +104,8 @@ class WorkspaceState {
   final List<MmChannelCategory> categories;
   final int pinEpoch;
   final bool desktopNotify;
+  final String? scrollToPostId;
+  final int scrollEpoch;
 
   bool get canGoBack => historyIndex > 0;
   bool get canGoForward =>
@@ -273,9 +277,12 @@ class WorkspaceState {
     List<MmChannelCategory>? categories,
     int? pinEpoch,
     bool? desktopNotify,
+    String? scrollToPostId,
+    int? scrollEpoch,
     bool clearThread = false,
     bool clearSelected = false,
     bool clearEditing = false,
+    bool clearScrollTo = false,
   }) {
     return WorkspaceState(
       teams: teams ?? this.teams,
@@ -324,6 +331,10 @@ class WorkspaceState {
       categories: categories ?? this.categories,
       pinEpoch: pinEpoch ?? this.pinEpoch,
       desktopNotify: desktopNotify ?? this.desktopNotify,
+      scrollToPostId: clearScrollTo
+          ? null
+          : (scrollToPostId ?? this.scrollToPostId),
+      scrollEpoch: scrollEpoch ?? this.scrollEpoch,
     );
   }
 }
@@ -650,6 +661,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     final cutoff = opened != null && opened.unread ? opened.lastViewedAt : 0;
     final existing = state.posts[channelId] ?? const <MmPost>[];
     var hasPosts = existing.isNotEmpty;
+    final switching = state.selectedChannelId != channelId;
     state = state.copyWith(
       selectedChannelId: channelId,
       focusedChannelId: channelId,
@@ -662,6 +674,10 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       channelHistory: history,
       historyIndex: index,
       newLineAt: cutoff,
+      clearEditing: switching,
+      findOpen: switching ? false : state.findOpen,
+      findQuery: switching ? '' : state.findQuery,
+      clearScrollTo: switching,
     );
     if (ref.read(authControllerProvider).isDemo) {
       state = state.copyWith(loading: false);
@@ -1440,6 +1456,23 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     state = state.copyWith(findQuery: query);
   }
 
+  void revealFindHit(MmPost post) {
+    state = state.copyWith(
+      findOpen: false,
+      scrollToPostId: post.id,
+      scrollEpoch: post.isRoot ? state.scrollEpoch + 1 : state.scrollEpoch,
+    );
+    if (!post.isRoot) {
+      unawaited(_openThreadAndScroll(post));
+    }
+  }
+
+  Future<void> _openThreadAndScroll(MmPost post) async {
+    await openThread(post.rootId);
+    if (state.scrollToPostId != post.id) return;
+    state = state.copyWith(scrollEpoch: state.scrollEpoch + 1);
+  }
+
   void setSettingsOpen(bool open) {
     state = state.copyWith(
       settingsOpen: open,
@@ -1744,12 +1777,21 @@ class WorkspaceController extends Notifier<WorkspaceState> {
   }
 
   void _clearLocalUnreads(String channelId) {
-    final channels = [
+    final current = [
       for (final channel in state.channels)
-        if (channel.id == channelId)
-          channel.copyWith(unread: false, mentionCount: 0, msgCount: 0)
+        if (channel.id == channelId) channel,
+    ];
+    if (current.isEmpty) return;
+    final channel = current.first;
+    if (!channel.unread && channel.mentionCount == 0 && channel.msgCount == 0) {
+      return;
+    }
+    final channels = [
+      for (final item in state.channels)
+        if (item.id == channelId)
+          item.copyWith(unread: false, mentionCount: 0, msgCount: 0)
         else
-          channel,
+          item,
     ];
     state = state.copyWith(
       channels: channels,

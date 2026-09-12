@@ -199,9 +199,9 @@ class MessageRow extends ConsumerWidget {
                             onSurface: !compact,
                             highlight:
                                 highlight ??
-                                (workspace.findOpen
-                                    ? workspace.findQuery
-                                    : null),
+                                (workspace.findQuery.trim().isEmpty
+                                    ? null
+                                    : workspace.findQuery),
                             resolveImageUrl: (src) {
                               if (src.startsWith('http')) return src;
                               final base = session?.normalizedUrl ?? '';

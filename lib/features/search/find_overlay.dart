@@ -161,15 +161,7 @@ class _FindOverlayState extends ConsumerState<FindOverlay> {
                                               workspaceControllerProvider
                                                   .notifier,
                                             )
-                                            .setFindOpen(false);
-                                        if (!post.isRoot) {
-                                          ref
-                                              .read(
-                                                workspaceControllerProvider
-                                                    .notifier,
-                                              )
-                                              .openThread(post.rootId);
-                                        }
+                                            .revealFindHit(post);
                                       },
                                     );
                                   },
