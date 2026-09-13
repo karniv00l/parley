@@ -17,6 +17,16 @@ void main() {
     );
   });
 
+  test('public session json omits the auth token', () {
+    final session = ParleySession(
+      baseUrl: 'https://chat.example.com',
+      token: 'secret-token',
+      user: DemoWorkspace.me,
+    );
+    expect(session.toJson(includeToken: false).containsKey('token'), isFalse);
+    expect(session.toJson()['token'], 'secret-token');
+  });
+
   test('session json round-trips', () {
     final session = ParleySession.demoSession(DemoWorkspace.me);
     final restored = ParleySession.fromJson(session.toJson());

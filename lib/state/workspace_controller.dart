@@ -393,6 +393,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
   int _lastSince = 0;
   int _loadGen = 0;
   String? _prevChannelId;
+  bool _restoredThread = false;
   final Map<String, Timer> _typingPrune = {};
 
   @override
@@ -407,6 +408,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     _lastSince = 0;
     _loadGen++;
     _prevChannelId = null;
+    _restoredThread = false;
     unawaited(ref.read(sessionStoreProvider).clearWorkspaceNav());
     state = const WorkspaceState();
   }
@@ -658,10 +660,12 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         unawaited(_loadChannelStats(selected));
         if (state.focused) unawaited(_markViewed(selected));
       }
-      if (state.threadRootId == null &&
-          location.threadRootId != null &&
-          location.threadRootId!.isNotEmpty) {
-        unawaited(openThread(location.threadRootId!));
+      if (!_restoredThread) {
+        _restoredThread = true;
+        if (location.threadRootId != null &&
+            location.threadRootId!.isNotEmpty) {
+          unawaited(openThread(location.threadRootId!));
+        }
       }
       if (team != null) {
         unawaited(_loadCategories(session.user.id, team.id));
@@ -695,6 +699,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     bool keepThread = false,
     bool fromHistory = false,
     bool keepRail = false,
+    bool markViewed = true,
   }) async {
     _prevChannelId = state.selectedChannelId;
     final gen = ++_loadGen;
@@ -749,7 +754,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       return;
     }
     unawaited(_loadPosts(channelId, gen: gen));
-    unawaited(_markViewed(channelId));
+    if (markViewed) unawaited(_markViewed(channelId));
     unawaited(_loadChannelMembers(channelId));
     unawaited(_loadChannelStats(channelId));
     unawaited(_persistLocation());
@@ -1296,13 +1301,19 @@ class WorkspaceController extends Notifier<WorkspaceState> {
   }
 
   Future<void> openInboxThread(MmUserThread thread) async {
-    await openChannel(thread.post.channelId, keepThread: true, keepRail: true);
+    await openChannel(
+      thread.post.channelId,
+      keepThread: true,
+      keepRail: true,
+      markViewed: false,
+    );
     await openThread(thread.id);
     unawaited(_markThreadRead(thread.id));
   }
 
   void setThreadsUnreadOnly(bool unreadOnly) {
     state = state.copyWith(threadsUnreadOnly: unreadOnly, clearThread: true);
+    unawaited(loadUserThreads());
   }
 
   Future<void> toggleStar(String channelId) async {
@@ -1579,6 +1590,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       final list = await api.userThreads(
         userId: session.user.id,
         teamId: team.id,
+        unread: state.threadsUnreadOnly,
       );
       final following = {...state.followingThreadIds};
       for (final thread in list.threads) {
@@ -1610,6 +1622,9 @@ class WorkspaceController extends Notifier<WorkspaceState> {
   }
 
   Future<void> _markThreadRead(String threadId) async {
+    final wasUnread = state.userThreads.any(
+      (thread) => thread.id == threadId && thread.unread,
+    );
     final next = [
       for (final thread in state.userThreads)
         if (thread.id == threadId)
@@ -1617,8 +1632,10 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         else
           thread,
     ];
-    final unread = next.where((thread) => thread.unread).length;
-    state = state.copyWith(userThreads: next, unreadThreadTotal: unread);
+    final unreadTotal = wasUnread
+        ? (state.unreadThreadTotal - 1).clamp(0, state.unreadThreadTotal)
+        : state.unreadThreadTotal;
+    state = state.copyWith(userThreads: next, unreadThreadTotal: unreadTotal);
     final session = ref.read(authControllerProvider).session;
     final team = state.team;
     final api = _api;

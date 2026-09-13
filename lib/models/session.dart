@@ -33,9 +33,9 @@ class ParleySession {
     return '$normalizedUrl/api/v4/users/$userId/image?_=+$lastPictureUpdate';
   }
 
-  Map<String, dynamic> toJson() => {
+  Map<String, dynamic> toJson({bool includeToken = true}) => {
     'baseUrl': baseUrl,
-    'token': token,
+    if (includeToken) 'token': token,
     'user': user.toJson(),
     'trustBadCertificates': trustBadCertificates,
     'demo': demo,
