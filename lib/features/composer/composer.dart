@@ -62,8 +62,8 @@ class _ComposerState extends ConsumerState<Composer> {
       return KeyEventResult.handled;
     }
     if (event.logicalKey == LogicalKeyboardKey.keyV && keys.isMetaPressed) {
-      unawaited(_pasteFiles());
-      return KeyEventResult.ignored;
+      unawaited(_paste());
+      return KeyEventResult.handled;
     }
     if (event.logicalKey == LogicalKeyboardKey.keyB && keys.isMetaPressed) {
       _wrap('**');
@@ -330,12 +330,27 @@ class _ComposerState extends ConsumerState<Composer> {
         .attachFiles(files, rootId: widget.rootId);
   }
 
-  Future<void> _pasteFiles() async {
+  Future<void> _paste() async {
     final files = await filesFromClipboard();
-    if (files.isEmpty) return;
-    await ref
-        .read(workspaceCoordinatorProvider)
-        .attachFiles(files, rootId: widget.rootId);
+    if (files.isNotEmpty) {
+      await ref
+          .read(workspaceCoordinatorProvider)
+          .attachFiles(files, rootId: widget.rootId);
+      return;
+    }
+    if (!mounted) return;
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final text = data?.text;
+    if (text == null || text.isEmpty || !mounted) return;
+    final sel = _controller.selection;
+    if (!sel.isValid) {
+      _controller.text = '${_controller.text}$text';
+      return;
+    }
+    _controller.value = TextEditingValue(
+      text: _controller.text.replaceRange(sel.start, sel.end, text),
+      selection: TextSelection.collapsed(offset: sel.start + text.length),
+    );
   }
 
   Future<void> _pickEmoji() async {
