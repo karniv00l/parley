@@ -259,7 +259,9 @@ class _ThreadPaneState extends ConsumerState<ThreadPane> {
                     icon: ParleyIconName.expand,
                     tooltip: 'Focus in channel',
                     size: 26,
-                    onTap: () {},
+                    onTap: () => ref
+                        .read(workspaceCoordinatorProvider)
+                        .focusThreadInChannel(),
                   ),
                   HoverIcon(
                     icon: ParleyIconName.close,

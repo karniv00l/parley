@@ -1,5 +1,6 @@
 export 'attachment.dart';
 export 'channel.dart';
+export 'extras.dart';
 export 'file_info.dart';
 export 'post.dart';
 export 'reaction.dart';

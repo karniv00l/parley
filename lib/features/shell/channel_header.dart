@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/channel_label.dart';
 import '../../core/theme/parley_palette.dart';
@@ -10,6 +11,7 @@ import '../../widgets/channel_glyph.dart';
 import '../../widgets/hover.dart';
 import '../../widgets/parley_icon.dart';
 import '../../widgets/popover.dart';
+import '../channels/channel_sheets.dart';
 
 class ChannelHeader extends ConsumerWidget {
   const ChannelHeader({super.key});
@@ -39,134 +41,170 @@ class ChannelHeader extends ConsumerWidget {
     final starred = channel != null && session.isStarred(channel.id);
     final stats = channel == null ? null : session.statsFor(channel.id);
     final memberCount = stats?.memberCount ?? people.length;
+    final bookmarks = channel == null
+        ? const <MmChannelBookmark>[]
+        : (ref.watch(chromeControllerProvider).bookmarks[channel.id] ??
+              const []);
 
-    return Container(
-      height: ParleySpacing.header,
-      padding: const EdgeInsets.symmetric(horizontal: 18),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: colors.hairline)),
-      ),
-      child: Row(
-        children: [
-          if (channel != null)
-            _StarButton(
-              starred: starred,
-              onTap: () =>
-                  ref.read(workspaceCoordinatorProvider).toggleStar(channel.id),
-            ),
-          if (peer != null) ...[
-            ProfileAvatar(
-              user: peer,
-              size: 26,
-              radius: 9,
-              status: session.statuses[peer.id],
-              presenceBorder: colors.bg,
-            ),
-            const SizedBox(width: 9),
-          ] else if (channel != null && !channel.isDirect) ...[
-            ChannelGlyph(channel: channel, size: 14, color: colors.textMuted),
-            const SizedBox(width: 8),
-          ],
-          Flexible(
-            child: GestureDetector(
-              onTap: channel == null
-                  ? null
-                  : () => _openChannelMenu(context, ref, channel),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Flexible(
-                    child: Text(
-                      title,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: colors.typography.display,
-                        fontSize: 17,
-                        height: 1,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: -0.255,
-                        color: colors.text,
-                      ),
-                    ),
-                  ),
-                  if (channel != null) ...[
-                    const SizedBox(width: 8),
-                    ParleyIcon(
-                      ParleyIconName.chevronDown,
-                      size: 14,
-                      color: colors.textMuted,
-                    ),
-                  ],
-                ],
-              ),
-            ),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          height: ParleySpacing.header,
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: colors.hairline)),
           ),
-          if (connection.degraded) ...[
-            const SizedBox(width: 12),
-            Text(
-              connection.label,
-              style: TextStyle(
-                fontFamily: colors.typography.ui,
-                fontSize: 12,
-                color: colors.alert,
+          child: Row(
+            children: [
+              if (channel != null)
+                _StarButton(
+                  starred: starred,
+                  onTap: () => ref
+                      .read(workspaceCoordinatorProvider)
+                      .toggleStar(channel.id),
+                ),
+              if (peer != null) ...[
+                ProfileAvatar(
+                  user: peer,
+                  size: 26,
+                  radius: 9,
+                  status: session.statuses[peer.id],
+                  presenceBorder: colors.bg,
+                ),
+                const SizedBox(width: 9),
+              ] else if (channel != null && !channel.isDirect) ...[
+                ChannelGlyph(
+                  channel: channel,
+                  size: 14,
+                  color: colors.textMuted,
+                ),
+                const SizedBox(width: 8),
+              ],
+              Flexible(
+                child: GestureDetector(
+                  onTap: channel == null
+                      ? null
+                      : () => _openChannelMenu(context, ref, channel),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          title,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: colors.typography.display,
+                            fontSize: 17,
+                            height: 1,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: -0.255,
+                            color: colors.text,
+                          ),
+                        ),
+                      ),
+                      if (channel != null) ...[
+                        const SizedBox(width: 8),
+                        ParleyIcon(
+                          ParleyIconName.chevronDown,
+                          size: 14,
+                          color: colors.textMuted,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
               ),
-            ),
-          ],
-          if (channel != null && !channel.isDm && stats != null) ...[
-            const SizedBox(width: 12),
-            _HeaderStat(
-              icon: ParleyIconName.pin,
-              value: '${stats.pinnedCount}',
-              tooltip: stats.pinnedCount == 1
-                  ? '1 pinned post'
-                  : '${stats.pinnedCount} pinned posts',
-            ),
-            const SizedBox(width: 12),
-            _HeaderStat(
-              icon: ParleyIconName.file,
-              value: '${stats.filesCount}',
-              tooltip: stats.filesCount == 1
-                  ? '1 file'
-                  : '${stats.filesCount} files',
-            ),
-            const SizedBox(width: 12),
-            _HeaderStat(
-              icon: ParleyIconName.members,
-              value: '$memberCount',
-              tooltip: memberCount == 1 ? '1 member' : '$memberCount members',
-            ),
-          ] else if (channel != null && !channel.isDm && people.isNotEmpty) ...[
-            const SizedBox(width: 12),
-            _HeaderStat(
-              icon: ParleyIconName.members,
-              value: '${people.length}',
-              tooltip: people.length == 1
-                  ? '1 member'
-                  : '${people.length} members',
-            ),
-          ],
-          const Spacer(),
-          if (shown.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: _MemberStack(shown: shown, extra: extra),
-            ),
-          if (channel != null) ...[
-            HoverIcon(
-              icon: ParleyIconName.info,
-              tooltip: 'View info',
-              size: 26,
-              onTap: () => _showInfo(context, channel),
-            ),
-            HoverIcon(
-              icon: ParleyIconName.more,
-              tooltip: 'More',
-              size: 26,
-              onTap: () => _openChannelMenu(context, ref, channel),
-            ),
-          ],
-        ],
-      ),
+              if (connection.degraded) ...[
+                const SizedBox(width: 12),
+                Text(
+                  connection.label,
+                  style: TextStyle(
+                    fontFamily: colors.typography.ui,
+                    fontSize: 12,
+                    color: colors.alert,
+                  ),
+                ),
+              ],
+              if (channel != null && !channel.isDm && stats != null) ...[
+                const SizedBox(width: 12),
+                GestureDetector(
+                  onTap: () => showPinned(context, ref, channel),
+                  child: _HeaderStat(
+                    icon: ParleyIconName.pin,
+                    value: '${stats.pinnedCount}',
+                    tooltip: stats.pinnedCount == 1
+                        ? '1 pinned post'
+                        : '${stats.pinnedCount} pinned posts',
+                  ),
+                ),
+                const SizedBox(width: 12),
+                GestureDetector(
+                  onTap: () => showChannelFiles(context, ref, channel),
+                  child: _HeaderStat(
+                    icon: ParleyIconName.file,
+                    value: '${stats.filesCount}',
+                    tooltip: stats.filesCount == 1
+                        ? '1 file'
+                        : '${stats.filesCount} files',
+                  ),
+                ),
+                const SizedBox(width: 12),
+                GestureDetector(
+                  onTap: () => showMembers(context, ref, channel),
+                  child: _HeaderStat(
+                    icon: ParleyIconName.members,
+                    value: '$memberCount',
+                    tooltip: memberCount == 1
+                        ? '1 member'
+                        : '$memberCount members',
+                  ),
+                ),
+              ] else if (channel != null &&
+                  !channel.isDm &&
+                  people.isNotEmpty) ...[
+                const SizedBox(width: 12),
+                _HeaderStat(
+                  icon: ParleyIconName.members,
+                  value: '${people.length}',
+                  tooltip: people.length == 1
+                      ? '1 member'
+                      : '${people.length} members',
+                ),
+              ],
+              const Spacer(),
+              if (shown.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: _MemberStack(shown: shown, extra: extra),
+                ),
+              if (channel != null) ...[
+                HoverIcon(
+                  icon: ParleyIconName.info,
+                  tooltip: 'View info',
+                  size: 26,
+                  onTap: () {
+                    ref
+                        .read(workspaceCoordinatorProvider)
+                        .setChannelInfo(channel.id);
+                    ref
+                        .read(workspaceCoordinatorProvider)
+                        .loadBookmarks(channel.id);
+                  },
+                ),
+                HoverIcon(
+                  icon: ParleyIconName.more,
+                  tooltip: 'More',
+                  size: 26,
+                  onTap: () => _openChannelMenu(context, ref, channel),
+                ),
+              ],
+            ],
+          ),
+        ),
+        if (channel != null && bookmarks.isNotEmpty)
+          _BookmarksBar(bookmarks: bookmarks),
+      ],
     );
   }
 }
@@ -299,7 +337,6 @@ Future<void> _openChannelMenu(
   WidgetRef ref,
   MmChannel channel,
 ) async {
-  final workspace = ref.read(sessionControllerProvider);
   await showParleyMenu(
     context: context,
     position: popoverRect(context),
@@ -310,81 +347,154 @@ Future<void> _openChannelMenu(
           label: 'View info',
           onTap: () {
             Navigator.of(context).pop();
-            _showInfo(context, channel);
+            ref.read(workspaceCoordinatorProvider).setChannelInfo(channel.id);
+            ref.read(workspaceCoordinatorProvider).loadBookmarks(channel.id);
           },
         ),
       ),
       ParleyMenuRow(
         item: ParleyMenuItem(
           icon: ParleyIconName.mute,
-          label: workspace.isStarred(channel.id)
-              ? 'Notification preferences'
-              : channel.muted
-              ? 'Unmute channel'
-              : 'Notification preferences',
+          label: 'Notification preferences',
           onTap: () {
             Navigator.of(context).pop();
-            ref.read(workspaceCoordinatorProvider).toggleMute(channel.id);
+            showNotifyPrefs(context, ref, channel);
           },
         ),
       ),
-      const ParleyMenuRow(
+      ParleyMenuRow(
         item: ParleyMenuItem(
           icon: ParleyIconName.drafts,
           label: 'Edit channel header',
+          onTap: () {
+            Navigator.of(context).pop();
+            showEditHeader(context, ref, channel);
+          },
         ),
       ),
-      const ParleyMenuDivider(),
-      const ParleyMenuRow(
-        item: ParleyMenuItem(icon: ParleyIconName.folder, label: 'Move to…'),
-      ),
-      const ParleyMenuRow(
+      ParleyMenuRow(
         item: ParleyMenuItem(
-          icon: ParleyIconName.close,
-          label: 'Leave channel',
-          danger: true,
+          icon: ParleyIconName.copy,
+          label: 'Copy link',
+          onTap: () {
+            Navigator.of(context).pop();
+            copyChannelLink(ref, channel);
+          },
         ),
       ),
+      if (!channel.isDirect)
+        ParleyMenuRow(
+          item: ParleyMenuItem(
+            icon: ParleyIconName.video,
+            label: 'Open in browser',
+            onTap: () {
+              Navigator.of(context).pop();
+              openCallsInBrowser(ref, channel);
+            },
+          ),
+        ),
+      const ParleyMenuDivider(),
+      ParleyMenuRow(
+        item: ParleyMenuItem(
+          icon: ParleyIconName.folder,
+          label: 'Move to…',
+          onTap: () {
+            Navigator.of(context).pop();
+            showMoveToCategory(context, ref, channel);
+          },
+        ),
+      ),
+      if (channel.isDirect)
+        ParleyMenuRow(
+          item: ParleyMenuItem(
+            icon: ParleyIconName.close,
+            label: 'Close conversation',
+            onTap: () {
+              Navigator.of(context).pop();
+              ref.read(workspaceCoordinatorProvider).closeDirect(channel.id);
+            },
+          ),
+        )
+      else
+        ParleyMenuRow(
+          item: ParleyMenuItem(
+            icon: ParleyIconName.close,
+            label: 'Leave channel',
+            danger: true,
+            onTap: () {
+              Navigator.of(context).pop();
+              ref.read(workspaceCoordinatorProvider).leaveChannel(channel.id);
+            },
+          ),
+        ),
+      if (channel.isGm)
+        ParleyMenuRow(
+          item: ParleyMenuItem(
+            icon: ParleyIconName.lock,
+            label: 'Convert to private',
+            onTap: () {
+              Navigator.of(context).pop();
+              ref
+                  .read(workspaceCoordinatorProvider)
+                  .convertGroupToPrivate(
+                    channelId: channel.id,
+                    name: channel.name,
+                    displayName: channel.displayName,
+                  );
+            },
+          ),
+        ),
+      if (!channel.isDirect)
+        ParleyMenuRow(
+          item: ParleyMenuItem(
+            icon: ParleyIconName.trash,
+            label: channel.isDeleted ? 'Unarchive' : 'Archive',
+            danger: true,
+            onTap: () {
+              Navigator.of(context).pop();
+              final workspace = ref.read(workspaceCoordinatorProvider);
+              if (channel.isDeleted) {
+                workspace.restoreChannel(channel.id);
+              } else {
+                workspace.archiveChannel(channel.id);
+              }
+            },
+          ),
+        ),
     ],
   );
 }
 
-void _showInfo(BuildContext context, MmChannel channel) {
-  final colors = context.colors;
-  showParleyPopover(
-    context: context,
-    position: popoverRect(context),
-    child: Padding(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
+class _BookmarksBar extends StatelessWidget {
+  const _BookmarksBar({required this.bookmarks});
+
+  final List<MmChannelBookmark> bookmarks;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(18, 0, 18, 8),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: colors.hairline)),
+      ),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 4,
         children: [
-          Text(
-            channel.title,
-            style: TextStyle(
-              fontFamily: colors.typography.ui,
-              fontSize: 13.5,
-              fontWeight: FontWeight.w600,
-              color: colors.text,
+          for (final bookmark in bookmarks)
+            ActionChip(
+              label: Text(bookmark.displayName),
+              onPressed: () {
+                if (bookmark.linkUrl.isNotEmpty) {
+                  // ignore: discarded_futures
+                  launchUrl(Uri.parse(bookmark.linkUrl));
+                }
+              },
             ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            channel.purpose.isNotEmpty
-                ? channel.purpose
-                : channel.header.isNotEmpty
-                ? channel.header
-                : 'No channel purpose yet.',
-            style: TextStyle(
-              fontFamily: colors.typography.ui,
-              fontSize: 12.5,
-              height: 1.45,
-              color: colors.textMuted,
-            ),
-          ),
         ],
       ),
-    ),
-  );
+    );
+  }
 }

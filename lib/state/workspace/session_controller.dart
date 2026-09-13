@@ -19,6 +19,9 @@ class SessionState {
     this.focusedChannelId,
     this.channelStats = const {},
     this.focused = true,
+    this.hiddenDmIds = const {},
+    this.customStatuses = const {},
+    this.ownStatus = 'online',
   });
 
   final List<MmTeam> teams;
@@ -36,6 +39,9 @@ class SessionState {
   final String? focusedChannelId;
   final Map<String, ChannelStats> channelStats;
   final bool focused;
+  final Set<String> hiddenDmIds;
+  final Map<String, MmCustomStatus> customStatuses;
+  final String ownStatus;
 
   bool get canGoBack => historyIndex > 0;
   bool get canGoForward =>
@@ -57,7 +63,8 @@ class SessionState {
   List<MmChannel> get publicChannels =>
       channels.where((c) => !c.isDirect && !c.isDeleted).toList();
 
-  List<MmChannel> get dms => channels.where((c) => c.isDirect).toList();
+  List<MmChannel> get dms =>
+      channels.where((c) => c.isDirect && !hiddenDmIds.contains(c.id)).toList();
 
   bool isStarred(String channelId) => starredChannelIds.contains(channelId);
 
@@ -112,6 +119,9 @@ class SessionState {
     String? focusedChannelId,
     Map<String, ChannelStats>? channelStats,
     bool? focused,
+    Set<String>? hiddenDmIds,
+    Map<String, MmCustomStatus>? customStatuses,
+    String? ownStatus,
     bool clearSelected = false,
   }) {
     return SessionState(
@@ -132,6 +142,9 @@ class SessionState {
       focusedChannelId: focusedChannelId ?? this.focusedChannelId,
       channelStats: channelStats ?? this.channelStats,
       focused: focused ?? this.focused,
+      hiddenDmIds: hiddenDmIds ?? this.hiddenDmIds,
+      customStatuses: customStatuses ?? this.customStatuses,
+      ownStatus: ownStatus ?? this.ownStatus,
     );
   }
 }

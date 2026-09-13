@@ -38,6 +38,23 @@ class ChromeState {
     this.downloads = const [],
     this.desktopNotify = true,
     this.flaggedPostIds = const {},
+    this.clock24 = false,
+    this.compact = false,
+    this.sendOnCtrlEnter = false,
+    this.unreadOnly = false,
+    this.dmLimit = 0,
+    this.desktopSound = true,
+    this.firstNameMention = true,
+    this.channelWideMentions = true,
+    this.mentionKeywords = '',
+    this.nameDisplay = 'full',
+    this.shortcutsOpen = false,
+    this.scheduled = const [],
+    this.customEmoji = const [],
+    this.commands = const [],
+    this.bookmarks = const {},
+    this.infoChannelId,
+    this.lightbox,
   });
 
   final RailSection rail;
@@ -52,6 +69,23 @@ class ChromeState {
   final List<DownloadItem> downloads;
   final bool desktopNotify;
   final Set<String> flaggedPostIds;
+  final bool clock24;
+  final bool compact;
+  final bool sendOnCtrlEnter;
+  final bool unreadOnly;
+  final int dmLimit;
+  final bool desktopSound;
+  final bool firstNameMention;
+  final bool channelWideMentions;
+  final String mentionKeywords;
+  final String nameDisplay;
+  final bool shortcutsOpen;
+  final List<MmScheduledPost> scheduled;
+  final List<MmCustomEmoji> customEmoji;
+  final List<MmSlashCommand> commands;
+  final Map<String, List<MmChannelBookmark>> bookmarks;
+  final String? infoChannelId;
+  final MmFileInfo? lightbox;
 
   bool isFlagged(String postId) => flaggedPostIds.contains(postId);
 
@@ -69,6 +103,25 @@ class ChromeState {
     List<DownloadItem>? downloads,
     bool? desktopNotify,
     Set<String>? flaggedPostIds,
+    bool? clock24,
+    bool? compact,
+    bool? sendOnCtrlEnter,
+    bool? unreadOnly,
+    int? dmLimit,
+    bool? desktopSound,
+    bool? firstNameMention,
+    bool? channelWideMentions,
+    String? mentionKeywords,
+    String? nameDisplay,
+    bool? shortcutsOpen,
+    List<MmScheduledPost>? scheduled,
+    List<MmCustomEmoji>? customEmoji,
+    List<MmSlashCommand>? commands,
+    Map<String, List<MmChannelBookmark>>? bookmarks,
+    String? infoChannelId,
+    bool clearInfo = false,
+    MmFileInfo? lightbox,
+    bool clearLightbox = false,
   }) {
     return ChromeState(
       rail: rail ?? this.rail,
@@ -83,6 +136,23 @@ class ChromeState {
       downloads: downloads ?? this.downloads,
       desktopNotify: desktopNotify ?? this.desktopNotify,
       flaggedPostIds: flaggedPostIds ?? this.flaggedPostIds,
+      clock24: clock24 ?? this.clock24,
+      compact: compact ?? this.compact,
+      sendOnCtrlEnter: sendOnCtrlEnter ?? this.sendOnCtrlEnter,
+      unreadOnly: unreadOnly ?? this.unreadOnly,
+      dmLimit: dmLimit ?? this.dmLimit,
+      desktopSound: desktopSound ?? this.desktopSound,
+      firstNameMention: firstNameMention ?? this.firstNameMention,
+      channelWideMentions: channelWideMentions ?? this.channelWideMentions,
+      mentionKeywords: mentionKeywords ?? this.mentionKeywords,
+      nameDisplay: nameDisplay ?? this.nameDisplay,
+      shortcutsOpen: shortcutsOpen ?? this.shortcutsOpen,
+      scheduled: scheduled ?? this.scheduled,
+      customEmoji: customEmoji ?? this.customEmoji,
+      commands: commands ?? this.commands,
+      bookmarks: bookmarks ?? this.bookmarks,
+      infoChannelId: clearInfo ? null : (infoChannelId ?? this.infoChannelId),
+      lightbox: clearLightbox ? null : (lightbox ?? this.lightbox),
     );
   }
 }

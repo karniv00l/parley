@@ -266,6 +266,9 @@ class _MessageTimelineState extends ConsumerState<MessageTimeline>
         .toList();
     final newestFirst = posts.reversed.toList();
     _orderedIds = [for (final post in newestFirst) post.id];
+    final compact = ref.watch(
+      chromeControllerProvider.select((s) => s.compact),
+    );
     final me = ref.watch(authControllerProvider).session?.user;
     final typing = timeline
         .typingIn(channelId)
@@ -384,6 +387,7 @@ class _MessageTimelineState extends ConsumerState<MessageTimeline>
                   post: post,
                   grouped: !showDate && !showNew && isContinuation(post, older),
                   sameAuthor: !showNew && isSamePoster(post, older),
+                  compact: compact,
                 ),
                 if (index == 0 && typing.isNotEmpty) _TypingLine(names: typing),
               ],

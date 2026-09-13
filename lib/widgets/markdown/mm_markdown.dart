@@ -14,6 +14,7 @@ class MmMarkdown extends StatelessWidget {
     required this.data,
     this.onMention,
     this.onChannel,
+    this.onLink,
     this.resolveImageUrl,
     this.highlight,
     this.compact = false,
@@ -26,6 +27,7 @@ class MmMarkdown extends StatelessWidget {
   final String data;
   final ValueChanged<String>? onMention;
   final ValueChanged<String>? onChannel;
+  final ValueChanged<String>? onLink;
   final String Function(String src)? resolveImageUrl;
   final String? highlight;
   final bool compact;
@@ -241,7 +243,11 @@ class MmMarkdown extends StatelessWidget {
             WidgetSpan(
               alignment: PlaceholderAlignment.baseline,
               baseline: TextBaseline.alphabetic,
-              child: _HoverLink(text: node.textContent, href: href),
+              child: _HoverLink(
+                text: node.textContent,
+                href: href,
+                onLink: onLink,
+              ),
             ),
           );
         } else {
@@ -382,10 +388,11 @@ class MmMarkdown extends StatelessWidget {
 }
 
 class _HoverLink extends StatefulWidget {
-  const _HoverLink({required this.text, required this.href});
+  const _HoverLink({required this.text, required this.href, this.onLink});
 
   final String text;
   final String href;
+  final ValueChanged<String>? onLink;
 
   @override
   State<_HoverLink> createState() => _HoverLinkState();
@@ -404,6 +411,10 @@ class _HoverLinkState extends State<_HoverLink> {
         onExit: (_) => setState(() => _hover = false),
         child: GestureDetector(
           onTap: () {
+            if (widget.href.contains('/pl/')) {
+              widget.onLink?.call(widget.href);
+              return;
+            }
             final uri = Uri.tryParse(widget.href);
             if (uri != null) launchUrl(uri);
           },

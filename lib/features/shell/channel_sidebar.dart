@@ -7,9 +7,12 @@ import '../../models/models.dart';
 import '../../state/providers.dart';
 import '../profile/user_profile_popover.dart';
 import '../../widgets/channel_glyph.dart';
+import '../../widgets/dialog.dart';
 import '../../widgets/parley_icon.dart';
 import '../../widgets/popover.dart';
+import '../channels/channel_sheets.dart';
 import '../../widgets/skeleton.dart';
+import '../../widgets/hover.dart';
 import '../../widgets/typing_dots.dart';
 import '../../widgets/unread_badge.dart';
 
@@ -46,7 +49,10 @@ class _ChannelSidebarState extends ConsumerState<ChannelSidebar> {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final session = ref.watch(sessionControllerProvider);
-    final rail = ref.watch(chromeControllerProvider.select((s) => s.rail));
+    final chrome = ref.watch(chromeControllerProvider);
+    final rail = chrome.rail;
+    final unreadOnly = chrome.unreadOnly;
+    final dmLimit = chrome.dmLimit;
     final threadCount = ref.watch(threadCountProvider);
     final drafts = ref.watch(
       composerControllerProvider.select((s) => s.drafts),
@@ -110,11 +116,19 @@ class _ChannelSidebarState extends ConsumerState<ChannelSidebar> {
                       ),
                     ),
                     const SizedBox(width: 9),
-                    _WashButton(
-                      icon: ParleyIconName.plus,
+                    HoverIcon(
+                      icon: ParleyIconName.filter,
+                      tooltip: unreadOnly ? 'Show all channels' : 'Unread only',
+                      size: 26,
+                      active: unreadOnly,
                       onTap: () => ref
                           .read(workspaceCoordinatorProvider)
-                          .setSearchOpen(true),
+                          .setUnreadOnly(!unreadOnly),
+                    ),
+                    const SizedBox(width: 4),
+                    _WashButton(
+                      icon: ParleyIconName.plus,
+                      onTap: () => showPlusMenu(context, ref),
                     ),
                   ],
                 ),
@@ -143,11 +157,11 @@ class _ChannelSidebarState extends ConsumerState<ChannelSidebar> {
                             .read(workspaceCoordinatorProvider)
                             .setRail(RailSection.threads),
                       ),
-                      if (draftCount > 0)
+                      if (draftCount > 0 || chrome.scheduled.isNotEmpty)
                         _ShortcutRow(
                           icon: ParleyIconName.drafts,
                           label: 'Drafts',
-                          count: draftCount,
+                          count: draftCount + chrome.scheduled.length,
                           selected: rail == RailSection.drafts,
                           onTap: () => ref
                               .read(workspaceCoordinatorProvider)
@@ -157,10 +171,22 @@ class _ChannelSidebarState extends ConsumerState<ChannelSidebar> {
                                     : RailSection.drafts,
                               ),
                         ),
-                      if (rail == RailSection.drafts && draftCount > 0) ...[
+                      if (rail == RailSection.drafts &&
+                          (draftCount > 0 || chrome.scheduled.isNotEmpty)) ...[
                         _label(colors, 'Drafts'),
                         for (final entry in drafts.entries)
                           _DraftRow(draftKey: entry.key, text: entry.value),
+                        if (chrome.scheduled.isNotEmpty) ...[
+                          _label(colors, 'Scheduled'),
+                          for (final post in chrome.scheduled)
+                            _DraftRow(draftKey: post.id, text: post.message),
+                        ],
+                      ] else if (unreadOnly) ...[
+                        if (unread.isNotEmpty) ...[
+                          _label(colors, 'Unread'),
+                          for (final channel in unread) channelRow(channel),
+                        ] else
+                          _label(colors, 'No unreads'),
                       ] else ...[
                         if (unread.isNotEmpty) ...[
                           _label(colors, 'Unread'),
@@ -180,7 +206,8 @@ class _ChannelSidebarState extends ConsumerState<ChannelSidebar> {
                             channelRow(channel),
                           if (dms.isNotEmpty) ...[
                             _label(colors, 'Direct'),
-                            for (final channel in dms) channelRow(channel),
+                            for (final channel in _limitedDms(dms, dmLimit))
+                              channelRow(channel),
                           ],
                         ],
                       ],
@@ -202,17 +229,47 @@ class _ChannelSidebarState extends ConsumerState<ChannelSidebar> {
     final byId = {for (final channel in session.channels) channel.id: channel};
     final rows = <Widget>[];
     for (final category in session.categories) {
-      final items = [
+      var items = [
         for (final id in category.channelIds)
           if (byId[id] != null && !unreadIds.contains(id)) byId[id]!,
       ];
-      if (items.isEmpty) continue;
-      rows.add(_label(colors, category.label, trailing: '${items.length}'));
+      if (category.type == 'direct_messages') {
+        final limit = ref.watch(chromeControllerProvider).dmLimit;
+        items = _limitedDms(items, limit);
+      }
+      if (items.isEmpty && category.collapsed) {
+        rows.add(
+          _CategoryHeader(category: category, count: 0, collapsed: true),
+        );
+        continue;
+      }
+      rows.add(
+        _CategoryHeader(
+          category: category,
+          count: items.length,
+          collapsed: category.collapsed,
+        ),
+      );
+      if (category.collapsed) {
+        final unreadItems = [
+          for (final id in category.channelIds)
+            if (byId[id] != null && unreadIds.contains(id)) byId[id]!,
+        ];
+        for (final channel in unreadItems) {
+          rows.add(channelRow(channel));
+        }
+        continue;
+      }
       for (final channel in items) {
         rows.add(channelRow(channel));
       }
     }
     return rows;
+  }
+
+  List<MmChannel> _limitedDms(List<MmChannel> dms, int limit) {
+    if (limit <= 0 || dms.length <= limit) return dms;
+    return dms.take(limit).toList();
   }
 
   Widget _label(ParleyColors colors, String text, {String? trailing}) {
@@ -247,6 +304,207 @@ class _ChannelSidebarState extends ConsumerState<ChannelSidebar> {
       ),
     );
   }
+}
+
+class _CategoryHeader extends ConsumerWidget {
+  const _CategoryHeader({
+    required this.category,
+    required this.count,
+    required this.collapsed,
+  });
+
+  final MmChannelCategory category;
+  final int count;
+  final bool collapsed;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.colors;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 12, 4, 4),
+      child: Row(
+        children: [
+          Expanded(
+            child: GestureDetector(
+              onTap: () => ref
+                  .read(workspaceCoordinatorProvider)
+                  .toggleCategoryCollapsed(category.id),
+              child: Text(
+                category.label.toUpperCase(),
+                style: TextStyle(
+                  fontFamily: colors.typography.ui,
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w500,
+                  letterSpacing: 0.84,
+                  color: colors.textMuted,
+                ),
+              ),
+            ),
+          ),
+          Text(
+            '$count',
+            style: TextStyle(
+              fontFamily: colors.typography.ui,
+              fontSize: 11,
+              color: colors.textMuted,
+            ),
+          ),
+          HoverIcon(
+            icon: ParleyIconName.more,
+            tooltip: 'Category',
+            size: 22,
+            onTap: () => _categoryMenu(context, ref, category),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+Future<void> _categoryMenu(
+  BuildContext context,
+  WidgetRef ref,
+  MmChannelCategory category,
+) {
+  return showParleyMenu(
+    context: context,
+    position: popoverRect(context),
+    children: [
+      ParleyMenuRow(
+        item: ParleyMenuItem(
+          icon: ParleyIconName.mute,
+          label: category.muted ? 'Unmute' : 'Mute category',
+          onTap: () {
+            Navigator.pop(context);
+            ref
+                .read(workspaceCoordinatorProvider)
+                .toggleCategoryMuted(category.id);
+          },
+        ),
+      ),
+      ParleyMenuRow(
+        item: ParleyMenuItem(
+          icon: ParleyIconName.check,
+          label: 'Mark as read',
+          onTap: () {
+            Navigator.pop(context);
+            ref
+                .read(workspaceCoordinatorProvider)
+                .markCategoryRead(category.id);
+          },
+        ),
+      ),
+      ParleyMenuRow(
+        item: ParleyMenuItem(
+          icon: ParleyIconName.threads,
+          label: 'Sort by recent',
+          onTap: () {
+            Navigator.pop(context);
+            ref
+                .read(workspaceCoordinatorProvider)
+                .sortCategory(category.id, 'recent');
+          },
+        ),
+      ),
+      ParleyMenuRow(
+        item: ParleyMenuItem(
+          icon: ParleyIconName.hash,
+          label: 'Sort A–Z',
+          onTap: () {
+            Navigator.pop(context);
+            ref
+                .read(workspaceCoordinatorProvider)
+                .sortCategory(category.id, 'alpha');
+          },
+        ),
+      ),
+      ParleyMenuRow(
+        item: ParleyMenuItem(
+          icon: ParleyIconName.edit,
+          label: 'Rename',
+          onTap: () {
+            Navigator.pop(context);
+            _renameCategory(context, ref, category);
+          },
+        ),
+      ),
+      ParleyMenuRow(
+        item: ParleyMenuItem(
+          icon: ParleyIconName.plus,
+          label: 'New category',
+          onTap: () {
+            Navigator.pop(context);
+            _createCategory(context, ref);
+          },
+        ),
+      ),
+      if (category.type == 'custom')
+        ParleyMenuRow(
+          item: ParleyMenuItem(
+            icon: ParleyIconName.trash,
+            label: 'Delete',
+            danger: true,
+            onTap: () {
+              Navigator.pop(context);
+              ref
+                  .read(workspaceCoordinatorProvider)
+                  .deleteSidebarCategory(category.id);
+            },
+          ),
+        ),
+    ],
+  );
+}
+
+Future<void> _renameCategory(
+  BuildContext context,
+  WidgetRef ref,
+  MmChannelCategory category,
+) async {
+  final name = TextEditingController(text: category.displayName);
+  await showParleyDialog<void>(
+    context: context,
+    title: 'Rename category',
+    child: ParleyField(controller: name, label: 'Name', autofocus: true),
+    actions: [
+      ParleyGhostButton(label: 'Cancel', onTap: () => Navigator.pop(context)),
+      ParleyAccentButton(
+        label: 'Save',
+        onTap: () {
+          Navigator.pop(context);
+          ref
+              .read(workspaceCoordinatorProvider)
+              .renameCategory(category.id, name.text);
+        },
+      ),
+    ],
+  );
+  name.dispose();
+}
+
+Future<void> _createCategory(BuildContext context, WidgetRef ref) async {
+  final name = TextEditingController();
+  await showParleyDialog<void>(
+    context: context,
+    title: 'New category',
+    child: ParleyField(
+      controller: name,
+      label: 'Name',
+      hint: 'Clients',
+      autofocus: true,
+    ),
+    actions: [
+      ParleyGhostButton(label: 'Cancel', onTap: () => Navigator.pop(context)),
+      ParleyAccentButton(
+        label: 'Create',
+        onTap: () {
+          Navigator.pop(context);
+          ref.read(workspaceCoordinatorProvider).createCategory(name.text);
+        },
+      ),
+    ],
+  );
+  name.dispose();
 }
 
 class _WashButton extends StatefulWidget {
@@ -625,23 +883,56 @@ Future<void> _pickTeam(BuildContext context, WidgetRef ref) async {
           ),
         ),
       if (session.teams.length > 1) const ParleyMenuDivider(),
-      const ParleyMenuRow(
+      ParleyMenuRow(
         item: ParleyMenuItem(
           icon: ParleyIconName.invite,
           label: 'Invite people',
           subtitle: 'Add or invite people to the team',
+          onTap: () {
+            Navigator.of(context).pop();
+            showInvitePeople(context, ref);
+          },
         ),
       ),
-      const ParleyMenuRow(
+      ParleyMenuRow(
         item: ParleyMenuItem(
           icon: ParleyIconName.settings,
           label: 'Team settings',
+          onTap: () {
+            Navigator.of(context).pop();
+            showTeamSettings(context, ref);
+          },
         ),
       ),
-      const ParleyMenuRow(
+      ParleyMenuRow(
         item: ParleyMenuItem(
           icon: ParleyIconName.members,
           label: 'Manage members',
+          onTap: () {
+            Navigator.of(context).pop();
+            showTeamMembers(context, ref);
+          },
+        ),
+      ),
+      ParleyMenuRow(
+        item: ParleyMenuItem(
+          icon: ParleyIconName.plus,
+          label: 'Join a team',
+          onTap: () {
+            Navigator.of(context).pop();
+            showJoinTeam(context, ref);
+          },
+        ),
+      ),
+      ParleyMenuRow(
+        item: ParleyMenuItem(
+          icon: ParleyIconName.leave,
+          label: 'Leave team',
+          danger: true,
+          onTap: () {
+            Navigator.of(context).pop();
+            ref.read(workspaceCoordinatorProvider).leaveTeam();
+          },
         ),
       ),
     ],

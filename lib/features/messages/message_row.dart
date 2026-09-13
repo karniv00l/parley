@@ -13,6 +13,8 @@ import '../../widgets/auth_image.dart';
 import '../../widgets/avatar.dart';
 import '../profile/user_profile_popover.dart';
 import '../../widgets/emoji.dart';
+import '../../widgets/dialog.dart';
+import '../../widgets/emoji_picker.dart';
 import '../../widgets/hover.dart';
 import '../../widgets/markdown/mm_markdown.dart';
 import '../../widgets/parley_icon.dart';
@@ -215,6 +217,18 @@ class MessageRow extends ConsumerWidget {
                               if (src.startsWith('/')) return '$base$src';
                               return src;
                             },
+                            onMention: (name) {
+                              final match = users.values.where(
+                                (u) => u.username == name,
+                              );
+                              if (match.isNotEmpty) {
+                                showUserProfile(
+                                  context: context,
+                                  ref: ref,
+                                  user: match.first,
+                                );
+                              }
+                            },
                             onChannel: (name) {
                               final match = channels.where(
                                 (c) => c.name == name,
@@ -223,8 +237,15 @@ class MessageRow extends ConsumerWidget {
                                 ref
                                     .read(workspaceCoordinatorProvider)
                                     .openChannel(match.first.id);
+                              } else {
+                                ref
+                                    .read(workspaceCoordinatorProvider)
+                                    .searchHashtag(name);
                               }
                             },
+                            onLink: (href) => ref
+                                .read(workspaceCoordinatorProvider)
+                                .openPermalink(href),
                           ),
                         ),
                       for (final attachment in post.attachments)
@@ -245,6 +266,18 @@ class MessageRow extends ConsumerWidget {
                                   : embed.imageUrl,
                             ),
                           ),
+                      for (final match in RegExp(
+                        r'/pl/([a-z0-9]+)',
+                      ).allMatches(post.message))
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: ActionChip(
+                            label: const Text('Open permalink'),
+                            onPressed: () => ref
+                                .read(workspaceCoordinatorProvider)
+                                .openPermalink(match.group(0)!),
+                          ),
+                        ),
                     ],
                   ),
                   if (post.isFailed) _FailedSend(post: post),
@@ -463,7 +496,22 @@ class _MessageActions extends ConsumerWidget {
               icon: ParleyIconName.react,
               tooltip: 'Add reaction',
               size: 28,
-              onTap: () => _pickReaction(context, ref, post),
+              onTap: () async {
+                final custom = [
+                  for (final emoji
+                      in ref.read(chromeControllerProvider).customEmoji)
+                    EmojiChoice(name: emoji.name, glyph: ':${emoji.name}:'),
+                ];
+                final choice = await showEmojiPicker(
+                  context: context,
+                  custom: custom,
+                );
+                if (choice != null) {
+                  await ref
+                      .read(workspaceCoordinatorProvider)
+                      .toggleReaction(post, choice.name);
+                }
+              },
             ),
             Container(
               width: 1,
@@ -533,16 +581,81 @@ class _MessageActions extends ConsumerWidget {
       ),
       items: [
         const PopupMenuItem(value: 'copy', child: Text('Copy text')),
+        const PopupMenuItem(value: 'link', child: Text('Copy link')),
+        const PopupMenuItem(value: 'unread', child: Text('Mark as unread')),
+        const PopupMenuItem(value: 'pin', child: Text('Pin / unpin')),
+        const PopupMenuItem(value: 'forward', child: Text('Forward')),
+        const PopupMenuItem(value: 'remind', child: Text('Remind me')),
         if (_canEdit(ref.read(authControllerProvider).session?.user.id, post))
           const PopupMenuItem(value: 'edit', child: Text('Edit')),
+        if (_canEdit(ref.read(authControllerProvider).session?.user.id, post))
+          const PopupMenuItem(value: 'delete', child: Text('Delete')),
       ],
     );
+    final workspace = ref.read(workspaceCoordinatorProvider);
     if (choice == 'copy' && post.message.isNotEmpty) {
       await Clipboard.setData(ClipboardData(text: post.message));
     }
-    if (choice == 'edit') {
-      ref.read(workspaceCoordinatorProvider).startEdit(post.id);
+    if (choice == 'link') {
+      await Clipboard.setData(
+        ClipboardData(text: workspace.permalinkFor(post)),
+      );
     }
+    if (choice == 'unread') await workspace.markPostUnread(post);
+    if (choice == 'pin') await workspace.togglePin(post);
+    if (choice == 'edit') workspace.startEdit(post.id);
+    if (choice == 'delete') await workspace.deleteMessage(post);
+    if (choice == 'remind' && context.mounted) {
+      await workspace.remindAt(
+        post,
+        DateTime.now().add(const Duration(hours: 1)),
+      );
+    }
+    if (choice == 'forward' && context.mounted) {
+      final channel = await showParleyDialog<MmChannel>(
+        context: context,
+        title: 'Forward to',
+        subtitle: 'Pick a public channel.',
+        height: 420,
+        child: const _ForwardList(),
+        actions: [
+          ParleyGhostButton(
+            label: 'Cancel',
+            onTap: () => Navigator.pop(context),
+          ),
+        ],
+      );
+      if (channel != null) {
+        await workspace.forwardPost(post, channel.id, '');
+      }
+    }
+  }
+}
+
+class _ForwardList extends ConsumerWidget {
+  const _ForwardList();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final channels = ref.watch(sessionControllerProvider).publicChannels;
+    if (channels.isEmpty) {
+      return Text(
+        'No public channels.',
+        style: TextStyle(
+          fontFamily: context.colors.typography.ui,
+          color: context.colors.textMuted,
+        ),
+      );
+    }
+    return ListView(
+      children: [
+        for (final channel in channels.take(20))
+          ParleyChoiceRow(
+            label: '#${channel.name}',
+            onTap: () => Navigator.of(context).pop(channel),
+          ),
+      ],
+    );
   }
 }
 
@@ -589,36 +702,6 @@ class _QuickEmojiState extends ConsumerState<_QuickEmoji> {
         ),
       ),
     );
-  }
-}
-
-Future<void> _pickReaction(
-  BuildContext context,
-  WidgetRef ref,
-  MmPost post,
-) async {
-  final box = context.findRenderObject() as RenderBox?;
-  final overlay = Overlay.of(context).context.findRenderObject() as RenderBox?;
-  RelativeRect position = const RelativeRect.fromLTRB(200, 200, 0, 0);
-  if (box != null && overlay != null) {
-    final origin = box.localToGlobal(Offset.zero, ancestor: overlay);
-    position = RelativeRect.fromLTRB(
-      origin.dx,
-      origin.dy + box.size.height,
-      overlay.size.width - origin.dx - box.size.width,
-      overlay.size.height - origin.dy,
-    );
-  }
-  final emoji = await showMenu<String>(
-    context: context,
-    position: position,
-    items: [
-      for (final name in kQuickReactions)
-        PopupMenuItem(value: name, child: Text('${emojiGlyph(name)}  $name')),
-    ],
-  );
-  if (emoji != null) {
-    await ref.read(workspaceCoordinatorProvider).toggleReaction(post, emoji);
   }
 }
 
@@ -942,7 +1025,22 @@ class _AddReactionState extends ConsumerState<_AddReaction> {
         onEnter: (_) => setState(() => _hover = true),
         onExit: (_) => setState(() => _hover = false),
         child: GestureDetector(
-          onTap: () => _pickReaction(context, ref, widget.post),
+          onTap: () async {
+            final custom = [
+              for (final emoji
+                  in ref.read(chromeControllerProvider).customEmoji)
+                EmojiChoice(name: emoji.name, glyph: ':${emoji.name}:'),
+            ];
+            final choice = await showEmojiPicker(
+              context: context,
+              custom: custom,
+            );
+            if (choice != null) {
+              await ref
+                  .read(workspaceCoordinatorProvider)
+                  .toggleReaction(widget.post, choice.name);
+            }
+          },
           child: Container(
             width: 26,
             height: 26,
@@ -1000,10 +1098,15 @@ class _PostFiles extends ConsumerWidget {
               runSpacing: 8,
               children: [
                 for (final file in images)
-                  AuthImage(
-                    url: _imageUrl(session, file),
-                    width: images.length == 1 ? 420 : 210,
-                    height: images.length == 1 ? 280 : 160,
+                  GestureDetector(
+                    onTap: () => ref
+                        .read(workspaceCoordinatorProvider)
+                        .setLightbox(file),
+                    child: AuthImage(
+                      url: _imageUrl(session, file),
+                      width: images.length == 1 ? 420 : 210,
+                      height: images.length == 1 ? 280 : 160,
+                    ),
                   ),
               ],
             ),

@@ -9,6 +9,9 @@ class ComposerState {
     this.pendingThreadFiles = const [],
     this.alsoSendToChannel = false,
     this.editingPostId,
+    this.priority,
+    this.requestedAck = false,
+    this.scheduledAt,
   });
 
   final Map<String, String> drafts;
@@ -16,6 +19,9 @@ class ComposerState {
   final List<MmFileInfo> pendingThreadFiles;
   final bool alsoSendToChannel;
   final String? editingPostId;
+  final String? priority;
+  final bool requestedAck;
+  final int? scheduledAt;
 
   int get draftCount => drafts.length;
 
@@ -29,6 +35,11 @@ class ComposerState {
     bool? alsoSendToChannel,
     String? editingPostId,
     bool clearEditing = false,
+    String? priority,
+    bool clearPriority = false,
+    bool? requestedAck,
+    int? scheduledAt,
+    bool clearScheduled = false,
   }) {
     return ComposerState(
       drafts: drafts ?? this.drafts,
@@ -38,6 +49,9 @@ class ComposerState {
       editingPostId: clearEditing
           ? null
           : (editingPostId ?? this.editingPostId),
+      priority: clearPriority ? null : (priority ?? this.priority),
+      requestedAck: requestedAck ?? this.requestedAck,
+      scheduledAt: clearScheduled ? null : (scheduledAt ?? this.scheduledAt),
     );
   }
 }
