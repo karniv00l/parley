@@ -5,7 +5,6 @@ import 'package:window_manager/window_manager.dart';
 import '../../core/channel_label.dart';
 import '../../core/theme/parley_palette.dart';
 import '../../state/providers.dart';
-import '../../state/workspace_controller.dart';
 import '../../widgets/avatar.dart';
 import '../../widgets/hover.dart';
 import '../../widgets/parley_icon.dart';
@@ -19,17 +18,17 @@ class WindowTitleBar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
-    final workspace = ref.watch(workspaceControllerProvider);
+    final sess = ref.watch(sessionControllerProvider);
     final session = ref.watch(authControllerProvider).session;
-    final channel = workspace.selectedChannel;
+    final channel = sess.selectedChannel;
     final members = channel == null
         ? const <String>[]
-        : (workspace.channelMembers[channel.id] ?? const <String>[]);
+        : (sess.channelMembers[channel.id] ?? const <String>[]);
     final title = channel == null
         ? ''
         : channelLabel(
             channel,
-            workspace.users,
+            sess.users,
             session?.user.id,
             memberIds: members,
           );
@@ -45,7 +44,7 @@ class WindowTitleBar extends ConsumerWidget {
         children: [
           SizedBox(width: ParleySpacing.trafficLights - 14),
           _WorkspaceChip(
-            label: workspace.team?.displayName ?? 'Parley',
+            label: sess.team?.displayName ?? 'Parley',
             onTap: () => _openTeamMenu(context, ref),
           ),
           const SizedBox(width: 7),
@@ -57,26 +56,24 @@ class WindowTitleBar extends ConsumerWidget {
             icon: ParleyIconName.plus,
             tooltip: 'Jump to',
             size: 26,
-            onTap: () => ref
-                .read(workspaceControllerProvider.notifier)
-                .setSearchOpen(true),
+            onTap: () =>
+                ref.read(workspaceCoordinatorProvider).setSearchOpen(true),
           ),
           const Expanded(child: DragToMoveArea(child: SizedBox.expand())),
           HoverIcon(
             icon: ParleyIconName.chevronLeft,
             tooltip: 'Back',
             size: 26,
-            onTap: workspace.canGoBack
-                ? () => ref.read(workspaceControllerProvider.notifier).goBack()
+            onTap: sess.canGoBack
+                ? () => ref.read(workspaceCoordinatorProvider).goBack()
                 : () {},
           ),
           HoverIcon(
             icon: ParleyIconName.chevronRight,
             tooltip: 'Forward',
             size: 26,
-            onTap: workspace.canGoForward
-                ? () =>
-                      ref.read(workspaceControllerProvider.notifier).goForward()
+            onTap: sess.canGoForward
+                ? () => ref.read(workspaceCoordinatorProvider).goForward()
                 : () {},
           ),
           const SizedBox(width: 2),
@@ -87,11 +84,11 @@ class WindowTitleBar extends ConsumerWidget {
                 context: context,
                 ref: ref,
                 title: 'Mentions',
-                posts: me == null ? const [] : workspace.mentionsFor(me),
+                posts: me == null ? const [] : ref.read(mentionsProvider),
                 empty: 'No mentions in loaded channels.',
               );
             },
-            showDot: workspace.mentionTotal > 0,
+            showDot: sess.mentionTotal > 0,
           ),
           HoverIcon(
             icon: ParleyIconName.bookmark,
@@ -101,7 +98,7 @@ class WindowTitleBar extends ConsumerWidget {
               context: context,
               ref: ref,
               title: 'Saved',
-              posts: workspace.flaggedPosts,
+              posts: ref.read(flaggedPostsProvider),
               empty: 'Nothing saved yet.',
             ),
           ),
@@ -278,7 +275,7 @@ class _DownloadsButtonState extends ConsumerState<_DownloadsButton> {
 
   Future<void> _open(BuildContext context) async {
     final colors = context.colors;
-    final workspace = ref.read(workspaceControllerProvider);
+    final chrome = ref.read(chromeControllerProvider);
     await showParleyPopover(
       context: context,
       position: popoverRect(context, offset: const Offset(-280, 0)),
@@ -300,12 +297,10 @@ class _DownloadsButtonState extends ConsumerState<_DownloadsButton> {
                   ),
                 ),
                 const Spacer(),
-                if (workspace.downloads.isNotEmpty)
+                if (chrome.downloads.isNotEmpty)
                   GestureDetector(
                     onTap: () {
-                      ref
-                          .read(workspaceControllerProvider.notifier)
-                          .clearDownloads();
+                      ref.read(workspaceCoordinatorProvider).clearDownloads();
                       Navigator.of(context).pop();
                     },
                     child: Text(
@@ -322,7 +317,7 @@ class _DownloadsButtonState extends ConsumerState<_DownloadsButton> {
             ),
           ),
           Container(height: 1, color: colors.hairline),
-          if (workspace.downloads.isEmpty)
+          if (chrome.downloads.isEmpty)
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 16, 14, 18),
               child: Text(
@@ -335,7 +330,7 @@ class _DownloadsButtonState extends ConsumerState<_DownloadsButton> {
               ),
             )
           else
-            for (final item in workspace.downloads) _DownloadRow(item: item),
+            for (final item in chrome.downloads) _DownloadRow(item: item),
         ],
       ),
     );
@@ -442,24 +437,24 @@ class _DownloadRowState extends State<_DownloadRow> {
 }
 
 Future<void> _openTeamMenu(BuildContext context, WidgetRef ref) async {
-  final workspace = ref.read(workspaceControllerProvider);
+  final session = ref.read(sessionControllerProvider);
   await showParleyMenu(
     context: context,
     position: popoverRect(context),
     children: [
-      for (final team in workspace.teams)
+      for (final team in session.teams)
         ParleyMenuRow(
           item: ParleyMenuItem(
             icon: ParleyIconName.workspace,
             label: team.displayName,
-            subtitle: team.id == workspace.team?.id ? 'Current team' : null,
+            subtitle: team.id == session.team?.id ? 'Current team' : null,
             onTap: () {
               Navigator.of(context).pop();
-              ref.read(workspaceControllerProvider.notifier).selectTeam(team);
+              ref.read(workspaceCoordinatorProvider).selectTeam(team);
             },
           ),
         ),
-      if (workspace.teams.length > 1) const ParleyMenuDivider(),
+      if (session.teams.length > 1) const ParleyMenuDivider(),
       const ParleyMenuRow(
         item: ParleyMenuItem(
           icon: ParleyIconName.invite,

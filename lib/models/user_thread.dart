@@ -1,3 +1,4 @@
+import '../core/json.dart';
 import 'post.dart';
 import 'user.dart';
 
@@ -91,11 +92,11 @@ class MmUserThread {
     return MmUserThread(
       id: json['id'] as String? ?? post.id,
       post: post,
-      replyCount: _asInt(json['reply_count'], post.replyCount),
-      lastReplyAt: _asInt(json['last_reply_at'], post.lastReplyAt),
-      lastViewedAt: _asInt(json['last_viewed_at']),
-      unreadReplies: _asInt(json['unread_replies']),
-      unreadMentions: _asInt(json['unread_mentions']),
+      replyCount: asInt(json['reply_count'], post.replyCount),
+      lastReplyAt: asInt(json['last_reply_at'], post.lastReplyAt),
+      lastViewedAt: asInt(json['last_viewed_at']),
+      unreadReplies: asInt(json['unread_replies']),
+      unreadMentions: asInt(json['unread_mentions']),
       isFollowing: json['is_following'] != false,
       participants: participants,
     );
@@ -125,15 +126,9 @@ class MmUserThreadList {
                   MmUserThread.fromJson(Map<String, dynamic>.from(item)),
             ]
           : const [],
-      total: _asInt(json['total']),
-      totalUnreadThreads: _asInt(json['total_unread_threads']),
-      totalUnreadMentions: _asInt(json['total_unread_mentions']),
+      total: asInt(json['total']),
+      totalUnreadThreads: asInt(json['total_unread_threads']),
+      totalUnreadMentions: asInt(json['total_unread_mentions']),
     );
   }
-}
-
-int _asInt(Object? value, [int fallback = 0]) {
-  if (value is int) return value;
-  if (value is num) return value.toInt();
-  return int.tryParse('$value') ?? fallback;
 }

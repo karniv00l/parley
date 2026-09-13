@@ -8,6 +8,7 @@ import 'package:window_manager/window_manager.dart';
 import 'core/theme/parley_palette.dart';
 import 'core/theme/parley_theme.dart';
 import 'features/auth/login_screen.dart';
+import 'features/notify/desktop_notify_policy.dart';
 import 'features/notify/desktop_services.dart';
 import 'features/shell/app_shell.dart';
 import 'models/models.dart';
@@ -43,7 +44,7 @@ class _ParleyAppState extends ConsumerState<ParleyApp> with WindowListener {
     final auth = ref.read(authControllerProvider);
     if (auth.signedIn) {
       _bootstrappedUser = auth.session?.user.id;
-      ref.read(workspaceControllerProvider.notifier).bootstrap();
+      ref.read(workspaceCoordinatorProvider).bootstrap();
     }
     unawaited(
       ref.read(authControllerProvider.notifier).validateRestoredSession(),
@@ -54,18 +55,14 @@ class _ParleyAppState extends ConsumerState<ParleyApp> with WindowListener {
         onShow: () async {
           await windowManager.show();
           await windowManager.focus();
-          ref.read(workspaceControllerProvider.notifier).setFocused(true);
+          ref.read(workspaceCoordinatorProvider).setFocused(true);
         },
         onOpenPost: (channelId, rootId) async {
           await windowManager.show();
           await windowManager.focus();
-          await ref
-              .read(workspaceControllerProvider.notifier)
-              .openChannel(channelId);
+          await ref.read(workspaceCoordinatorProvider).openChannel(channelId);
           if (rootId != null && rootId.isNotEmpty) {
-            await ref
-                .read(workspaceControllerProvider.notifier)
-                .openThread(rootId);
+            await ref.read(workspaceCoordinatorProvider).openThread(rootId);
           }
         },
       );
@@ -75,12 +72,12 @@ class _ParleyAppState extends ConsumerState<ParleyApp> with WindowListener {
 
   @override
   void onWindowFocus() {
-    ref.read(workspaceControllerProvider.notifier).setFocused(true);
+    ref.read(workspaceCoordinatorProvider).setFocused(true);
   }
 
   @override
   void onWindowBlur() {
-    ref.read(workspaceControllerProvider.notifier).setFocused(false);
+    ref.read(workspaceCoordinatorProvider).setFocused(false);
   }
 
   @override
@@ -94,22 +91,21 @@ class _ParleyAppState extends ConsumerState<ParleyApp> with WindowListener {
   Widget build(BuildContext context) {
     final theme = ref.watch(themeControllerProvider);
     final auth = ref.watch(authControllerProvider);
-    ref.watch(workspaceControllerProvider);
 
     ref.listen(authControllerProvider, (prev, next) {
       if (next.signedIn && next.session?.user.id != _bootstrappedUser) {
         _bootstrappedUser = next.session?.user.id;
-        ref.read(workspaceControllerProvider.notifier).bootstrap();
+        ref.read(workspaceCoordinatorProvider).bootstrap();
       }
       if (next.phase == AuthPhase.signedOut) {
         _bootstrappedUser = null;
         _seenPostIds.clear();
         unawaited(_desktop?.clearAll());
-        unawaited(ref.read(workspaceControllerProvider.notifier).reset());
+        unawaited(ref.read(workspaceCoordinatorProvider).reset());
       }
     });
 
-    ref.listen(workspaceControllerProvider, (prev, next) {
+    ref.listen(sessionControllerProvider, (prev, next) {
       _desktop?.setUnread(next.mentionTotal);
       if (next.focused && next.selectedChannelId != null) {
         unawaited(_desktop?.clearChannel(next.selectedChannelId!));
@@ -127,52 +123,37 @@ class _ParleyAppState extends ConsumerState<ParleyApp> with WindowListener {
           }
         }
       }
+    });
+
+    ref.listen(timelineControllerProvider.select((s) => s.posts), (prev, next) {
       final incoming = <MmPost>[
-        for (final posts in next.posts.values)
+        for (final posts in next.values)
           for (final post in posts)
             if (!_seenPostIds.contains(post.id)) post,
       ];
       _seenPostIds.addAll([
-        for (final posts in next.posts.values)
+        for (final posts in next.values)
           for (final post in posts) post.id,
       ]);
       final session = ref.read(authControllerProvider).session;
-      if (session == null || incoming.isEmpty) return;
-      if (!next.desktopNotify) return;
-      final desktopPref = '${session.user.notifyProps['desktop'] ?? 'mention'}'
-          .toLowerCase();
-      if (desktopPref == 'none') return;
-      final now = DateTime.now().millisecondsSinceEpoch;
-      final channels = {
-        for (final channel in next.channels) channel.id: channel,
-      };
-      for (final post in incoming) {
-        if (post.userId == session.user.id || post.isSystem) continue;
-        if (now - post.createAt > 45 * 1000) continue;
-        final viewing =
-            next.focused && post.channelId == next.selectedChannelId;
-        if (viewing) continue;
-        final channel = channels[post.channelId];
-        final mention = post.mentionsUser(session.user);
-        final isDm = channel?.isDirect == true;
-        if (channel?.muted == true && !mention) continue;
-        if (desktopPref != 'all' && !mention && !isDm) continue;
-        final author =
-            next.users[post.userId] ??
-            MmUser(id: post.userId, username: 'someone', email: '');
+      if (session == null) return;
+      final sess = ref.read(sessionControllerProvider);
+      final chrome = ref.read(chromeControllerProvider);
+      for (final hit in postsToNotify(
+        incoming: incoming,
+        session: session,
+        channels: {for (final channel in sess.channels) channel.id: channel},
+        users: sess.users,
+        selectedChannelId: sess.selectedChannelId,
+        focused: sess.focused,
+        desktopNotify: chrome.desktopNotify,
+        nowMs: DateTime.now().millisecondsSinceEpoch,
+      )) {
         _desktop?.notifyPost(
-          author: author,
-          channel:
-              channel ??
-              MmChannel(
-                id: post.channelId,
-                teamId: '',
-                type: 'O',
-                name: 'channel',
-                displayName: 'channel',
-              ),
-          post: post,
-          mention: mention,
+          author: hit.author,
+          channel: hit.channel,
+          post: hit.post,
+          mention: hit.mention,
         );
       }
     });

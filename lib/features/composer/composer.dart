@@ -11,7 +11,6 @@ import '../../core/local_time.dart';
 import '../../core/theme/parley_palette.dart';
 import '../../models/models.dart';
 import '../../state/providers.dart';
-import '../../state/workspace_controller.dart';
 import '../../widgets/hover.dart';
 import '../../widgets/parley_icon.dart';
 
@@ -40,21 +39,21 @@ class _ComposerState extends ConsumerState<Composer> {
     _controller.addListener(_persistDraft);
     _focus.onKeyEvent = (node, event) {
       if (event is! KeyDownEvent) return KeyEventResult.ignored;
-      final editing = ref.read(workspaceControllerProvider).editingPostId;
+      final editing = ref.read(composerControllerProvider).editingPostId;
       if (event.logicalKey == LogicalKeyboardKey.escape && editing != null) {
-        ref.read(workspaceControllerProvider.notifier).cancelEdit();
+        ref.read(workspaceCoordinatorProvider).cancelEdit();
         return KeyEventResult.handled;
       }
       if (event.logicalKey == LogicalKeyboardKey.arrowUp &&
           HardwareKeyboard.instance.isMetaPressed &&
           _controller.text.trim().isEmpty &&
           editing == null) {
-        final notifier = ref.read(workspaceControllerProvider.notifier);
+        final notifier = ref.read(workspaceCoordinatorProvider);
         if (widget.rootId == null || widget.rootId!.isEmpty) {
           notifier.startEditLast();
         } else {
           final me = ref.read(authControllerProvider).session?.user.id;
-          final posts = ref.read(workspaceControllerProvider).threadPosts;
+          final posts = ref.read(threadsControllerProvider).threadPosts;
           for (final post in posts.reversed) {
             if (me == null || post.userId != me) continue;
             if (post.isSystem || post.isFailed || post.isDeleted) continue;
@@ -80,9 +79,12 @@ class _ComposerState extends ConsumerState<Composer> {
     return post.rootId == widget.rootId;
   }
 
-  MmPost? _postForEdit(WorkspaceState workspace, String? id) {
+  MmPost? _postForEdit(String? id) {
     if (id == null) return null;
-    for (final item in [...workspace.timeline, ...workspace.threadPosts]) {
+    for (final item in [
+      ...ref.read(currentTimelineProvider),
+      ...ref.read(threadsControllerProvider).threadPosts,
+    ]) {
       if (item.id == id) return item;
     }
     return null;
@@ -90,14 +92,7 @@ class _ComposerState extends ConsumerState<Composer> {
 
   void _applyEdit(String? id) {
     if (id == null) return;
-    final workspace = ref.read(workspaceControllerProvider);
-    MmPost? post;
-    for (final item in [...workspace.timeline, ...workspace.threadPosts]) {
-      if (item.id == id) {
-        post = item;
-        break;
-      }
-    }
+    final post = _postForEdit(id);
     if (post == null || !_ownsEdit(post)) return;
     _controller.removeListener(_persistDraft);
     _controller
@@ -108,10 +103,11 @@ class _ComposerState extends ConsumerState<Composer> {
   }
 
   Future<void> _restoreDraft() async {
-    final workspace = ref.read(workspaceControllerProvider);
-    final editing = _postForEdit(workspace, workspace.editingPostId);
+    final editing = _postForEdit(
+      ref.read(composerControllerProvider).editingPostId,
+    );
     if (editing != null && _ownsEdit(editing)) return;
-    final channel = workspace.selectedChannelId;
+    final channel = ref.read(sessionControllerProvider).selectedChannelId;
     if (channel == null) return;
     final key = widget.rootId == null ? channel : '$channel:${widget.rootId}';
     final draft = await ref.read(sessionStoreProvider).readDraft(key);
@@ -119,17 +115,17 @@ class _ComposerState extends ConsumerState<Composer> {
   }
 
   Future<void> _persistDraft() async {
-    final workspace = ref.read(workspaceControllerProvider);
-    final editing = _postForEdit(workspace, workspace.editingPostId);
+    final composer = ref.read(composerControllerProvider);
+    final editing = _postForEdit(composer.editingPostId);
     if (editing != null && _ownsEdit(editing)) return;
-    final channel = workspace.selectedChannelId;
+    final channel = ref.read(sessionControllerProvider).selectedChannelId;
     if (channel == null) return;
     final key = widget.rootId == null ? channel : '$channel:${widget.rootId}';
-    final had = workspace.drafts.containsKey(key);
+    final had = composer.drafts.containsKey(key);
     await ref.read(sessionStoreProvider).saveDraft(key, _controller.text);
     final empty = _controller.text.trim().isEmpty;
     if (had == empty) {
-      await ref.read(workspaceControllerProvider.notifier).refreshDrafts();
+      await ref.read(workspaceCoordinatorProvider).refreshDrafts();
     }
   }
 
@@ -142,25 +138,23 @@ class _ComposerState extends ConsumerState<Composer> {
   }
 
   void _send() {
-    final workspace = ref.read(workspaceControllerProvider);
-    final editing = _postForEdit(workspace, workspace.editingPostId);
+    final composer = ref.read(composerControllerProvider);
+    final editing = _postForEdit(composer.editingPostId);
     if (editing != null && _ownsEdit(editing)) {
       final text = _controller.text;
       if (text.trim().isEmpty) return;
       _controller.clear();
-      unawaited(
-        ref.read(workspaceControllerProvider.notifier).editMessage(text),
-      );
+      unawaited(ref.read(workspaceCoordinatorProvider).editMessage(text));
       return;
     }
     final text = _controller.text;
-    if (text.trim().isEmpty && workspace.pendingFor(widget.rootId).isEmpty) {
+    if (text.trim().isEmpty && composer.pendingFor(widget.rootId).isEmpty) {
       return;
     }
     _controller.clear();
     unawaited(
       ref
-          .read(workspaceControllerProvider.notifier)
+          .read(workspaceCoordinatorProvider)
           .sendMessage(text, rootId: widget.rootId),
     );
   }
@@ -185,21 +179,11 @@ class _ComposerState extends ConsumerState<Composer> {
   @override
   Widget build(BuildContext context) {
     ref.listen<String?>(
-      workspaceControllerProvider.select((s) => s.editingPostId),
+      composerControllerProvider.select((s) => s.editingPostId),
       (previous, next) {
         if (next != null && next != previous) _applyEdit(next);
         if (next == null && previous != null) {
-          MmPost? post;
-          final workspace = ref.read(workspaceControllerProvider);
-          for (final item in [
-            ...workspace.timeline,
-            ...workspace.threadPosts,
-          ]) {
-            if (item.id == previous) {
-              post = item;
-              break;
-            }
-          }
+          final post = _postForEdit(previous);
           if (post != null && _ownsEdit(post)) {
             _controller.clear();
             unawaited(_restoreDraft());
@@ -208,17 +192,18 @@ class _ComposerState extends ConsumerState<Composer> {
       },
     );
     final colors = context.colors;
-    final workspace = ref.watch(workspaceControllerProvider);
-    final channel = workspace.selectedChannel;
+    final session = ref.watch(sessionControllerProvider);
+    final composer = ref.watch(composerControllerProvider);
+    final channel = session.selectedChannel;
     final me = ref.watch(authControllerProvider).session?.user.id;
     final peer = widget.rootId == null
         ? dmPeer(
             channel,
-            workspace.users,
+            session.users,
             me,
             memberIds: channel == null
                 ? const []
-                : workspace.channelMembers[channel.id] ?? const [],
+                : session.channelMembers[channel.id] ?? const [],
           )
         : null;
     final noteToSelf = peer != null && peer.id == me;
@@ -234,7 +219,7 @@ class _ComposerState extends ConsumerState<Composer> {
             ? 'Reply in thread…'
             : 'Message #${channel.name}');
     final theirTime = noteToSelf ? null : nowInTimeZone(peer?.timezone.iana);
-    final editing = _postForEdit(workspace, workspace.editingPostId);
+    final editing = _postForEdit(composer.editingPostId);
     final editingHere = editing != null && _ownsEdit(editing);
 
     if (widget.rootId != null) {
@@ -245,7 +230,7 @@ class _ComposerState extends ConsumerState<Composer> {
             if (editingHere)
               _EditingBanner(
                 onCancel: () {
-                  ref.read(workspaceControllerProvider.notifier).cancelEdit();
+                  ref.read(workspaceCoordinatorProvider).cancelEdit();
                 },
               ),
             Container(
@@ -270,7 +255,7 @@ class _ComposerState extends ConsumerState<Composer> {
                         color: colors.text,
                       ),
                       onChanged: (_) => ref
-                          .read(workspaceControllerProvider.notifier)
+                          .read(workspaceCoordinatorProvider)
                           .typingInComposer(parentId: widget.rootId ?? ''),
                       decoration: InputDecoration(
                         hintText: placeholder,
@@ -298,15 +283,14 @@ class _ComposerState extends ConsumerState<Composer> {
             Row(
               children: [
                 _MiniSwitch(
-                  value: workspace.alsoSendToChannel,
-                  onChanged: (v) => ref
-                      .read(workspaceControllerProvider.notifier)
-                      .setAlsoSend(v),
+                  value: composer.alsoSendToChannel,
+                  onChanged: (v) =>
+                      ref.read(workspaceCoordinatorProvider).setAlsoSend(v),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'Also send to ${_alsoSendLabel(workspace, channel, me)}',
+                    'Also send to ${_alsoSendLabel(session, channel, me)}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -331,7 +315,7 @@ class _ComposerState extends ConsumerState<Composer> {
           if (editingHere)
             _EditingBanner(
               onCancel: () {
-                ref.read(workspaceControllerProvider.notifier).cancelEdit();
+                ref.read(workspaceCoordinatorProvider).cancelEdit();
               },
             ),
           if (peer != null && theirTime != null)
@@ -357,7 +341,7 @@ class _ComposerState extends ConsumerState<Composer> {
                 ],
               ),
             ),
-          if (workspace.pendingFor(widget.rootId).isNotEmpty)
+          if (composer.pendingFor(widget.rootId).isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(bottom: 10),
               child: Align(
@@ -365,12 +349,12 @@ class _ComposerState extends ConsumerState<Composer> {
                 child: Wrap(
                   spacing: 10,
                   children: [
-                    for (final file in workspace.pendingFor(widget.rootId))
+                    for (final file in composer.pendingFor(widget.rootId))
                       _PendingTile(
                         name: file.name,
                         size: file.prettySize,
                         onRemove: () => ref
-                            .read(workspaceControllerProvider.notifier)
+                            .read(workspaceCoordinatorProvider)
                             .removePendingFile(file.id),
                       ),
                   ],
@@ -397,7 +381,7 @@ class _ComposerState extends ConsumerState<Composer> {
                     color: colors.text,
                   ),
                   onChanged: (_) => ref
-                      .read(workspaceControllerProvider.notifier)
+                      .read(workspaceCoordinatorProvider)
                       .typingInComposer(parentId: widget.rootId ?? ''),
                   decoration: InputDecoration(
                     hintText: placeholder,
@@ -501,18 +485,14 @@ class _ComposerState extends ConsumerState<Composer> {
     );
   }
 
-  String _alsoSendLabel(
-    WorkspaceState workspace,
-    MmChannel? channel,
-    String? me,
-  ) {
+  String _alsoSendLabel(SessionState session, MmChannel? channel, String? me) {
     if (channel == null) return 'channel';
     if (channel.isDirect) {
       return channelLabel(
         channel,
-        workspace.users,
+        session.users,
         me,
-        memberIds: workspace.channelMembers[channel.id] ?? const [],
+        memberIds: session.channelMembers[channel.id] ?? const [],
       );
     }
     final name = channel.displayName.trim().isNotEmpty
@@ -530,7 +510,7 @@ class _ComposerState extends ConsumerState<Composer> {
     ];
     if (files.isEmpty) return;
     await ref
-        .read(workspaceControllerProvider.notifier)
+        .read(workspaceCoordinatorProvider)
         .attachFiles(files, rootId: widget.rootId);
   }
 }

@@ -1,3 +1,5 @@
+import '../core/json.dart';
+
 class MmUser {
   const MmUser({
     required this.id,
@@ -84,13 +86,11 @@ class MmUser {
       position: json['position'] as String? ?? '',
       locale: json['locale'] as String? ?? 'en',
       roles: json['roles'] as String? ?? '',
-      deleteAt: _asInt(json['delete_at']),
-      lastPictureUpdate: _asInt(json['last_picture_update']),
+      deleteAt: asInt(json['delete_at']),
+      lastPictureUpdate: asInt(json['last_picture_update']),
       mfaActive: json['mfa_active'] == true,
       isBot: json['is_bot'] == true,
-      notifyProps: Map<String, dynamic>.from(
-        json['notify_props'] as Map? ?? const {},
-      ),
+      notifyProps: asStringMap(json['notify_props']),
       timezone: MmUserTimezone.fromJson(json['timezone']),
     );
   }
@@ -140,7 +140,7 @@ class MmUserTimezone {
 
   factory MmUserTimezone.fromJson(Object? raw) {
     if (raw is! Map) return const MmUserTimezone();
-    final json = Map<String, dynamic>.from(raw);
+    final json = asStringMap(raw);
     final flag = json['useAutomaticTimezone'];
     return MmUserTimezone(
       useAutomatic: flag == true || flag == 'true' || flag == null,
@@ -163,10 +163,4 @@ class ColorSeed {
     }
     return hash.abs() % 360;
   }
-}
-
-int _asInt(Object? value) {
-  if (value is int) return value;
-  if (value is num) return value.toInt();
-  return int.tryParse('$value') ?? 0;
 }

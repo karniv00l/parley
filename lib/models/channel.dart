@@ -1,3 +1,5 @@
+import '../core/json.dart';
+
 class MmChannel {
   const MmChannel({
     required this.id,
@@ -90,13 +92,13 @@ class MmChannel {
       displayName: json['display_name'] as String? ?? '',
       header: json['header'] as String? ?? '',
       purpose: json['purpose'] as String? ?? '',
-      lastPostAt: _asInt(json['last_post_at']),
-      lastRootPostAt: _asInt(json['last_root_post_at']),
-      totalMsgCount: _asInt(json['total_msg_count']),
-      totalMsgCountRoot: _asInt(json['total_msg_count_root']),
-      deleteAt: _asInt(json['delete_at']),
-      msgCount: _asInt(json['msg_count']),
-      mentionCount: _asInt(json['mention_count']),
+      lastPostAt: asInt(json['last_post_at']),
+      lastRootPostAt: asInt(json['last_root_post_at']),
+      totalMsgCount: asInt(json['total_msg_count']),
+      totalMsgCountRoot: asInt(json['total_msg_count_root']),
+      deleteAt: asInt(json['delete_at']),
+      msgCount: asInt(json['msg_count']),
+      mentionCount: asInt(json['mention_count']),
       muted: _isMuted(json['notify_props']),
     );
   }
@@ -134,7 +136,7 @@ class MmChannelCategory {
       channelIds: [
         for (final id in json['channel_ids'] as List? ?? const []) '$id',
       ],
-      sortOrder: _asInt(json['sort_order']),
+      sortOrder: asInt(json['sort_order']),
     );
   }
 }
@@ -152,9 +154,9 @@ class ChannelStats {
 
   factory ChannelStats.fromJson(Map<String, dynamic> json) {
     return ChannelStats(
-      memberCount: _asInt(json['member_count']),
-      pinnedCount: _asInt(json['pinnedpost_count']),
-      filesCount: _asInt(json['files_count']),
+      memberCount: asInt(json['member_count']),
+      pinnedCount: asInt(json['pinnedpost_count']),
+      filesCount: asInt(json['files_count']),
     );
   }
 }
@@ -162,10 +164,4 @@ class ChannelStats {
 bool _isMuted(Object? raw) {
   if (raw is! Map) return false;
   return raw['mark_unread'] == 'mention';
-}
-
-int _asInt(Object? value) {
-  if (value is int) return value;
-  if (value is num) return value.toInt();
-  return int.tryParse('$value') ?? 0;
 }

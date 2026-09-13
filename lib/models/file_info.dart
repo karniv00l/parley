@@ -1,3 +1,5 @@
+import '../core/json.dart';
+
 class MmFileInfo {
   const MmFileInfo({
     required this.id,
@@ -54,12 +56,10 @@ class MmFileInfo {
       id: json['id'] as String? ?? '',
       name: json['name'] as String? ?? '',
       extension: json['extension'] as String? ?? '',
-      size: json['size'] is int
-          ? json['size'] as int
-          : int.tryParse('${json['size']}') ?? 0,
+      size: asInt(json['size']),
       mimeType: json['mime_type'] as String? ?? '',
-      width: json['width'] is int ? json['width'] as int : 0,
-      height: json['height'] is int ? json['height'] as int : 0,
+      width: asInt(json['width']),
+      height: asInt(json['height']),
       hasPreviewImage: json['has_preview_image'] == true,
       miniPreview: json['mini_preview'] as String? ?? '',
       userId: json['user_id'] as String? ?? '',

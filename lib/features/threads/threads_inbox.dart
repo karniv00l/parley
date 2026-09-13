@@ -18,9 +18,9 @@ class ThreadsInbox extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
-    final workspace = ref.watch(workspaceControllerProvider);
-    final threads = workspace.inboxThreads;
-    final selected = workspace.threadRootId;
+    final threadsState = ref.watch(threadsControllerProvider);
+    final threads = threadsState.inboxThreads;
+    final selected = threadsState.threadRootId;
     return ColoredBox(
       color: colors.bg,
       child: Row(
@@ -34,19 +34,19 @@ class ThreadsInbox extends ConsumerWidget {
               child: Column(
                 children: [
                   _ThreadsHeader(
-                    unreadOnly: workspace.threadsUnreadOnly,
+                    unreadOnly: threadsState.threadsUnreadOnly,
                     onFollowed: () => ref
-                        .read(workspaceControllerProvider.notifier)
+                        .read(workspaceCoordinatorProvider)
                         .setThreadsUnreadOnly(false),
                     onUnreads: () => ref
-                        .read(workspaceControllerProvider.notifier)
+                        .read(workspaceCoordinatorProvider)
                         .setThreadsUnreadOnly(true),
                   ),
                   Expanded(
-                    child: workspace.threadsLoading && threads.isEmpty
+                    child: threadsState.threadsLoading && threads.isEmpty
                         ? const MessageListSkeleton()
                         : threads.isEmpty
-                        ? _EmptyList(unreadOnly: workspace.threadsUnreadOnly)
+                        ? _EmptyList(unreadOnly: threadsState.threadsUnreadOnly)
                         : ListView.builder(
                             padding: const EdgeInsets.fromLTRB(8, 4, 8, 12),
                             itemCount: threads.length,
@@ -66,7 +66,7 @@ class ThreadsInbox extends ConsumerWidget {
           Expanded(
             child: selected != null
                 ? const ThreadPane(expand: true)
-                : _EmptyReader(unreadOnly: workspace.threadsUnreadOnly),
+                : _EmptyReader(unreadOnly: threadsState.threadsUnreadOnly),
           ),
         ],
       ),
@@ -153,11 +153,11 @@ class _ThreadCardState extends ConsumerState<_ThreadCard> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final workspace = ref.watch(workspaceControllerProvider);
+    final session = ref.watch(sessionControllerProvider);
     final thread = widget.thread;
-    final author = workspace.users[thread.post.userId];
+    final author = session.users[thread.post.userId];
     MmChannel? channel;
-    for (final item in workspace.channels) {
+    for (final item in session.channels) {
       if (item.id == thread.post.channelId) {
         channel = item;
         break;
@@ -167,8 +167,8 @@ class _ThreadCardState extends ConsumerState<_ThreadCard> {
     final replies = thread.replyCount;
     final people = <MmUser>[
       for (final user in thread.participants)
-        if (workspace.users[user.id] != null || user.username.isNotEmpty)
-          workspace.users[user.id] ?? user,
+        if (session.users[user.id] != null || user.username.isNotEmpty)
+          session.users[user.id] ?? user,
     ];
     if (people.isEmpty && author != null) people.add(author);
     return Padding(
@@ -177,9 +177,8 @@ class _ThreadCardState extends ConsumerState<_ThreadCard> {
         onEnter: (_) => setState(() => _hover = true),
         onExit: (_) => setState(() => _hover = false),
         child: GestureDetector(
-          onTap: () => ref
-              .read(workspaceControllerProvider.notifier)
-              .openInboxThread(thread),
+          onTap: () =>
+              ref.read(workspaceCoordinatorProvider).openInboxThread(thread),
           child: Container(
             padding: const EdgeInsets.fromLTRB(10, 11, 12, 11),
             decoration: BoxDecoration(
@@ -256,7 +255,7 @@ class _ThreadCardState extends ConsumerState<_ThreadCard> {
                                   channel.isDirect
                                       ? channelLabel(
                                           channel,
-                                          workspace.users,
+                                          session.users,
                                           ref
                                               .watch(authControllerProvider)
                                               .session

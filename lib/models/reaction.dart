@@ -1,3 +1,5 @@
+import '../core/json.dart';
+
 class MmReaction {
   const MmReaction({
     required this.userId,
@@ -23,9 +25,7 @@ class MmReaction {
       userId: json['user_id'] as String? ?? '',
       postId: json['post_id'] as String? ?? '',
       emojiName: json['emoji_name'] as String? ?? '',
-      createAt: json['create_at'] is int
-          ? json['create_at'] as int
-          : int.tryParse('${json['create_at']}') ?? 0,
+      createAt: asInt(json['create_at']),
     );
   }
 }

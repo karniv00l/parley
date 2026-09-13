@@ -89,8 +89,9 @@ class _PostHitState extends ConsumerState<_PostHit> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final workspace = ref.watch(workspaceControllerProvider);
-    final user = workspace.users[widget.post.userId];
+    final user = ref.watch(
+      sessionControllerProvider.select((s) => s.users[widget.post.userId]),
+    );
     final preview = widget.post.message.replaceAll('\n', ' ').trim();
     return MouseRegion(
       onEnter: (_) => setState(() => _hover = true),
@@ -99,11 +100,11 @@ class _PostHitState extends ConsumerState<_PostHit> {
         onTap: () {
           widget.onOpen();
           ref
-              .read(workspaceControllerProvider.notifier)
+              .read(workspaceCoordinatorProvider)
               .openChannel(widget.post.channelId);
           if (!widget.post.isRoot) {
             ref
-                .read(workspaceControllerProvider.notifier)
+                .read(workspaceCoordinatorProvider)
                 .openThread(widget.post.rootId);
           }
         },

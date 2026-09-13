@@ -6,7 +6,14 @@ import '../data/secure_session.dart';
 import 'auth_controller.dart';
 import 'connection_controller.dart';
 import 'theme_controller.dart';
-import 'workspace_controller.dart';
+
+export 'workspace/chrome_controller.dart';
+export 'workspace/composer_controller.dart';
+export 'workspace/session_controller.dart';
+export 'workspace/threads_controller.dart';
+export 'workspace/timeline_controller.dart';
+export 'workspace/workspace_coordinator.dart';
+export 'workspace/workspace_selectors.dart';
 
 final sessionStoreProvider = Provider<SecureSessionStore>((ref) {
   return SecureSessionStore();
@@ -24,11 +31,6 @@ final themeControllerProvider =
 final authControllerProvider = NotifierProvider<AuthController, AuthState>(
   AuthController.new,
 );
-
-final workspaceControllerProvider =
-    NotifierProvider<WorkspaceController, WorkspaceState>(
-      WorkspaceController.new,
-    );
 
 final connectionControllerProvider =
     NotifierProvider<ConnectionController, WsViewState>(

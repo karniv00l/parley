@@ -79,7 +79,7 @@ class _UserProfileCardState extends ConsumerState<UserProfileCard> {
   }
 
   Future<void> _loadLastActivity() async {
-    final api = ref.read(workspaceControllerProvider.notifier);
+    final api = ref.read(workspaceCoordinatorProvider);
     final at = await api.userLastActivity(widget.user.id);
     if (!mounted || at <= 0) return;
     setState(() => _lastActivityAt = at);
@@ -88,15 +88,15 @@ class _UserProfileCardState extends ConsumerState<UserProfileCard> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final workspace = ref.watch(workspaceControllerProvider);
+    final session = ref.watch(sessionControllerProvider);
     final me = ref.watch(authControllerProvider).session?.user.id;
-    final user = workspace.users[widget.user.id] ?? widget.user;
-    final status = workspace.statuses[user.id];
+    final user = session.users[widget.user.id] ?? widget.user;
+    final status = session.statuses[user.id];
     final lastOnline = _lastOnline(status);
     final local = localTimeCard(user.timezone.iana);
     final badge = user.roleBadge;
     final email = user.email.trim();
-    final channels = workspace.publicChannels;
+    final channels = session.publicChannels;
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -252,7 +252,7 @@ class _UserProfileCardState extends ConsumerState<UserProfileCard> {
                     channel: channel,
                     onTap: () async {
                       await ref
-                          .read(workspaceControllerProvider.notifier)
+                          .read(workspaceCoordinatorProvider)
                           .addUserToChannel(
                             channelId: channel.id,
                             userId: user.id,
@@ -285,7 +285,7 @@ class _UserProfileCardState extends ConsumerState<UserProfileCard> {
                     onTap: () async {
                       Navigator.of(context).pop();
                       await ref
-                          .read(workspaceControllerProvider.notifier)
+                          .read(workspaceCoordinatorProvider)
                           .openDirect(user.id);
                     },
                   ),

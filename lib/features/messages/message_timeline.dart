@@ -1,9 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:super_sliver_list/super_sliver_list.dart';
 
 import '../../core/channel_label.dart';
 import '../../core/theme/parley_palette.dart';
@@ -24,8 +24,8 @@ class MessageTimeline extends ConsumerStatefulWidget {
 class _MessageTimelineState extends ConsumerState<MessageTimeline>
     with WidgetsBindingObserver {
   final _controller = ScrollController();
+  final _listController = ListController();
   final _newLineKey = GlobalKey();
-  final _postKeys = <String, GlobalKey>{};
   Timer? _anchorWrite;
   int _arrivalCount = 0;
   bool _arrivalMention = false;
@@ -33,17 +33,13 @@ class _MessageTimelineState extends ConsumerState<MessageTimeline>
   bool _restoreQueued = false;
   bool _needsRestore = false;
   bool _restoring = false;
-  int _restoreTries = 0;
   bool _wasPinned = true;
-  String? _jumpPostId;
-  int _jumpTries = 0;
+  List<String> _orderedIds = const [];
 
   bool get _pinned {
     if (!_controller.hasClients) return true;
     return _controller.offset <= 80;
   }
-
-  GlobalKey _keyFor(String id) => _postKeys.putIfAbsent(id, GlobalKey.new);
 
   @override
   void initState() {
@@ -58,6 +54,7 @@ class _MessageTimelineState extends ConsumerState<MessageTimeline>
     _anchorWrite?.cancel();
     _flushAnchor(_channelId);
     _controller.dispose();
+    _listController.dispose();
     super.dispose();
   }
 
@@ -75,7 +72,7 @@ class _MessageTimelineState extends ConsumerState<MessageTimeline>
     if (!_controller.hasClients || _restoring) return;
     final pos = _controller.position;
     if (pos.maxScrollExtent > 0 && pos.pixels >= pos.maxScrollExtent - 80) {
-      ref.read(workspaceControllerProvider.notifier).loadOlder();
+      ref.read(workspaceCoordinatorProvider).loadOlder();
     }
     final pinned = _pinned;
     if (pinned) {
@@ -86,7 +83,7 @@ class _MessageTimelineState extends ConsumerState<MessageTimeline>
         });
       }
       if (!_wasPinned) {
-        final notifier = ref.read(workspaceControllerProvider.notifier);
+        final notifier = ref.read(workspaceCoordinatorProvider);
         notifier.clearNewLine();
         notifier.markViewedCurrent();
       }
@@ -112,7 +109,7 @@ class _MessageTimelineState extends ConsumerState<MessageTimeline>
     if (!pinned && (postId == null || postId.isEmpty)) return;
     unawaited(
       ref
-          .read(workspaceControllerProvider.notifier)
+          .read(workspaceCoordinatorProvider)
           .persistScrollAnchor(
             channelId: channelId,
             pinned: pinned,
@@ -121,71 +118,38 @@ class _MessageTimelineState extends ConsumerState<MessageTimeline>
     );
   }
 
-  bool _isVisible(String id) {
-    final ctx = _postKeys[id]?.currentContext;
-    if (ctx == null) return false;
-    final box = ctx.findRenderObject() as RenderBox?;
-    if (box == null || !box.hasSize || !box.attached) return false;
-    final offset = box.localToGlobal(Offset.zero);
-    final view = context.findRenderObject() as RenderBox?;
-    if (view == null || !view.hasSize) return false;
-    final top = view.localToGlobal(Offset.zero).dy;
-    final bottom = top + view.size.height;
-    final postTop = offset.dy;
-    final postBottom = postTop + box.size.height;
-    return postBottom > top && postTop < bottom;
+  String? _visiblePostId() {
+    if (!_listController.isAttached) return null;
+    final range = _listController.unobstructedVisibleRange;
+    if (range == null) return null;
+    final index = range.$1;
+    if (index < 0 || index >= _orderedIds.length) return null;
+    return _orderedIds[index];
   }
 
-  String? _visiblePostId() {
-    String? best;
-    double? bestTop;
-    for (final id in _postKeys.keys) {
-      if (!_isVisible(id)) continue;
-      final box =
-          _postKeys[id]?.currentContext?.findRenderObject() as RenderBox?;
-      if (box == null || !box.hasSize) continue;
-      final top = box.localToGlobal(Offset.zero).dy;
-      if (bestTop == null || top < bestTop) {
-        bestTop = top;
-        best = id;
-      }
+  void _jumpToPost(String postId, {bool animate = true}) {
+    final index = _orderedIds.indexOf(postId);
+    if (index < 0 || !_listController.isAttached) return;
+    if (animate) {
+      _listController.animateToItem(
+        index: index,
+        scrollController: _controller,
+        alignment: 0.35,
+        duration: (_) => const Duration(milliseconds: 180),
+        curve: (_) => Curves.easeOutCubic,
+      );
+    } else {
+      _listController.jumpToItem(
+        index: index,
+        scrollController: _controller,
+        alignment: 0.35,
+      );
     }
-    return best;
   }
 
   Future<void> _scrollToPost(String postId) async {
     if (!mounted) return;
-    _jumpPostId = postId;
-    _jumpTries = 0;
-    await _tryJumpToPost();
-  }
-
-  Future<void> _tryJumpToPost() async {
-    if (!mounted) return;
-    final id = _jumpPostId;
-    if (id == null) return;
-    final ctx = _keyFor(id).currentContext;
-    if (ctx != null && ctx.mounted) {
-      await Scrollable.ensureVisible(
-        ctx,
-        alignment: 0.35,
-        duration: const Duration(milliseconds: 180),
-        curve: Curves.easeOutCubic,
-      );
-      _jumpPostId = null;
-      if (mounted) setState(() {});
-      return;
-    }
-    if (_jumpTries < 8) {
-      _jumpTries++;
-      if (mounted) setState(() {});
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        unawaited(_tryJumpToPost());
-      });
-      return;
-    }
-    _jumpPostId = null;
-    if (mounted) setState(() {});
+    _jumpToPost(postId);
   }
 
   void _jumpLatest({bool animate = true}) {
@@ -208,7 +172,7 @@ class _MessageTimelineState extends ConsumerState<MessageTimeline>
       _arrivalCount = 0;
       _arrivalMention = false;
     });
-    final notifier = ref.read(workspaceControllerProvider.notifier);
+    final notifier = ref.read(workspaceCoordinatorProvider);
     notifier.clearNewLine();
     notifier.markViewedCurrent();
     _jumpLatest();
@@ -217,20 +181,19 @@ class _MessageTimelineState extends ConsumerState<MessageTimeline>
   Future<void> _restore() async {
     if (!mounted) return;
     _restoring = true;
-    final workspace = ref.read(workspaceControllerProvider);
-    final channelId = workspace.selectedChannelId;
+    final channelId = ref.read(sessionControllerProvider).selectedChannelId;
     if (channelId == null) {
       _restoring = false;
       return;
     }
     await Future<void>.delayed(Duration.zero);
     if (!mounted ||
-        ref.read(workspaceControllerProvider).selectedChannelId != channelId) {
+        ref.read(sessionControllerProvider).selectedChannelId != channelId) {
       _restoring = false;
       return;
     }
 
-    if (ref.read(workspaceControllerProvider).newLineAt > 0) {
+    if (ref.read(timelineControllerProvider).newLineAt > 0) {
       final ctx = _newLineKey.currentContext;
       if (ctx != null && ctx.mounted) {
         await Scrollable.ensureVisible(
@@ -246,40 +209,17 @@ class _MessageTimelineState extends ConsumerState<MessageTimeline>
     }
 
     final anchor = await ref
-        .read(workspaceControllerProvider.notifier)
+        .read(workspaceCoordinatorProvider)
         .readScrollAnchor(channelId);
     if (!mounted ||
-        ref.read(workspaceControllerProvider).selectedChannelId != channelId) {
+        ref.read(sessionControllerProvider).selectedChannelId != channelId) {
       _restoring = false;
       return;
     }
     if (anchor.pinned || anchor.postId == null) {
       _jumpLatest(animate: false);
     } else {
-      final ctx = _keyFor(anchor.postId!).currentContext;
-      if (ctx != null && ctx.mounted) {
-        await Scrollable.ensureVisible(
-          ctx,
-          alignment: 0.35,
-          duration: Duration.zero,
-        );
-      } else {
-        final exists = ref
-            .read(workspaceControllerProvider)
-            .timeline
-            .any((post) => post.id == anchor.postId);
-        if (exists && _restoreTries < 8) {
-          _restoreTries++;
-          _restoreQueued = true;
-          _needsRestore = true;
-          _restoring = false;
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            unawaited(_restore());
-          });
-          return;
-        }
-        _jumpLatest(animate: false);
-      }
+      _jumpToPost(anchor.postId!, animate: false);
     }
     _needsRestore = false;
     _restoreQueued = false;
@@ -289,31 +229,31 @@ class _MessageTimelineState extends ConsumerState<MessageTimeline>
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final workspace = ref.watch(workspaceControllerProvider);
-    final posts = workspace.timeline
+    final timeline = ref.watch(timelineControllerProvider);
+    final channelId = ref.watch(
+      sessionControllerProvider.select((s) => s.selectedChannelId),
+    );
+    final users = ref.watch(sessionControllerProvider.select((s) => s.users));
+    final posts = ref
+        .watch(currentTimelineProvider)
         .where((p) => p.isRoot && !p.isDeleted)
         .toList();
     final newestFirst = posts.reversed.toList();
+    _orderedIds = [for (final post in newestFirst) post.id];
     final me = ref.watch(authControllerProvider).session?.user;
-    final typing = workspace
-        .typingIn(workspace.selectedChannelId)
+    final typing = timeline
+        .typingIn(channelId)
         .where((id) => id != me?.id)
-        .map((id) => workspace.users[id]?.displayName ?? 'Someone')
+        .map((id) => users[id]?.displayName ?? 'Someone')
         .toList();
-
-    final channelId = workspace.selectedChannelId;
     if (channelId != _channelId) {
       _flushAnchor(_channelId);
       _channelId = channelId;
       _arrivalCount = 0;
       _arrivalMention = false;
-      _postKeys.clear();
       _needsRestore = true;
       _restoreQueued = false;
-      _restoreTries = 0;
       _wasPinned = true;
-      _jumpPostId = null;
-      _jumpTries = 0;
     }
     if (_needsRestore && posts.isNotEmpty && !_restoreQueued) {
       _restoreQueued = true;
@@ -322,7 +262,7 @@ class _MessageTimelineState extends ConsumerState<MessageTimeline>
       });
     }
 
-    ref.listen(workspaceControllerProvider.select((s) => s.pinEpoch), (
+    ref.listen(timelineControllerProvider.select((s) => s.pinEpoch), (
       previous,
       next,
     ) {
@@ -332,27 +272,23 @@ class _MessageTimelineState extends ConsumerState<MessageTimeline>
       });
     });
 
-    ref.listen(workspaceControllerProvider.select((s) => s.scrollEpoch), (
+    ref.listen(timelineControllerProvider.select((s) => s.scrollEpoch), (
       previous,
       next,
     ) {
       if (previous == next) return;
-      final workspace = ref.read(workspaceControllerProvider);
-      final id = workspace.scrollToPostId;
+      final id = ref.read(timelineControllerProvider).scrollToPostId;
       if (id == null) return;
-      final inTimeline = workspace.timeline.any(
-        (post) => post.id == id && post.isRoot,
-      );
+      final inTimeline = ref
+          .read(currentTimelineProvider)
+          .any((post) => post.id == id && post.isRoot);
       if (!inTimeline) return;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         unawaited(_scrollToPost(id));
       });
     });
 
-    ref.listen(workspaceControllerProvider.select((s) => s.timeline), (
-      previous,
-      next,
-    ) {
+    ref.listen(currentTimelineProvider, (previous, next) {
       if (previous == null || _pinned) return;
       final seen = {for (final post in previous) post.id};
       var count = 0;
@@ -373,7 +309,7 @@ class _MessageTimelineState extends ConsumerState<MessageTimeline>
       }
     });
 
-    if (workspace.loading && posts.isEmpty) {
+    if (timeline.loading && posts.isEmpty) {
       return const MessageListSkeleton();
     }
     if (posts.isEmpty) {
@@ -390,16 +326,14 @@ class _MessageTimelineState extends ConsumerState<MessageTimeline>
 
     return Stack(
       children: [
-        ListView.builder(
-          scrollCacheExtent: ScrollCacheExtent.pixels(
-            _needsRestore || _restoring || _jumpPostId != null ? 20000 : 1200,
-          ),
+        SuperListView.builder(
           controller: _controller,
+          listController: _listController,
           reverse: true,
           padding: const EdgeInsets.fromLTRB(18, 14, 18, 6),
-          itemCount: newestFirst.length + (workspace.loadingMore ? 1 : 0),
+          itemCount: newestFirst.length + (timeline.loadingMore ? 1 : 0),
           itemBuilder: (context, index) {
-            if (workspace.loadingMore && index == newestFirst.length) {
+            if (timeline.loadingMore && index == newestFirst.length) {
               return const Padding(
                 padding: EdgeInsets.symmetric(vertical: 16),
                 child: MessageListSkeleton(count: 2, padded: false),
@@ -411,7 +345,7 @@ class _MessageTimelineState extends ConsumerState<MessageTimeline>
                 : null;
             final showDate =
                 older == null || !_sameDay(older.createdAt, post.createdAt);
-            final cutoff = workspace.newLineAt;
+            final cutoff = timeline.newLineAt;
             final showNew =
                 cutoff > 0 &&
                 post.createAt > cutoff &&
@@ -420,14 +354,10 @@ class _MessageTimelineState extends ConsumerState<MessageTimeline>
               children: [
                 if (showDate) _DateDivider(date: post.createdAt),
                 if (showNew) _NewMessagesDivider(key: _newLineKey),
-                KeyedSubtree(
-                  key: _keyFor(post.id),
-                  child: MessageRow(
-                    post: post,
-                    grouped:
-                        !showDate && !showNew && isContinuation(post, older),
-                    sameAuthor: !showNew && isSamePoster(post, older),
-                  ),
+                MessageRow(
+                  post: post,
+                  grouped: !showDate && !showNew && isContinuation(post, older),
+                  sameAuthor: !showNew && isSamePoster(post, older),
                 ),
                 if (index == 0 && typing.isNotEmpty) _TypingLine(names: typing),
               ],

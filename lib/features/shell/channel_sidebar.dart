@@ -5,7 +5,6 @@ import '../../core/channel_label.dart';
 import '../../core/theme/parley_palette.dart';
 import '../../models/models.dart';
 import '../../state/providers.dart';
-import '../../state/workspace_controller.dart';
 import '../profile/user_profile_popover.dart';
 import '../../widgets/channel_glyph.dart';
 import '../../widgets/parley_icon.dart';
@@ -25,11 +24,11 @@ class _ChannelSidebarState extends ConsumerState<ChannelSidebar> {
   final _selectedKey = GlobalKey();
   String? _alignedSig;
 
-  void _alignToSelected(WorkspaceState workspace) {
-    final id = workspace.selectedChannelId;
-    if (id == null || workspace.channels.isEmpty) return;
+  void _alignToSelected(SessionState session) {
+    final id = session.selectedChannelId;
+    if (id == null || session.channels.isEmpty) return;
     final sig =
-        '$id:${workspace.categories.length}:${workspace.channels.length}:${workspace.unread.length}';
+        '$id:${session.categories.length}:${session.channels.length}:${session.unread.length}';
     if (sig == _alignedSig) return;
     _alignedSig = sig;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -46,15 +45,20 @@ class _ChannelSidebarState extends ConsumerState<ChannelSidebar> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final workspace = ref.watch(workspaceControllerProvider);
-    final rail = workspace.rail;
-    final unread = workspace.unread;
-    final dms = workspace.dms;
-    final channels = workspace.publicChannels;
-    _alignToSelected(workspace);
+    final session = ref.watch(sessionControllerProvider);
+    final rail = ref.watch(chromeControllerProvider.select((s) => s.rail));
+    final threadCount = ref.watch(threadCountProvider);
+    final drafts = ref.watch(
+      composerControllerProvider.select((s) => s.drafts),
+    );
+    final draftCount = drafts.length;
+    final unread = session.unread;
+    final dms = session.dms;
+    final channels = session.publicChannels;
+    _alignToSelected(session);
     var keyed = false;
     Widget channelRow(MmChannel channel) {
-      final selected = channel.id == workspace.selectedChannelId;
+      final selected = channel.id == session.selectedChannelId;
       final key = selected && !keyed ? _selectedKey : null;
       if (selected) keyed = true;
       return _ChannelRow(key: key, channel: channel);
@@ -82,7 +86,7 @@ class _ChannelSidebarState extends ConsumerState<ChannelSidebar> {
                           children: [
                             Flexible(
                               child: Text(
-                                workspace.team?.displayName ?? 'Parley',
+                                session.team?.displayName ?? 'Parley',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
@@ -109,7 +113,7 @@ class _ChannelSidebarState extends ConsumerState<ChannelSidebar> {
                     _WashButton(
                       icon: ParleyIconName.plus,
                       onTap: () => ref
-                          .read(workspaceControllerProvider.notifier)
+                          .read(workspaceCoordinatorProvider)
                           .setSearchOpen(true),
                     ),
                   ],
@@ -117,14 +121,14 @@ class _ChannelSidebarState extends ConsumerState<ChannelSidebar> {
                 const SizedBox(height: 12),
                 _JumpField(
                   onTap: () => ref
-                      .read(workspaceControllerProvider.notifier)
+                      .read(workspaceCoordinatorProvider)
                       .setSearchOpen(true),
                 ),
               ],
             ),
           ),
           Expanded(
-            child: workspace.channels.isEmpty
+            child: session.channels.isEmpty
                 ? const SidebarListSkeleton()
                 : ListView(
                     padding: const EdgeInsets.fromLTRB(7, 2, 7, 8),
@@ -132,44 +136,38 @@ class _ChannelSidebarState extends ConsumerState<ChannelSidebar> {
                       _ShortcutRow(
                         icon: ParleyIconName.threads,
                         label: 'Threads',
-                        count: workspace.threadCount,
-                        alert: workspace.threadCount > 0,
+                        count: threadCount,
+                        alert: threadCount > 0,
                         selected: rail == RailSection.threads,
                         onTap: () => ref
-                            .read(workspaceControllerProvider.notifier)
+                            .read(workspaceCoordinatorProvider)
                             .setRail(RailSection.threads),
                       ),
-                      if (workspace.draftCount > 0)
+                      if (draftCount > 0)
                         _ShortcutRow(
                           icon: ParleyIconName.drafts,
                           label: 'Drafts',
-                          count: workspace.draftCount,
+                          count: draftCount,
                           selected: rail == RailSection.drafts,
                           onTap: () => ref
-                              .read(workspaceControllerProvider.notifier)
+                              .read(workspaceCoordinatorProvider)
                               .setRail(
                                 rail == RailSection.drafts
                                     ? RailSection.channels
                                     : RailSection.drafts,
                               ),
                         ),
-                      if (rail == RailSection.drafts &&
-                          workspace.draftCount > 0) ...[
+                      if (rail == RailSection.drafts && draftCount > 0) ...[
                         _label(colors, 'Drafts'),
-                        for (final entry in workspace.drafts.entries)
+                        for (final entry in drafts.entries)
                           _DraftRow(draftKey: entry.key, text: entry.value),
                       ] else ...[
                         if (unread.isNotEmpty) ...[
                           _label(colors, 'Unread'),
                           for (final channel in unread) channelRow(channel),
                         ],
-                        if (workspace.categories.isNotEmpty)
-                          ..._categoryRows(
-                            colors,
-                            workspace,
-                            unread,
-                            channelRow,
-                          )
+                        if (session.categories.isNotEmpty)
+                          ..._categoryRows(colors, session, unread, channelRow)
                         else ...[
                           _label(
                             colors,
@@ -196,16 +194,14 @@ class _ChannelSidebarState extends ConsumerState<ChannelSidebar> {
 
   List<Widget> _categoryRows(
     ParleyColors colors,
-    WorkspaceState workspace,
+    SessionState session,
     List<MmChannel> unread,
     Widget Function(MmChannel channel) channelRow,
   ) {
     final unreadIds = {for (final channel in unread) channel.id};
-    final byId = {
-      for (final channel in workspace.channels) channel.id: channel,
-    };
+    final byId = {for (final channel in session.channels) channel.id: channel};
     final rows = <Widget>[];
-    for (final category in workspace.categories) {
+    for (final category in session.categories) {
       final items = [
         for (final id in category.channelIds)
           if (byId[id] != null && !unreadIds.contains(id)) byId[id]!,
@@ -463,12 +459,14 @@ class _DraftRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
-    final workspace = ref.watch(workspaceControllerProvider);
+    final channels = ref.watch(
+      sessionControllerProvider.select((s) => s.channels),
+    );
     final parts = draftKey.split(':');
     final channelId = parts.first;
     final rootId = parts.length > 1 ? parts[1] : null;
     MmChannel? channel;
-    for (final item in workspace.channels) {
+    for (final item in channels) {
       if (item.id == channelId) {
         channel = item;
         break;
@@ -477,7 +475,7 @@ class _DraftRow extends ConsumerWidget {
     final preview = text.replaceAll('\n', ' ').trim();
     return _HoverTile(
       onTap: () {
-        final notifier = ref.read(workspaceControllerProvider.notifier);
+        final notifier = ref.read(workspaceCoordinatorProvider);
         if (rootId != null) {
           notifier.openChannelThread(channelId, rootId);
         } else {
@@ -521,30 +519,24 @@ class _ChannelRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
-    final workspace = ref.watch(workspaceControllerProvider);
-    final selected = workspace.selectedChannelId == channel.id;
-    final focused = workspace.focusedChannelId == channel.id && !selected;
+    final sess = ref.watch(sessionControllerProvider);
+    final selected = sess.selectedChannelId == channel.id;
+    final focused = sess.focusedChannelId == channel.id && !selected;
     final session = ref.watch(authControllerProvider).session;
     final me = session?.user.id;
-    final members = workspace.channelMembers[channel.id] ?? const <String>[];
-    final user = dmPeer(channel, workspace.users, me, memberIds: members);
+    final members = sess.channelMembers[channel.id] ?? const <String>[];
+    final user = dmPeer(channel, sess.users, me, memberIds: members);
     final mention = channel.mentionCount > 0;
-    final typing = workspace
-        .typingIn(channel.id)
+    final typing = ref
+        .watch(timelineControllerProvider.select((s) => s.typingIn(channel.id)))
         .where((id) => id != me)
         .isNotEmpty;
-    final label = channelLabel(
-      channel,
-      workspace.users,
-      me,
-      memberIds: members,
-    );
+    final label = channelLabel(channel, sess.users, me, memberIds: members);
     return _HoverTile(
       selected: selected,
       focused: focused,
-      onTap: () => ref
-          .read(workspaceControllerProvider.notifier)
-          .openChannel(channel.id),
+      onTap: () =>
+          ref.read(workspaceCoordinatorProvider).openChannel(channel.id),
       child: Row(
         children: [
           if (channel.isDm && user != null)
@@ -552,7 +544,7 @@ class _ChannelRow extends ConsumerWidget {
               user: user,
               size: 20,
               radius: 10,
-              status: workspace.statuses[user.id] ?? 'offline',
+              status: sess.statuses[user.id] ?? 'offline',
               presenceBorder: colors.sidebar,
               imageUrl: session == null || session.demo
                   ? null
@@ -615,24 +607,24 @@ class _ChannelRow extends ConsumerWidget {
 }
 
 Future<void> _pickTeam(BuildContext context, WidgetRef ref) async {
-  final workspace = ref.read(workspaceControllerProvider);
+  final session = ref.read(sessionControllerProvider);
   await showParleyMenu(
     context: context,
     position: popoverRect(context),
     children: [
-      for (final team in workspace.teams)
+      for (final team in session.teams)
         ParleyMenuRow(
           item: ParleyMenuItem(
             icon: ParleyIconName.workspace,
             label: team.displayName,
-            subtitle: team.id == workspace.team?.id ? 'Current team' : null,
+            subtitle: team.id == session.team?.id ? 'Current team' : null,
             onTap: () {
               Navigator.of(context).pop();
-              ref.read(workspaceControllerProvider.notifier).selectTeam(team);
+              ref.read(workspaceCoordinatorProvider).selectTeam(team);
             },
           ),
         ),
-      if (workspace.teams.length > 1) const ParleyMenuDivider(),
+      if (session.teams.length > 1) const ParleyMenuDivider(),
       const ParleyMenuRow(
         item: ParleyMenuItem(
           icon: ParleyIconName.invite,

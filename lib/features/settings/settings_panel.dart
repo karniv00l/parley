@@ -39,7 +39,7 @@ class SettingsPanel extends ConsumerWidget {
                   const Spacer(),
                   IconButton(
                     onPressed: () => ref
-                        .read(workspaceControllerProvider.notifier)
+                        .read(workspaceCoordinatorProvider)
                         .setSettingsOpen(false),
                     icon: Icon(Icons.close, color: colors.textMuted),
                   ),
@@ -109,9 +109,11 @@ class SettingsPanel extends ConsumerWidget {
               ),
               const SizedBox(height: 10),
               _NotifyToggle(
-                enabled: ref.watch(workspaceControllerProvider).desktopNotify,
+                enabled: ref.watch(
+                  chromeControllerProvider.select((s) => s.desktopNotify),
+                ),
                 onChanged: (value) => ref
-                    .read(workspaceControllerProvider.notifier)
+                    .read(workspaceCoordinatorProvider)
                     .setDesktopNotify(value),
               ),
               const SizedBox(height: 22),
@@ -142,9 +144,7 @@ class SettingsPanel extends ConsumerWidget {
               const SizedBox(height: 8),
               OutlinedButton(
                 onPressed: () async {
-                  ref
-                      .read(workspaceControllerProvider.notifier)
-                      .setSettingsOpen(false);
+                  ref.read(workspaceCoordinatorProvider).setSettingsOpen(false);
                   await ref.read(authControllerProvider.notifier).logout();
                 },
                 style: OutlinedButton.styleFrom(
