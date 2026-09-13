@@ -25,7 +25,6 @@ class _MessageTimelineState extends ConsumerState<MessageTimeline>
     with WidgetsBindingObserver {
   final _controller = ScrollController();
   final _listController = ListController();
-  final _newLineKey = GlobalKey();
   Timer? _anchorWrite;
   int _arrivalCount = 0;
   bool _arrivalMention = false;
@@ -122,19 +121,27 @@ class _MessageTimelineState extends ConsumerState<MessageTimeline>
     if (!_listController.isAttached) return null;
     final range = _listController.unobstructedVisibleRange;
     if (range == null) return null;
-    final index = range.$1;
-    if (index < 0 || index >= _orderedIds.length) return null;
+    // reverse:true — $1 is the newest row (visual bottom), $2 the oldest
+    // (visual top). Persist the topmost message so a later 0.35 jump
+    // keeps the same reading position.
+    var index = range.$2;
+    if (index >= _orderedIds.length) index = _orderedIds.length - 1;
+    if (index < 0) return null;
     return _orderedIds[index];
   }
 
-  void _jumpToPost(String postId, {bool animate = true}) {
+  bool _jumpToPost(
+    String postId, {
+    bool animate = true,
+    double alignment = 0.35,
+  }) {
     final index = _orderedIds.indexOf(postId);
-    if (index < 0 || !_listController.isAttached) return;
+    if (index < 0 || !_listController.isAttached) return false;
     if (animate) {
       _listController.animateToItem(
         index: index,
         scrollController: _controller,
-        alignment: 0.35,
+        alignment: alignment,
         duration: (_) => const Duration(milliseconds: 180),
         curve: (_) => Curves.easeOutCubic,
       );
@@ -142,9 +149,29 @@ class _MessageTimelineState extends ConsumerState<MessageTimeline>
       _listController.jumpToItem(
         index: index,
         scrollController: _controller,
-        alignment: 0.35,
+        alignment: alignment,
       );
     }
+    return true;
+  }
+
+  String? _postIdAtNewLine(int cutoff) {
+    if (cutoff <= 0) return null;
+    final newestFirst = ref
+        .read(currentTimelineProvider)
+        .where((post) => post.isRoot && !post.isDeleted)
+        .toList()
+        .reversed
+        .toList();
+    for (var i = 0; i < newestFirst.length; i++) {
+      final post = newestFirst[i];
+      final older = i + 1 < newestFirst.length ? newestFirst[i + 1] : null;
+      if (post.createAt > cutoff &&
+          (older == null || older.createAt <= cutoff)) {
+        return post.id;
+      }
+    }
+    return null;
   }
 
   Future<void> _scrollToPost(String postId) async {
@@ -186,26 +213,25 @@ class _MessageTimelineState extends ConsumerState<MessageTimeline>
       _restoring = false;
       return;
     }
-    await Future<void>.delayed(Duration.zero);
-    if (!mounted ||
-        ref.read(sessionControllerProvider).selectedChannelId != channelId) {
-      _restoring = false;
-      return;
-    }
-
-    if (ref.read(timelineControllerProvider).newLineAt > 0) {
-      final ctx = _newLineKey.currentContext;
-      if (ctx != null && ctx.mounted) {
-        await Scrollable.ensureVisible(
-          ctx,
-          alignment: 0.25,
-          duration: Duration.zero,
-        );
-        _needsRestore = false;
-        _restoreQueued = false;
+    for (var attempt = 0; attempt < 8; attempt++) {
+      await Future<void>.delayed(Duration.zero);
+      if (!mounted ||
+          ref.read(sessionControllerProvider).selectedChannelId != channelId) {
         _restoring = false;
         return;
       }
+      if (_listController.isAttached && _orderedIds.isNotEmpty) break;
+    }
+
+    final newLineId = _postIdAtNewLine(
+      ref.read(timelineControllerProvider).newLineAt,
+    );
+    if (newLineId != null &&
+        _jumpToPost(newLineId, animate: false, alignment: 0.25)) {
+      _needsRestore = false;
+      _restoreQueued = false;
+      _restoring = false;
+      return;
     }
 
     final anchor = await ref
@@ -353,7 +379,7 @@ class _MessageTimelineState extends ConsumerState<MessageTimeline>
             return Column(
               children: [
                 if (showDate) _DateDivider(date: post.createdAt),
-                if (showNew) _NewMessagesDivider(key: _newLineKey),
+                if (showNew) const _NewMessagesDivider(),
                 MessageRow(
                   post: post,
                   grouped: !showDate && !showNew && isContinuation(post, older),
@@ -509,7 +535,7 @@ class _DateDivider extends StatelessWidget {
 }
 
 class _NewMessagesDivider extends StatelessWidget {
-  const _NewMessagesDivider({super.key});
+  const _NewMessagesDivider();
 
   @override
   Widget build(BuildContext context) {
