@@ -11,6 +11,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:ital,wght@0,400..700;1,400..600&family=Newsreader:ital,opsz,wght@0,6..72,300..600;1,6..72,300..500&family=Space+Grotesk:wght@400..700&family=IBM+Plex+Sans:wght@400;450;500;600&family=IBM+Plex+Mono:wght@400;500&family=Bricolage+Grotesque:opsz,wght@12..96,400..700&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
+@keyframes rxpop{0%{transform:scale(.2) rotate(-14deg);opacity:0}55%{transform:scale(1.25) rotate(5deg);opacity:1}78%{transform:scale(.94) rotate(-2deg)}100%{transform:scale(1) rotate(0)}}
+@keyframes rxpanel{from{transform:translateY(5px) scale(.96);opacity:0}to{transform:translateY(0) scale(1);opacity:1}}
 body{margin:0;background:#eceae5;font-family:"Instrument Sans",system-ui,sans-serif}
 a{color:#1F5D50}a:hover{color:#123b33}
 .dv-turn{padding:44px 48px 36px;border-bottom:1px solid rgba(0,0,0,.08);scroll-margin-top:16px}
@@ -455,14 +457,14 @@ a{color:#1F5D50}a:hover{color:#123b33}
 </div>
 <div style="flex:1;overflow:hidden;padding:14px 18px 6px;display:flex;flex-direction:column;justify-content:flex-end;gap:14px">
 <div style="display:flex;align-items:center;gap:12px"><div style="flex:1;height:1px;background:#E4E7EC"></div><div style="font:500 11px/1 'IBM Plex Sans',system-ui,sans-serif;color:#667085">Today</div><div style="flex:1;height:1px;background:#E4E7EC"></div></div>
-<div style="display:flex;gap:13px;padding-top:30px">
+<div style="display:flex;gap:13px;padding:30px 10px 6px;margin:0 -10px -6px;border-radius:8px" style-hover="background:#F2F4F7">
 <div style="width:36px;height:36px;flex:none;border-radius:8px;background:#5E6D87;color:#fff;display:flex;align-items:center;justify-content:center;font:500 13px/1 'IBM Plex Sans',system-ui,sans-serif;position:relative;transition:transform .24s cubic-bezier(.34,1.56,.64,1),box-shadow .2s ease" style-hover="transform:scale(1.09) rotate(-2.5deg);box-shadow:0 8px 18px rgba(0,0,0,.22)">JK<div style="position:absolute;right:-2px;bottom:-2px;width:9px;height:9px;border-radius:9px;background:#079455;box-shadow:0 0 0 1.8px #FFFFFF"></div></div>
 <div style="min-width:0;flex:1;position:relative">
 <div style="display:flex;align-items:baseline;gap:8px"><span style="font:600 13.5px/1 'IBM Plex Sans',system-ui,sans-serif;color:#101828">Jules Kaur</span><span style="font:400 11px/1 'IBM Plex Mono',monospace;color:#667085">09:42</span></div>
 <div style="margin-top:5px;max-width:680px;font:400 13.5px/1.55 'IBM Plex Sans',system-ui,sans-serif;color:#101828">Queue depth on <span style="font:450 12.5px/1 'IBM Plex Mono',monospace;background:#F2F4F7;padding:2px 5px;border-radius:5px">checkout-worker</span> has been climbing since the 09:10 deploy.</div><div style="margin-top:3px;display:flex;align-items:baseline;max-width:680px;font:400 13.5px/1.55 'IBM Plex Sans',system-ui,sans-serif;color:#101828"><span style="width:0;font:400 10px/1.55 'IBM Plex Mono',monospace;color:#667085;transform:translateX(-49px);white-space:nowrap">09:43</span><span>Not paging yet, but it isn't draining either.</span></div><div style="margin-top:3px;display:flex;align-items:baseline;max-width:680px;font:400 13.5px/1.55 'IBM Plex Sans',system-ui,sans-serif;color:#101828"><span>Anyone recognise this shape?</span></div>
 </div>
 </div>
-<div style="display:flex;gap:13px;padding-top:30px">
+<div style="display:flex;gap:13px;padding:30px 10px 6px;margin:0 -10px -6px;border-radius:8px" style-hover="background:#F2F4F7">
 <div style="width:36px;height:36px;flex:none;border-radius:8px;background:#B54708;color:#fff;display:flex;align-items:center;justify-content:center;font:500 13px/1 'IBM Plex Sans',system-ui,sans-serif;position:relative;transition:transform .24s cubic-bezier(.34,1.56,.64,1),box-shadow .2s ease" style-hover="transform:scale(1.09) rotate(-2.5deg);box-shadow:0 8px 18px rgba(0,0,0,.22)">DM<div style="position:absolute;right:-2px;bottom:-2px;width:9px;height:9px;border-radius:9px;background:#DC9520;box-shadow:0 0 0 1.8px #FFFFFF;display:flex;align-items:center;justify-content:center"><svg width="6" height="6" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"><path d="M12 7.5v5l3.5 2"/></svg></div></div>
 <div style="min-width:0;flex:1;position:relative"><div style="position:absolute;top:-30px;right:0;display:flex;align-items:center;gap:2px;padding:3px;border-radius:10px;background:#fff;box-shadow:0 4px 14px rgba(0,0,0,.16),0 0 0 1px #E4E7EC;opacity:.6;transition:opacity .15s ease,transform .15s ease" style-hover="opacity:1;transform:translateY(-1px)">
 <div style="width:28px;height:28px;border-radius:8px;display:flex;align-items:center;justify-content:center;font:400 14px/1 'IBM Plex Sans',system-ui,sans-serif;transition:transform .13s ease" style-hover="transform:scale(1.2)">👍</div>
@@ -479,21 +481,34 @@ a{color:#1F5D50}a:hover{color:#123b33}
 <div style="padding:11px 13px;font:450 12.5px/1.7 'IBM Plex Mono',monospace;white-space:pre;overflow:hidden;color:#344054"><span style="color:#7839C5">export const</span> <span style="color:#0B5CAD">retry</span>: <span style="color:#B54708">RetryPolicy</span> = {
   maxAttempts: <span style="color:#C4320A">5</span>, <span style="color:#667085;font-style:italic">// was: unbounded</span>
 }</div>
-</div><div style="margin-top:9px;display:flex;gap:6px">
-<div style="height:26px;border-radius:8px;padding:0 9px;background:#EDF1FD;box-shadow:inset 0 0 0 1px #C7D5F8;display:flex;align-items:center;font:500 11.5px/1 'IBM Plex Sans',system-ui,sans-serif;gap:5px;color:#1C4FD8;white-space:nowrap;transition:background .13s ease" style-hover="background:#DCE5FB"><span style="font-size:13px;line-height:1;display:block">👀</span><span style="font-variant-numeric:tabular-nums">3</span></div>
-<div style="width:26px;height:26px;border-radius:8px;background:#F2F4F7;display:flex;align-items:center;justify-content:center;color:#667085;transition:background .13s ease,color .13s ease" style-hover="background:#EAECF0;color:#101828"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M9 14.5a4 4 0 0 0 6 0M9.3 9.5v.4M14.7 9.5v.4"/><path d="M18 4.5h4M20 2.5v4"/></svg></div>
+</div><div style="margin-top:9px;display:flex;gap:6px;align-items:center;position:relative">
+<sc-for list="{{ rx2b }}" as="r" hint-placeholder-count="1">
+<div style="{{ r.wrap }}">
+<sc-if value="{{ r.mine }}" hint-placeholder-val="{{ true }}"><div onClick="{{ r.toggle }}" style="height:26px;border-radius:8px;padding:0 9px;background:#EDF1FD;box-shadow:inset 0 0 0 1px #C7D5F8;display:flex;align-items:center;font:500 11.5px/1 'IBM Plex Sans',system-ui,sans-serif;gap:5px;color:#1C4FD8;white-space:nowrap;cursor:pointer;transition:background .13s ease" style-hover="background:#DCE5FB"><span style="font-size:13px;line-height:1;display:block">{{ r.emoji }}</span><span style="font-variant-numeric:tabular-nums">{{ r.count }}</span></div></sc-if>
+<sc-if value="{{ r.theirs }}" hint-placeholder-val="{{ false }}"><div onClick="{{ r.toggle }}" style="height:26px;border-radius:8px;padding:0 9px;background:#F2F4F7;display:flex;align-items:center;font:500 11.5px/1 'IBM Plex Sans',system-ui,sans-serif;gap:5px;color:#475467;white-space:nowrap;cursor:pointer;transition:background .13s ease" style-hover="background:#EAECF0"><span style="font-size:13px;line-height:1;display:block">{{ r.emoji }}</span><span style="font-variant-numeric:tabular-nums">{{ r.count }}</span></div></sc-if>
+</div>
+</sc-for>
+<div onClick="{{ togglePicker2b }}" style="width:26px;height:26px;flex:none;border-radius:8px;background:#F2F4F7;display:flex;align-items:center;justify-content:center;position:relative;cursor:pointer;color:#667085;transition:background .13s ease,color .13s ease" style-hover="background:#EAECF0;color:#101828"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M9 14.5a4 4 0 0 0 6 0M9.3 9.5v.4M14.7 9.5v.4"/><path d="M18 4.5h4M20 2.5v4"/></svg>
+<sc-if value="{{ picker2b }}" hint-placeholder-val="{{ false }}"><div style="position:absolute;bottom:33px;left:-4px;width:288px;padding:11px;border-radius:12px;background:#fff;border:1px solid #E4E7EC;box-shadow:0 16px 38px rgba(16,24,40,.16);z-index:40;cursor:default;animation:rxpanel .16s ease-out">
+<div style="font:500 10.5px/1 'IBM Plex Sans',system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#667085;margin-bottom:9px">Frequently used</div>
+<div style="display:grid;grid-template-columns:repeat(8,1fr);gap:2px">
+<sc-for list="{{ pickList2b }}" as="p" hint-placeholder-count="24">
+<div onClick="{{ p.pick }}" style="height:31px;border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:16px;line-height:1;cursor:pointer;transition:background .1s ease,transform .1s ease" style-hover="background:#F2F4F7;transform:scale(1.22)">{{ p.ch }}</div>
+</sc-for>
+</div></div></sc-if>
+</div>
 </div>
 </div>
 </div>
 <div style="display:flex;align-items:center;gap:10px"><div style="flex:1;height:1px;background:#C4320A"></div><div style="font:600 10px/1 'IBM Plex Sans',system-ui,sans-serif;letter-spacing:.09em;text-transform:uppercase;color:#C4320A">New messages</div></div>
-<div style="display:flex;gap:13px;padding-top:30px">
+<div style="display:flex;gap:13px;padding:30px 10px 6px;margin:0 -10px -6px;border-radius:8px" style-hover="background:#F2F4F7">
 <div style="width:36px;height:36px;flex:none;border-radius:8px;background:#4E7A6A;color:#fff;display:flex;align-items:center;justify-content:center;font:500 13px/1 'IBM Plex Sans',system-ui,sans-serif;position:relative;transition:transform .24s cubic-bezier(.34,1.56,.64,1),box-shadow .2s ease" style-hover="transform:scale(1.09) rotate(-2.5deg);box-shadow:0 8px 18px rgba(0,0,0,.22)">MW<div style="position:absolute;right:-2px;bottom:-2px;width:9px;height:9px;border-radius:9px;background:#FFFFFF;box-shadow:0 0 0 1.8px #FFFFFF,inset 0 0 0 1.9px #667085"></div></div>
 <div style="min-width:0;flex:1;position:relative">
 <div style="display:flex;align-items:baseline;gap:8px"><span style="font:600 13.5px/1 'IBM Plex Sans',system-ui,sans-serif;color:#101828">Mara Wolde</span><span style="font:400 11px/1 'IBM Plex Mono',monospace;color:#667085">09:45</span></div>
 <div style="margin-top:5px;max-width:680px;font:400 13.5px/1.55 'IBM Plex Sans',system-ui,sans-serif;color:#101828"><span style="color:#1C4FD8;border-radius:4px;padding:1px 2px;transition:background .13s ease" style-hover="background:#EDF1FD">#inc-1904</span> in March had exactly this shape — we capped <span style="font:450 12.5px/1 'IBM Plex Mono',monospace;background:#F2F4F7;padding:2px 5px;border-radius:5px">max_attempts</span> at 5 and it settled.</div>
 </div>
 </div>
-<div style="display:flex;gap:13px;padding-top:30px">
+<div style="display:flex;gap:13px;padding:30px 10px 6px;margin:0 -10px -6px;border-radius:8px" style-hover="background:#F2F4F7">
 <div style="width:36px;height:36px;flex:none;border-radius:8px;background:#5E6D87;color:#fff;display:flex;align-items:center;justify-content:center;font:500 13px/1 'IBM Plex Sans',system-ui,sans-serif;position:relative;transition:transform .24s cubic-bezier(.34,1.56,.64,1),box-shadow .2s ease" style-hover="transform:scale(1.09) rotate(-2.5deg);box-shadow:0 8px 18px rgba(0,0,0,.22)">JK<div style="position:absolute;right:-2px;bottom:-2px;width:9px;height:9px;border-radius:9px;background:#079455;box-shadow:0 0 0 1.8px #FFFFFF"></div></div>
 <div style="min-width:0;flex:1;position:relative">
 <div style="display:flex;align-items:baseline;gap:8px"><span style="font:600 13.5px/1 'IBM Plex Sans',system-ui,sans-serif;color:#101828">Jules Kaur</span><span style="font:400 11px/1 'IBM Plex Mono',monospace;color:#667085">09:47</span><span style="font:600 9.5px/1 'IBM Plex Sans',system-ui,sans-serif;letter-spacing:.07em;text-transform:uppercase;color:#C4320A;background:#FEF0EB;padding:3px 5px;border-radius:4px">urgent</span></div>
@@ -753,14 +768,14 @@ a{color:#1F5D50}a:hover{color:#123b33}
 </div>
 <div style="flex:1;overflow:hidden;padding:14px 18px 6px;display:flex;flex-direction:column;justify-content:flex-end;gap:14px">
 <div style="display:flex;align-items:center;gap:12px"><div style="flex:1;height:1px;background:rgba(0,0,0,.08)"></div><div style="font:500 11px/1 'Instrument Sans',system-ui,sans-serif;color:#6E6858">Today</div><div style="flex:1;height:1px;background:rgba(0,0,0,.08)"></div></div>
-<div style="display:flex;gap:13px;padding-top:30px">
+<div style="display:flex;gap:13px;padding:30px 10px 6px;margin:0 -10px -6px;border-radius:8px" style-hover="background:#F1EADE">
 <div style="width:36px;height:36px;flex:none;border-radius:11px;background:#5E6D87;color:#fff;display:flex;align-items:center;justify-content:center;font:500 13px/1 'Instrument Sans',system-ui,sans-serif;position:relative;transition:transform .24s cubic-bezier(.34,1.56,.64,1),box-shadow .2s ease" style-hover="transform:scale(1.09) rotate(-2.5deg);box-shadow:0 8px 18px rgba(0,0,0,.22)">JK<div style="position:absolute;right:-2px;bottom:-2px;width:9px;height:9px;border-radius:9px;background:#4E9A6F;box-shadow:0 0 0 1.8px #FFFDF9"></div></div>
 <div style="min-width:0;flex:1;position:relative">
 <div style="display:flex;align-items:baseline;gap:8px"><span style="font:600 13.5px/1 'Instrument Sans',system-ui,sans-serif;color:#1B1A17">Jules Kaur</span><span style="font:400 11px/1 'IBM Plex Mono',monospace;color:#6E6858">09:42</span></div>
 <div style="margin-top:5px;max-width:680px;font:400 14px/1.55 'Instrument Sans',system-ui,sans-serif;color:#1B1A17">Queue depth on <span style="font:450 13px/1 'IBM Plex Mono',monospace;background:#F1EADE;padding:2px 5px;border-radius:5px">checkout-worker</span> has been climbing since the 09:10 deploy.</div><div style="margin-top:3px;display:flex;align-items:baseline;max-width:680px;font:400 14px/1.55 'Instrument Sans',system-ui,sans-serif;color:#1B1A17"><span style="width:0;font:400 10px/1.55 'IBM Plex Mono',monospace;color:#6E6858;transform:translateX(-49px);white-space:nowrap">09:43</span><span>Not paging yet, but it isn't draining either.</span></div><div style="margin-top:3px;display:flex;align-items:baseline;max-width:680px;font:400 14px/1.55 'Instrument Sans',system-ui,sans-serif;color:#1B1A17"><span>Anyone recognise this shape?</span></div>
 </div>
 </div>
-<div style="display:flex;gap:13px;padding-top:30px">
+<div style="display:flex;gap:13px;padding:30px 10px 6px;margin:0 -10px -6px;border-radius:8px" style-hover="background:#F1EADE">
 <div style="width:36px;height:36px;flex:none;border-radius:11px;background:#8F5A4E;color:#fff;display:flex;align-items:center;justify-content:center;font:500 13px/1 'Instrument Sans',system-ui,sans-serif;position:relative;transition:transform .24s cubic-bezier(.34,1.56,.64,1),box-shadow .2s ease" style-hover="transform:scale(1.09) rotate(-2.5deg);box-shadow:0 8px 18px rgba(0,0,0,.22)">DM<div style="position:absolute;right:-2px;bottom:-2px;width:9px;height:9px;border-radius:9px;background:#E0A03D;box-shadow:0 0 0 1.8px #FFFDF9;display:flex;align-items:center;justify-content:center"><svg width="6" height="6" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"><path d="M12 7.5v5l3.5 2"/></svg></div></div>
 <div style="min-width:0;flex:1;position:relative"><div style="position:absolute;top:-30px;right:0;display:flex;align-items:center;gap:2px;padding:3px;border-radius:10px;background:#FFFDF9;box-shadow:0 4px 14px rgba(0,0,0,.16),0 0 0 1px rgba(0,0,0,.08);opacity:.6;transition:opacity .15s ease,transform .15s ease" style-hover="opacity:1;transform:translateY(-1px)">
 <div style="width:28px;height:28px;border-radius:8px;display:flex;align-items:center;justify-content:center;font:400 14px/1 'Instrument Sans',system-ui,sans-serif;transition:transform .13s ease" style-hover="transform:scale(1.2)">👍</div>
@@ -777,21 +792,34 @@ a{color:#1F5D50}a:hover{color:#123b33}
 <div style="padding:11px 13px;font:450 12.5px/1.7 'IBM Plex Mono',monospace;white-space:pre;overflow:hidden;color:#3E3A33"><span style="color:#8C6A2F">RETRY</span> = <span style="color:#A05A3A">Retry</span>(
   <span style="color:#6E6858">max_attempts</span>=<span style="color:#2C6E64">None</span>,  <span style="color:#6E6858;font-style:italic"># ← no cap, that's the bug</span>
 )</div>
-</div><div style="margin-top:9px;display:flex;gap:6px">
-<div style="height:26px;border-radius:8px;padding:0 9px;background:#EAF0EC;box-shadow:inset 0 0 0 1px #C9D8CF;display:flex;align-items:center;font:500 11.5px/1 'Instrument Sans',system-ui,sans-serif;gap:5px;color:#1F5D50;white-space:nowrap;transition:background .13s ease" style-hover="background:#DDE8E1"><span style="font-size:13px;line-height:1;display:block">👀</span><span style="font-variant-numeric:tabular-nums">3</span></div>
-<div style="width:26px;height:26px;border-radius:8px;background:#F1EADE;display:flex;align-items:center;justify-content:center;color:#6E6858;transition:background .13s ease,color .13s ease" style-hover="background:#E6DCCB;color:#3B372F"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M9 14.5a4 4 0 0 0 6 0M9.3 9.5v.4M14.7 9.5v.4"/><path d="M18 4.5h4M20 2.5v4"/></svg></div>
+</div><div style="margin-top:9px;display:flex;gap:6px;align-items:center;position:relative">
+<sc-for list="{{ rx1a }}" as="r" hint-placeholder-count="1">
+<div style="{{ r.wrap }}">
+<sc-if value="{{ r.mine }}" hint-placeholder-val="{{ true }}"><div onClick="{{ r.toggle }}" style="height:26px;border-radius:8px;padding:0 9px;background:#EAF0EC;box-shadow:inset 0 0 0 1px #C9D8CF;display:flex;align-items:center;font:500 11.5px/1 'Instrument Sans',system-ui,sans-serif;gap:5px;color:#1F5D50;white-space:nowrap;cursor:pointer;transition:background .13s ease" style-hover="background:#DDE8E1"><span style="font-size:13px;line-height:1;display:block">{{ r.emoji }}</span><span style="font-variant-numeric:tabular-nums">{{ r.count }}</span></div></sc-if>
+<sc-if value="{{ r.theirs }}" hint-placeholder-val="{{ false }}"><div onClick="{{ r.toggle }}" style="height:26px;border-radius:8px;padding:0 9px;background:#F1EADE;display:flex;align-items:center;font:500 11.5px/1 'Instrument Sans',system-ui,sans-serif;gap:5px;color:#5C584F;white-space:nowrap;cursor:pointer;transition:background .13s ease" style-hover="background:#E6DCCB"><span style="font-size:13px;line-height:1;display:block">{{ r.emoji }}</span><span style="font-variant-numeric:tabular-nums">{{ r.count }}</span></div></sc-if>
+</div>
+</sc-for>
+<div onClick="{{ togglePicker1a }}" style="width:26px;height:26px;flex:none;border-radius:8px;background:#F1EADE;display:flex;align-items:center;justify-content:center;position:relative;cursor:pointer;color:#6E6858;transition:background .13s ease,color .13s ease" style-hover="background:#E6DCCB;color:#3B372F"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M9 14.5a4 4 0 0 0 6 0M9.3 9.5v.4M14.7 9.5v.4"/><path d="M18 4.5h4M20 2.5v4"/></svg>
+<sc-if value="{{ picker1a }}" hint-placeholder-val="{{ false }}"><div style="position:absolute;bottom:33px;left:-4px;width:288px;padding:11px;border-radius:12px;background:#FFFDF9;border:1px solid #E6DCCB;box-shadow:0 16px 38px rgba(60,50,30,.18);z-index:40;cursor:default;animation:rxpanel .16s ease-out">
+<div style="font:500 10.5px/1 'Instrument Sans',system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#6E6858;margin-bottom:9px">Frequently used</div>
+<div style="display:grid;grid-template-columns:repeat(8,1fr);gap:2px">
+<sc-for list="{{ pickList1a }}" as="p" hint-placeholder-count="24">
+<div onClick="{{ p.pick }}" style="height:31px;border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:16px;line-height:1;cursor:pointer;transition:background .1s ease,transform .1s ease" style-hover="background:#F1EADE;transform:scale(1.22)">{{ p.ch }}</div>
+</sc-for>
+</div></div></sc-if>
+</div>
 </div>
 </div>
 </div>
 <div style="display:flex;align-items:center;gap:10px"><div style="flex:1;height:1px;background:#C0492F"></div><div style="font:600 10px/1 'Instrument Sans',system-ui,sans-serif;letter-spacing:.09em;text-transform:uppercase;color:#A63C25">New messages</div></div>
-<div style="display:flex;gap:13px;padding-top:30px">
+<div style="display:flex;gap:13px;padding:30px 10px 6px;margin:0 -10px -6px;border-radius:8px" style-hover="background:#F1EADE">
 <div style="width:36px;height:36px;flex:none;border-radius:11px;background:#6E5A45;color:#fff;display:flex;align-items:center;justify-content:center;font:500 13px/1 'Instrument Sans',system-ui,sans-serif;position:relative;transition:transform .24s cubic-bezier(.34,1.56,.64,1),box-shadow .2s ease" style-hover="transform:scale(1.09) rotate(-2.5deg);box-shadow:0 8px 18px rgba(0,0,0,.22)">MW<div style="position:absolute;right:-2px;bottom:-2px;width:9px;height:9px;border-radius:9px;background:#FFFDF9;box-shadow:0 0 0 1.8px #FFFDF9,inset 0 0 0 1.9px #6E6858"></div></div>
 <div style="min-width:0;flex:1;position:relative">
 <div style="display:flex;align-items:baseline;gap:8px"><span style="font:600 13.5px/1 'Instrument Sans',system-ui,sans-serif;color:#1B1A17">Mara Wolde</span><span style="font:400 11px/1 'IBM Plex Mono',monospace;color:#6E6858">09:45</span></div>
 <div style="margin-top:5px;max-width:680px;font:400 14px/1.55 'Instrument Sans',system-ui,sans-serif;color:#1B1A17"><span style="color:#1F5D50;border-radius:4px;padding:1px 2px;transition:background .13s ease" style-hover="background:#EAF0EC">#inc-1904</span> in March had exactly this shape — we capped <span style="font:450 13px/1 'IBM Plex Mono',monospace;background:#F1EADE;padding:2px 5px;border-radius:5px">max_attempts</span> at 5 and it settled.</div>
 </div>
 </div>
-<div style="display:flex;gap:13px;padding-top:30px">
+<div style="display:flex;gap:13px;padding:30px 10px 6px;margin:0 -10px -6px;border-radius:8px" style-hover="background:#F1EADE">
 <div style="width:36px;height:36px;flex:none;border-radius:11px;background:#5E6D87;color:#fff;display:flex;align-items:center;justify-content:center;font:500 13px/1 'Instrument Sans',system-ui,sans-serif;position:relative;transition:transform .24s cubic-bezier(.34,1.56,.64,1),box-shadow .2s ease" style-hover="transform:scale(1.09) rotate(-2.5deg);box-shadow:0 8px 18px rgba(0,0,0,.22)">JK<div style="position:absolute;right:-2px;bottom:-2px;width:9px;height:9px;border-radius:9px;background:#4E9A6F;box-shadow:0 0 0 1.8px #FFFDF9"></div></div>
 <div style="min-width:0;flex:1;position:relative">
 <div style="display:flex;align-items:baseline;gap:8px"><span style="font:600 13.5px/1 'Instrument Sans',system-ui,sans-serif;color:#1B1A17">Jules Kaur</span><span style="font:400 11px/1 'IBM Plex Mono',monospace;color:#6E6858">09:47</span><span style="font:600 9.5px/1 'Instrument Sans',system-ui,sans-serif;letter-spacing:.07em;text-transform:uppercase;color:#A63C25;background:#F6E7E2;padding:3px 5px;border-radius:4px">urgent</span></div>
@@ -1043,14 +1071,14 @@ a{color:#1F5D50}a:hover{color:#123b33}
 </div>
 <div style="flex:1;overflow:hidden;padding:14px 18px 6px;display:flex;flex-direction:column;justify-content:flex-end;gap:14px">
 <div style="display:flex;align-items:center;gap:12px"><div style="flex:1;height:1px;background:rgba(255,255,255,.08)"></div><div style="font:500 11px/1 'IBM Plex Sans',system-ui,sans-serif;color:#858B9C">Today</div><div style="flex:1;height:1px;background:rgba(255,255,255,.08)"></div></div>
-<div style="display:flex;gap:13px;padding-top:30px">
+<div style="display:flex;gap:13px;padding:30px 10px 6px;margin:0 -10px -6px;border-radius:8px" style-hover="background:rgba(255,255,255,.06)">
 <div style="width:36px;height:36px;flex:none;border-radius:9px;background:#4E6A8F;color:#fff;display:flex;align-items:center;justify-content:center;font:500 13px/1 'IBM Plex Sans',system-ui,sans-serif;position:relative;transition:transform .24s cubic-bezier(.34,1.56,.64,1),box-shadow .2s ease" style-hover="transform:scale(1.09) rotate(-2.5deg);box-shadow:0 8px 18px rgba(0,0,0,.22)">JK<div style="position:absolute;right:-2px;bottom:-2px;width:9px;height:9px;border-radius:9px;background:#57B37E;box-shadow:0 0 0 1.8px #0C0D10"></div></div>
 <div style="min-width:0;flex:1;position:relative">
 <div style="display:flex;align-items:baseline;gap:8px"><span style="font:600 13.5px/1 'IBM Plex Sans',system-ui,sans-serif;color:#E7E9EE">Jules Kaur</span><span style="font:400 11px/1 'IBM Plex Mono',monospace;color:#858B9C">09:42</span></div>
 <div style="margin-top:5px;max-width:680px;font:400 13.5px/1.55 'IBM Plex Sans',system-ui,sans-serif;color:#E7E9EE">Queue depth on <span style="font:450 12.5px/1 'IBM Plex Mono',monospace;background:rgba(255,255,255,.06);padding:2px 5px;border-radius:5px">checkout-worker</span> has been climbing since the 09:10 deploy.</div><div style="margin-top:3px;display:flex;align-items:baseline;max-width:680px;font:400 13.5px/1.55 'IBM Plex Sans',system-ui,sans-serif;color:#E7E9EE"><span style="width:0;font:400 10px/1.55 'IBM Plex Mono',monospace;color:#858B9C;transform:translateX(-49px);white-space:nowrap">09:43</span><span>Not paging yet, but it isn't draining either.</span></div><div style="margin-top:3px;display:flex;align-items:baseline;max-width:680px;font:400 13.5px/1.55 'IBM Plex Sans',system-ui,sans-serif;color:#E7E9EE"><span>Anyone recognise this shape?</span></div>
 </div>
 </div>
-<div style="display:flex;gap:13px;padding-top:30px">
+<div style="display:flex;gap:13px;padding:30px 10px 6px;margin:0 -10px -6px;border-radius:8px" style-hover="background:rgba(255,255,255,.06)">
 <div style="width:36px;height:36px;flex:none;border-radius:9px;background:#8A5A3A;color:#fff;display:flex;align-items:center;justify-content:center;font:500 13px/1 'IBM Plex Sans',system-ui,sans-serif;position:relative;transition:transform .24s cubic-bezier(.34,1.56,.64,1),box-shadow .2s ease" style-hover="transform:scale(1.09) rotate(-2.5deg);box-shadow:0 8px 18px rgba(0,0,0,.22)">DM<div style="position:absolute;right:-2px;bottom:-2px;width:9px;height:9px;border-radius:9px;background:#8A5A3A;box-shadow:0 0 0 1.8px #0C0D10;display:flex;align-items:center;justify-content:center"><svg width="6" height="6" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"><path d="M12 7.5v5l3.5 2"/></svg></div></div>
 <div style="min-width:0;flex:1;position:relative"><div style="position:absolute;top:-30px;right:0;display:flex;align-items:center;gap:2px;padding:3px;border-radius:10px;background:#14171D;box-shadow:0 4px 14px rgba(0,0,0,.45),0 0 0 1px rgba(255,255,255,.08);opacity:.6;transition:opacity .15s ease,transform .15s ease" style-hover="opacity:1;transform:translateY(-1px)">
 <div style="width:28px;height:28px;border-radius:8px;display:flex;align-items:center;justify-content:center;font:400 14px/1 'IBM Plex Sans',system-ui,sans-serif;transition:transform .13s ease" style-hover="transform:scale(1.2)">👍</div>
@@ -1067,21 +1095,34 @@ a{color:#1F5D50}a:hover{color:#123b33}
 <div style="padding:11px 13px;font:450 12.5px/1.7 'IBM Plex Mono',monospace;white-space:pre;overflow:hidden;color:#C6CAD4"><span style="color:#E39683">- max_attempts=None,</span>
 <span style="color:#8FC4AC">+ max_attempts=5,</span>
 <span style="color:#858B9C">  requeue=True,</span></div>
-</div><div style="margin-top:9px;display:flex;gap:6px">
-<div style="height:26px;border-radius:8px;padding:0 9px;background:rgba(124,108,246,.16);box-shadow:inset 0 0 0 1px rgba(124,108,246,.4);display:flex;align-items:center;font:500 11.5px/1 'IBM Plex Sans',system-ui,sans-serif;gap:5px;color:#7C6CF6;white-space:nowrap;transition:background .13s ease" style-hover="background:rgba(124,108,246,.26)"><span style="font-size:13px;line-height:1;display:block">👀</span><span style="font-variant-numeric:tabular-nums">3</span></div>
-<div style="width:26px;height:26px;border-radius:8px;background:rgba(255,255,255,.06);display:flex;align-items:center;justify-content:center;color:#858B9C;transition:background .13s ease,color .13s ease" style-hover="background:rgba(255,255,255,.12);color:#E7EAF2"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M9 14.5a4 4 0 0 0 6 0M9.3 9.5v.4M14.7 9.5v.4"/><path d="M18 4.5h4M20 2.5v4"/></svg></div>
+</div><div style="margin-top:9px;display:flex;gap:6px;align-items:center;position:relative">
+<sc-for list="{{ rx1b }}" as="r" hint-placeholder-count="1">
+<div style="{{ r.wrap }}">
+<sc-if value="{{ r.mine }}" hint-placeholder-val="{{ true }}"><div onClick="{{ r.toggle }}" style="height:26px;border-radius:8px;padding:0 9px;background:rgba(124,108,246,.16);box-shadow:inset 0 0 0 1px rgba(124,108,246,.4);display:flex;align-items:center;font:500 11.5px/1 'IBM Plex Sans',system-ui,sans-serif;gap:5px;color:#7C6CF6;white-space:nowrap;cursor:pointer;transition:background .13s ease" style-hover="background:rgba(124,108,246,.26)"><span style="font-size:13px;line-height:1;display:block">{{ r.emoji }}</span><span style="font-variant-numeric:tabular-nums">{{ r.count }}</span></div></sc-if>
+<sc-if value="{{ r.theirs }}" hint-placeholder-val="{{ false }}"><div onClick="{{ r.toggle }}" style="height:26px;border-radius:8px;padding:0 9px;background:rgba(255,255,255,.06);display:flex;align-items:center;font:500 11.5px/1 'IBM Plex Sans',system-ui,sans-serif;gap:5px;color:#A6ADBD;white-space:nowrap;cursor:pointer;transition:background .13s ease" style-hover="background:rgba(255,255,255,.12)"><span style="font-size:13px;line-height:1;display:block">{{ r.emoji }}</span><span style="font-variant-numeric:tabular-nums">{{ r.count }}</span></div></sc-if>
+</div>
+</sc-for>
+<div onClick="{{ togglePicker1b }}" style="width:26px;height:26px;flex:none;border-radius:8px;background:rgba(255,255,255,.06);display:flex;align-items:center;justify-content:center;position:relative;cursor:pointer;color:#858B9C;transition:background .13s ease,color .13s ease" style-hover="background:rgba(255,255,255,.12);color:#E7EAF2"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M9 14.5a4 4 0 0 0 6 0M9.3 9.5v.4M14.7 9.5v.4"/><path d="M18 4.5h4M20 2.5v4"/></svg>
+<sc-if value="{{ picker1b }}" hint-placeholder-val="{{ false }}"><div style="position:absolute;bottom:33px;left:-4px;width:288px;padding:11px;border-radius:12px;background:#16181D;border:1px solid rgba(255,255,255,.1);box-shadow:0 16px 38px rgba(0,0,0,.5);z-index:40;cursor:default;animation:rxpanel .16s ease-out">
+<div style="font:500 10.5px/1 'IBM Plex Sans',system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#858B9C;margin-bottom:9px">Frequently used</div>
+<div style="display:grid;grid-template-columns:repeat(8,1fr);gap:2px">
+<sc-for list="{{ pickList1b }}" as="p" hint-placeholder-count="24">
+<div onClick="{{ p.pick }}" style="height:31px;border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:16px;line-height:1;cursor:pointer;transition:background .1s ease,transform .1s ease" style-hover="background:rgba(255,255,255,.1);transform:scale(1.22)">{{ p.ch }}</div>
+</sc-for>
+</div></div></sc-if>
+</div>
 </div>
 </div>
 </div>
 <div style="display:flex;align-items:center;gap:10px"><div style="flex:1;height:1px;background:#F2664B"></div><div style="font:600 10px/1 'IBM Plex Sans',system-ui,sans-serif;letter-spacing:.09em;text-transform:uppercase;color:#F2664B">New messages</div></div>
-<div style="display:flex;gap:13px;padding-top:30px">
+<div style="display:flex;gap:13px;padding:30px 10px 6px;margin:0 -10px -6px;border-radius:8px" style-hover="background:rgba(255,255,255,.06)">
 <div style="width:36px;height:36px;flex:none;border-radius:9px;background:#4E7A6A;color:#fff;display:flex;align-items:center;justify-content:center;font:500 13px/1 'IBM Plex Sans',system-ui,sans-serif;position:relative;transition:transform .24s cubic-bezier(.34,1.56,.64,1),box-shadow .2s ease" style-hover="transform:scale(1.09) rotate(-2.5deg);box-shadow:0 8px 18px rgba(0,0,0,.22)">MW<div style="position:absolute;right:-2px;bottom:-2px;width:9px;height:9px;border-radius:9px;background:#0C0D10;box-shadow:0 0 0 1.8px #0C0D10,inset 0 0 0 1.9px #858B9C"></div></div>
 <div style="min-width:0;flex:1;position:relative">
 <div style="display:flex;align-items:baseline;gap:8px"><span style="font:600 13.5px/1 'IBM Plex Sans',system-ui,sans-serif;color:#E7E9EE">Mara Wolde</span><span style="font:400 11px/1 'IBM Plex Mono',monospace;color:#858B9C">09:45</span></div>
 <div style="margin-top:5px;max-width:680px;font:400 13.5px/1.55 'IBM Plex Sans',system-ui,sans-serif;color:#E7E9EE"><span style="color:#7C6CF6;border-radius:4px;padding:1px 2px;transition:background .13s ease" style-hover="background:rgba(124,108,246,.16)">#inc-1904</span> in March had exactly this shape — we capped <span style="font:450 12.5px/1 'IBM Plex Mono',monospace;background:rgba(255,255,255,.06);padding:2px 5px;border-radius:5px">max_attempts</span> at 5 and it settled.</div>
 </div>
 </div>
-<div style="display:flex;gap:13px;padding-top:30px">
+<div style="display:flex;gap:13px;padding:30px 10px 6px;margin:0 -10px -6px;border-radius:8px" style-hover="background:rgba(255,255,255,.06)">
 <div style="width:36px;height:36px;flex:none;border-radius:9px;background:#4E6A8F;color:#fff;display:flex;align-items:center;justify-content:center;font:500 13px/1 'IBM Plex Sans',system-ui,sans-serif;position:relative;transition:transform .24s cubic-bezier(.34,1.56,.64,1),box-shadow .2s ease" style-hover="transform:scale(1.09) rotate(-2.5deg);box-shadow:0 8px 18px rgba(0,0,0,.22)">JK<div style="position:absolute;right:-2px;bottom:-2px;width:9px;height:9px;border-radius:9px;background:#57B37E;box-shadow:0 0 0 1.8px #0C0D10"></div></div>
 <div style="min-width:0;flex:1;position:relative">
 <div style="display:flex;align-items:baseline;gap:8px"><span style="font:600 13.5px/1 'IBM Plex Sans',system-ui,sans-serif;color:#E7E9EE">Jules Kaur</span><span style="font:400 11px/1 'IBM Plex Mono',monospace;color:#858B9C">09:47</span><span style="font:600 9.5px/1 'IBM Plex Sans',system-ui,sans-serif;letter-spacing:.07em;text-transform:uppercase;color:#F2664B;background:rgba(242,102,75,.14);padding:3px 5px;border-radius:4px">urgent</span></div>
@@ -1337,14 +1378,14 @@ a{color:#1F5D50}a:hover{color:#123b33}
 </div>
 <div style="flex:1;overflow:hidden;padding:12px 18px 6px;display:flex;flex-direction:column;justify-content:flex-end;gap:11px">
 <div style="display:flex;align-items:center;gap:12px"><div style="flex:1;height:1px;background:rgba(22,21,28,.09)"></div><div style="font:500 11px/1 'Public Sans',system-ui,sans-serif;color:#57536A">Today</div><div style="flex:1;height:1px;background:rgba(22,21,28,.09)"></div></div>
-<div style="display:flex;gap:13px;padding-top:30px">
+<div style="display:flex;gap:13px;padding:30px 10px 6px;margin:0 -10px -6px;border-radius:8px" style-hover="background:#E4E1EE">
 <div style="width:36px;height:36px;flex:none;border-radius:13px;background:#5E6D87;color:#fff;display:flex;align-items:center;justify-content:center;font:500 13px/1 'Public Sans',system-ui,sans-serif;position:relative;transition:transform .24s cubic-bezier(.34,1.56,.64,1),box-shadow .2s ease" style-hover="transform:scale(1.09) rotate(-2.5deg);box-shadow:0 8px 18px rgba(0,0,0,.22)">JK<div style="position:absolute;right:-2px;bottom:-2px;width:9px;height:9px;border-radius:9px;background:#4E9A6F;box-shadow:0 0 0 1.8px #F4F3F7"></div></div>
 <div style="min-width:0;flex:1;position:relative">
 <div style="display:flex;align-items:baseline;gap:8px"><span style="font:600 13.5px/1 'Public Sans',system-ui,sans-serif;color:#16151C">Jules Kaur</span><span style="font:400 11px/1 'IBM Plex Mono',monospace;color:#57536A">09:42</span></div>
 <div style="margin-top:6px;width:fit-content;max-width:660px;background:#fff;border-radius:14px 14px 14px 5px;padding:7px 12px;box-shadow:0 1px 3px rgba(22,21,28,.07);font:400 14px/1.55 'Public Sans',system-ui,sans-serif;color:#16151C">Queue depth on <span style="font:450 13px/1 'IBM Plex Mono',monospace;background:#E4E1EE;padding:2px 5px;border-radius:5px">checkout-worker</span> has been climbing since the 09:10 deploy.</div><div style="margin-top:4px;max-width:660px;font:400 14px/1.55 'Public Sans',system-ui,sans-serif;color:#16151C">Not paging yet, but it isn't draining either.</div><div style="margin-top:4px;max-width:660px;font:400 14px/1.55 'Public Sans',system-ui,sans-serif;color:#16151C">Anyone recognise this shape?</div>
 </div>
 </div>
-<div style="display:flex;gap:13px;padding-top:30px">
+<div style="display:flex;gap:13px;padding:30px 10px 6px;margin:0 -10px -6px;border-radius:8px" style-hover="background:#E4E1EE">
 <div style="width:36px;height:36px;flex:none;border-radius:13px;background:#8F5A4E;color:#fff;display:flex;align-items:center;justify-content:center;font:500 13px/1 'Public Sans',system-ui,sans-serif;position:relative;transition:transform .24s cubic-bezier(.34,1.56,.64,1),box-shadow .2s ease" style-hover="transform:scale(1.09) rotate(-2.5deg);box-shadow:0 8px 18px rgba(0,0,0,.22)">DM<div style="position:absolute;right:-2px;bottom:-2px;width:9px;height:9px;border-radius:9px;background:#E0A03D;box-shadow:0 0 0 1.8px #F4F3F7;display:flex;align-items:center;justify-content:center"><svg width="6" height="6" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"><path d="M12 7.5v5l3.5 2"/></svg></div></div>
 <div style="min-width:0;flex:1;position:relative"><div style="position:absolute;top:-30px;right:0;display:flex;align-items:center;gap:2px;padding:3px;border-radius:10px;background:#fff;box-shadow:0 4px 14px rgba(0,0,0,.16),0 0 0 1px rgba(22,21,28,.09);opacity:.6;transition:opacity .15s ease,transform .15s ease" style-hover="opacity:1;transform:translateY(-1px)">
 <div style="width:28px;height:28px;border-radius:8px;display:flex;align-items:center;justify-content:center;font:400 14px/1 'Public Sans',system-ui,sans-serif;transition:transform .13s ease" style-hover="transform:scale(1.2)">👍</div>
@@ -1362,21 +1403,34 @@ a{color:#1F5D50}a:hover{color:#123b33}
   maxAttempts: <span style="color:#C4320A">5</span>, <span style="color:#57536A;font-style:italic">// was: unbounded</span>
 }</div>
 </div>
-<div style="margin-top:9px;display:flex;gap:6px">
-<div style="height:26px;border-radius:8px;padding:0 9px;background:#F6EAE7;box-shadow:inset 0 0 0 1px #EFCFC7;display:flex;align-items:center;font:500 11.5px/1 'Public Sans',system-ui,sans-serif;gap:5px;color:#B4432C;white-space:nowrap;transition:background .13s ease" style-hover="background:#F0DBD5"><span style="font-size:13px;line-height:1;display:block">👀</span><span style="font-variant-numeric:tabular-nums">3</span></div>
-<div style="width:26px;height:26px;border-radius:8px;background:#E4E1EE;display:flex;align-items:center;justify-content:center;color:#57536A;transition:background .13s ease,color .13s ease" style-hover="background:#DAD5E8;color:#16151C"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M9 14.5a4 4 0 0 0 6 0M9.3 9.5v.4M14.7 9.5v.4"/><path d="M18 4.5h4M20 2.5v4"/></svg></div>
+<div style="margin-top:9px;display:flex;gap:6px;align-items:center;position:relative">
+<sc-for list="{{ rx1c }}" as="r" hint-placeholder-count="1">
+<div style="{{ r.wrap }}">
+<sc-if value="{{ r.mine }}" hint-placeholder-val="{{ true }}"><div onClick="{{ r.toggle }}" style="height:26px;border-radius:8px;padding:0 9px;background:#F6EAE7;box-shadow:inset 0 0 0 1px #EFCFC7;display:flex;align-items:center;font:500 11.5px/1 'Public Sans',system-ui,sans-serif;gap:5px;color:#B4432C;white-space:nowrap;cursor:pointer;transition:background .13s ease" style-hover="background:#F0DBD5"><span style="font-size:13px;line-height:1;display:block">{{ r.emoji }}</span><span style="font-variant-numeric:tabular-nums">{{ r.count }}</span></div></sc-if>
+<sc-if value="{{ r.theirs }}" hint-placeholder-val="{{ false }}"><div onClick="{{ r.toggle }}" style="height:26px;border-radius:8px;padding:0 9px;background:#E4E1EE;display:flex;align-items:center;font:500 11.5px/1 'Public Sans',system-ui,sans-serif;gap:5px;color:#57536A;white-space:nowrap;cursor:pointer;transition:background .13s ease" style-hover="background:#DAD5E8"><span style="font-size:13px;line-height:1;display:block">{{ r.emoji }}</span><span style="font-variant-numeric:tabular-nums">{{ r.count }}</span></div></sc-if>
+</div>
+</sc-for>
+<div onClick="{{ togglePicker1c }}" style="width:26px;height:26px;flex:none;border-radius:8px;background:#E4E1EE;display:flex;align-items:center;justify-content:center;position:relative;cursor:pointer;color:#57536A;transition:background .13s ease,color .13s ease" style-hover="background:#DAD5E8;color:#16151C"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M9 14.5a4 4 0 0 0 6 0M9.3 9.5v.4M14.7 9.5v.4"/><path d="M18 4.5h4M20 2.5v4"/></svg>
+<sc-if value="{{ picker1c }}" hint-placeholder-val="{{ false }}"><div style="position:absolute;bottom:33px;left:-4px;width:288px;padding:11px;border-radius:12px;background:#FFFFFF;border:1px solid #DAD5E8;box-shadow:0 16px 38px rgba(30,25,50,.18);z-index:40;cursor:default;animation:rxpanel .16s ease-out">
+<div style="font:500 10.5px/1 'Public Sans',system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#57536A;margin-bottom:9px">Frequently used</div>
+<div style="display:grid;grid-template-columns:repeat(8,1fr);gap:2px">
+<sc-for list="{{ pickList1c }}" as="p" hint-placeholder-count="24">
+<div onClick="{{ p.pick }}" style="height:31px;border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:16px;line-height:1;cursor:pointer;transition:background .1s ease,transform .1s ease" style-hover="background:#E4E1EE;transform:scale(1.22)">{{ p.ch }}</div>
+</sc-for>
+</div></div></sc-if>
+</div>
 </div>
 </div>
 </div>
 <div style="display:flex;align-items:center;gap:10px"><div style="flex:1;height:1px;background:#B4432C"></div><div style="font:600 10px/1 'Public Sans',system-ui,sans-serif;letter-spacing:.09em;text-transform:uppercase;color:#B4432C">New messages</div></div>
-<div style="display:flex;gap:13px;padding-top:30px">
+<div style="display:flex;gap:13px;padding:30px 10px 6px;margin:0 -10px -6px;border-radius:8px" style-hover="background:#E4E1EE">
 <div style="width:36px;height:36px;flex:none;border-radius:13px;background:#6E5A45;color:#fff;display:flex;align-items:center;justify-content:center;font:500 13px/1 'Public Sans',system-ui,sans-serif;position:relative;transition:transform .24s cubic-bezier(.34,1.56,.64,1),box-shadow .2s ease" style-hover="transform:scale(1.09) rotate(-2.5deg);box-shadow:0 8px 18px rgba(0,0,0,.22)">MW<div style="position:absolute;right:-2px;bottom:-2px;width:9px;height:9px;border-radius:9px;background:#F4F3F7;box-shadow:0 0 0 1.8px #F4F3F7,inset 0 0 0 1.9px #6C687C"></div></div>
 <div style="min-width:0;flex:1;position:relative">
 <div style="display:flex;align-items:baseline;gap:8px"><span style="font:600 13.5px/1 'Public Sans',system-ui,sans-serif;color:#16151C">Mara Wolde</span><span style="font:400 11px/1 'IBM Plex Mono',monospace;color:#57536A">09:45</span></div>
 <div style="margin-top:6px;width:fit-content;max-width:660px;background:#fff;border-radius:14px 14px 14px 5px;padding:7px 12px;box-shadow:0 1px 3px rgba(22,21,28,.07);font:400 14px/1.55 'Public Sans',system-ui,sans-serif;color:#16151C"><span style="color:#B4432C;border-radius:4px;padding:1px 2px;transition:background .13s ease" style-hover="background:#F6EAE7">#inc-1904</span> in March had exactly this shape — we capped <span style="font:450 13px/1 'IBM Plex Mono',monospace;background:#E4E1EE;padding:2px 5px;border-radius:5px">max_attempts</span> at 5 and it settled.</div>
 </div>
 </div>
-<div style="display:flex;gap:13px;padding-top:30px">
+<div style="display:flex;gap:13px;padding:30px 10px 6px;margin:0 -10px -6px;border-radius:8px" style-hover="background:#E4E1EE">
 <div style="width:36px;height:36px;flex:none;border-radius:13px;background:#5E6D87;color:#fff;display:flex;align-items:center;justify-content:center;font:500 13px/1 'Public Sans',system-ui,sans-serif;position:relative;transition:transform .24s cubic-bezier(.34,1.56,.64,1),box-shadow .2s ease" style-hover="transform:scale(1.09) rotate(-2.5deg);box-shadow:0 8px 18px rgba(0,0,0,.22)">JK<div style="position:absolute;right:-2px;bottom:-2px;width:9px;height:9px;border-radius:9px;background:#4E9A6F;box-shadow:0 0 0 1.8px #F4F3F7"></div></div>
 <div style="min-width:0;flex:1;position:relative">
 <div style="display:flex;align-items:baseline;gap:8px"><span style="font:600 13.5px/1 'Public Sans',system-ui,sans-serif;color:#16151C">Jules Kaur</span><span style="font:400 11px/1 'IBM Plex Mono',monospace;color:#57536A">09:47</span><span style="font:600 9.5px/1 'Public Sans',system-ui,sans-serif;letter-spacing:.07em;text-transform:uppercase;color:#B4432C;background:#F6EAE7;padding:3px 5px;border-radius:4px">urgent</span></div>
@@ -1623,14 +1677,14 @@ a{color:#1F5D50}a:hover{color:#123b33}
 </div>
 <div style="flex:1;overflow:hidden;padding:14px 18px 6px;display:flex;flex-direction:column;justify-content:flex-end;gap:14px">
 <div style="display:flex;align-items:center;gap:12px"><div style="flex:1;height:1px;background:rgba(255,255,255,.07)"></div><div style="font:500 11px/1 'Instrument Sans',system-ui,sans-serif;color:#9A9488">Today</div><div style="flex:1;height:1px;background:rgba(255,255,255,.07)"></div></div>
-<div style="display:flex;gap:13px;padding-top:30px">
+<div style="display:flex;gap:13px;padding:30px 10px 6px;margin:0 -10px -6px;border-radius:8px" style-hover="background:rgba(255,255,255,.07)">
 <div style="width:36px;height:36px;flex:none;border-radius:11px;background:#5E6D87;color:#fff;display:flex;align-items:center;justify-content:center;font:500 13px/1 'Instrument Sans',system-ui,sans-serif;position:relative;transition:transform .24s cubic-bezier(.34,1.56,.64,1),box-shadow .2s ease" style-hover="transform:scale(1.09) rotate(-2.5deg);box-shadow:0 8px 18px rgba(0,0,0,.22)">JK<div style="position:absolute;right:-2px;bottom:-2px;width:9px;height:9px;border-radius:9px;background:#5FA87C;box-shadow:0 0 0 1.8px #1A1917"></div></div>
 <div style="min-width:0;flex:1;position:relative">
 <div style="display:flex;align-items:baseline;gap:8px"><span style="font:600 13.5px/1 'Instrument Sans',system-ui,sans-serif;color:#EDEAE4">Jules Kaur</span><span style="font:400 11px/1 'IBM Plex Mono',monospace;color:#9A9488">09:42</span></div>
 <div style="margin-top:5px;max-width:680px;font:400 14px/1.55 'Instrument Sans',system-ui,sans-serif;color:#EDEAE4">Queue depth on <span style="font:450 13px/1 'IBM Plex Mono',monospace;background:rgba(255,255,255,.07);padding:2px 5px;border-radius:5px">checkout-worker</span> has been climbing since the 09:10 deploy.</div><div style="margin-top:3px;display:flex;align-items:baseline;max-width:680px;font:400 14px/1.55 'Instrument Sans',system-ui,sans-serif;color:#EDEAE4"><span style="width:0;font:400 10px/1.55 'IBM Plex Mono',monospace;color:#9A9488;transform:translateX(-49px);white-space:nowrap">09:43</span><span>Not paging yet, but it isn't draining either.</span></div><div style="margin-top:3px;display:flex;align-items:baseline;max-width:680px;font:400 14px/1.55 'Instrument Sans',system-ui,sans-serif;color:#EDEAE4"><span>Anyone recognise this shape?</span></div>
 </div>
 </div>
-<div style="display:flex;gap:13px;padding-top:30px">
+<div style="display:flex;gap:13px;padding:30px 10px 6px;margin:0 -10px -6px;border-radius:8px" style-hover="background:rgba(255,255,255,.07)">
 <div style="width:36px;height:36px;flex:none;border-radius:11px;background:#8A574C;color:#fff;display:flex;align-items:center;justify-content:center;font:500 13px/1 'Instrument Sans',system-ui,sans-serif;position:relative;transition:transform .24s cubic-bezier(.34,1.56,.64,1),box-shadow .2s ease" style-hover="transform:scale(1.09) rotate(-2.5deg);box-shadow:0 8px 18px rgba(0,0,0,.22)">DM<div style="position:absolute;right:-2px;bottom:-2px;width:9px;height:9px;border-radius:9px;background:#E8A33D;box-shadow:0 0 0 1.8px #1A1917;display:flex;align-items:center;justify-content:center"><svg width="6" height="6" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"><path d="M12 7.5v5l3.5 2"/></svg></div></div>
 <div style="min-width:0;flex:1;position:relative"><div style="position:absolute;top:-30px;right:0;display:flex;align-items:center;gap:2px;padding:3px;border-radius:10px;background:#201F1C;box-shadow:0 4px 14px rgba(0,0,0,.45),0 0 0 1px rgba(255,255,255,.07);opacity:.6;transition:opacity .15s ease,transform .15s ease" style-hover="opacity:1;transform:translateY(-1px)">
 <div style="width:28px;height:28px;border-radius:8px;display:flex;align-items:center;justify-content:center;font:400 14px/1 'Instrument Sans',system-ui,sans-serif;transition:transform .13s ease" style-hover="transform:scale(1.2)">👍</div>
@@ -1647,9 +1701,22 @@ a{color:#1F5D50}a:hover{color:#123b33}
 <div style="padding:11px 13px;font:450 12.5px/1.7 'IBM Plex Mono',monospace;white-space:pre;overflow:hidden;color:#C5BFB3"><span style="color:#E39683">- max_attempts=None,</span>
 <span style="color:#8FC4AC">+ max_attempts=5,</span>
 <span style="color:#A29C90">  requeue=True,</span></div>
-</div><div style="margin-top:9px;display:flex;gap:6px">
-<div style="height:26px;border-radius:8px;padding:0 9px;background:rgba(232,163,61,.14);box-shadow:inset 0 0 0 1px rgba(232,163,61,.3);display:flex;align-items:center;font:500 11.5px/1 'Instrument Sans',system-ui,sans-serif;gap:5px;color:#E8A33D;white-space:nowrap;transition:background .13s ease" style-hover="background:rgba(232,163,61,.24)"><span style="font-size:13px;line-height:1;display:block">👀</span><span style="font-variant-numeric:tabular-nums">3</span></div>
-<div style="width:26px;height:26px;border-radius:8px;background:rgba(255,255,255,.07);display:flex;align-items:center;justify-content:center;color:#9A9488;transition:background .13s ease,color .13s ease" style-hover="background:rgba(255,255,255,.13);color:#F3F0E9"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M9 14.5a4 4 0 0 0 6 0M9.3 9.5v.4M14.7 9.5v.4"/><path d="M18 4.5h4M20 2.5v4"/></svg></div>
+</div><div style="margin-top:9px;display:flex;gap:6px;align-items:center;position:relative">
+<sc-for list="{{ rx1d }}" as="r" hint-placeholder-count="1">
+<div style="{{ r.wrap }}">
+<sc-if value="{{ r.mine }}" hint-placeholder-val="{{ true }}"><div onClick="{{ r.toggle }}" style="height:26px;border-radius:8px;padding:0 9px;background:rgba(232,163,61,.14);box-shadow:inset 0 0 0 1px rgba(232,163,61,.3);display:flex;align-items:center;font:500 11.5px/1 'Instrument Sans',system-ui,sans-serif;gap:5px;color:#E8A33D;white-space:nowrap;cursor:pointer;transition:background .13s ease" style-hover="background:rgba(232,163,61,.24)"><span style="font-size:13px;line-height:1;display:block">{{ r.emoji }}</span><span style="font-variant-numeric:tabular-nums">{{ r.count }}</span></div></sc-if>
+<sc-if value="{{ r.theirs }}" hint-placeholder-val="{{ false }}"><div onClick="{{ r.toggle }}" style="height:26px;border-radius:8px;padding:0 9px;background:rgba(255,255,255,.07);display:flex;align-items:center;font:500 11.5px/1 'Instrument Sans',system-ui,sans-serif;gap:5px;color:#B5AFA3;white-space:nowrap;cursor:pointer;transition:background .13s ease" style-hover="background:rgba(255,255,255,.13)"><span style="font-size:13px;line-height:1;display:block">{{ r.emoji }}</span><span style="font-variant-numeric:tabular-nums">{{ r.count }}</span></div></sc-if>
+</div>
+</sc-for>
+<div onClick="{{ togglePicker1d }}" style="width:26px;height:26px;flex:none;border-radius:8px;background:rgba(255,255,255,.07);display:flex;align-items:center;justify-content:center;position:relative;cursor:pointer;color:#9A9488;transition:background .13s ease,color .13s ease" style-hover="background:rgba(255,255,255,.13);color:#F3F0E9"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M9 14.5a4 4 0 0 0 6 0M9.3 9.5v.4M14.7 9.5v.4"/><path d="M18 4.5h4M20 2.5v4"/></svg>
+<sc-if value="{{ picker1d }}" hint-placeholder-val="{{ false }}"><div style="position:absolute;bottom:33px;left:-4px;width:288px;padding:11px;border-radius:12px;background:#23211E;border:1px solid rgba(255,255,255,.1);box-shadow:0 16px 38px rgba(0,0,0,.55);z-index:40;cursor:default;animation:rxpanel .16s ease-out">
+<div style="font:500 10.5px/1 'Instrument Sans',system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#9A9488;margin-bottom:9px">Frequently used</div>
+<div style="display:grid;grid-template-columns:repeat(8,1fr);gap:2px">
+<sc-for list="{{ pickList1d }}" as="p" hint-placeholder-count="24">
+<div onClick="{{ p.pick }}" style="height:31px;border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:16px;line-height:1;cursor:pointer;transition:background .1s ease,transform .1s ease" style-hover="background:rgba(255,255,255,.09);transform:scale(1.22)">{{ p.ch }}</div>
+</sc-for>
+</div></div></sc-if>
+</div>
 </div>
 </div>
 </div>
@@ -1780,7 +1847,73 @@ a{color:#1F5D50}a:hover{color:#123b33}
 </x-dc>
 <script type="text/x-dc" data-dc-script>
 class Component extends DCLogic {
-  state = { menu: null };
+  static EMOJI = ['👍','🎉','✅','👀','🙌','🔥','😄','🚀','❤️','😂','🤔','👏','💯','🐛','⚡','📈','☕','🧠','🙏','😅','🛠️','🟢','⏱️','🤝'];
+  static IDS = ['1a','1b','1c','1d','2b'];
+  state = {
+    menu: null,
+    picker: null,
+    rx: Component.IDS.reduce((a, id) => (a[id] = [{ emoji: '👀', count: 3, mine: true }], a), {}),
+    fx: {}
+  };
+  _fx(key, kind, ms) {
+    this.setState((s) => ({ fx: Object.assign({}, s.fx, { [key]: kind }) }));
+    setTimeout(() => this.setState((s) => {
+      const fx = Object.assign({}, s.fx);
+      if (fx[key] === kind) delete fx[key];
+      return { fx };
+    }), ms);
+  }
+  addRx(id, emoji) {
+    return (e) => {
+      if (e && e.stopPropagation) e.stopPropagation();
+      const list = this.state.rx[id].slice();
+      const i = list.findIndex((r) => r.emoji === emoji);
+      if (i < 0) {
+        list.push({ emoji: emoji, count: 1, mine: true });
+        this._fx(id + ':' + emoji, 'enter', 460);
+      } else if (!list[i].mine) {
+        list[i] = { emoji: emoji, count: list[i].count + 1, mine: true };
+        this._fx(id + ':' + emoji, 'pop', 280);
+      } else {
+        this._fx(id + ':' + emoji, 'pop', 280);
+      }
+      this.setState((s) => ({ rx: Object.assign({}, s.rx, { [id]: list }), picker: null, menu: null }));
+    };
+  }
+  toggleRx(id, emoji) {
+    return (e) => {
+      if (e && e.stopPropagation) e.stopPropagation();
+      const cur = this.state.rx[id];
+      const i = cur.findIndex((r) => r.emoji === emoji);
+      if (i < 0) return;
+      const r = cur[i];
+      if (!r.mine) { this.addRx(id, emoji)(); return; }
+      if (r.count <= 1) {
+        this._fx(id + ':' + emoji, 'leave', 240);
+        setTimeout(() => this.setState((s) => ({
+          rx: Object.assign({}, s.rx, { [id]: s.rx[id].filter((x) => x.emoji !== emoji) })
+        })), 210);
+        return;
+      }
+      const list = cur.slice();
+      list[i] = { emoji: emoji, count: r.count - 1, mine: false };
+      this._fx(id + ':' + emoji, 'pop', 280);
+      this.setState((s) => ({ rx: Object.assign({}, s.rx, { [id]: list }) }));
+    };
+  }
+  togglePicker(id) {
+    return (e) => {
+      if (e && e.stopPropagation) e.stopPropagation();
+      this.setState((s) => ({ picker: s.picker === id ? null : id, menu: null }));
+    };
+  }
+  wrapStyle(kind) {
+    const base = { display: 'inline-flex', transformOrigin: 'center bottom' };
+    if (kind === 'leave') return Object.assign(base, { transform: 'scale(.3) rotate(-10deg)', opacity: 0, transition: 'transform .2s cubic-bezier(.5,-.4,.7,.4), opacity .18s ease' });
+    if (kind === 'enter') return Object.assign(base, { animation: 'rxpop .44s cubic-bezier(.2,1.75,.45,1) both' });
+    if (kind === 'pop') return Object.assign(base, { transform: 'scale(1.24) rotate(-4deg)', transition: 'transform .16s cubic-bezier(.3,1.8,.5,1)' });
+    return Object.assign(base, { transform: 'scale(1) rotate(0deg)', transition: 'transform .3s cubic-bezier(.3,1.7,.5,1)' });
+  }
   toggle(name) {
     return (e) => {
       if (e && e.stopPropagation) e.stopPropagation();
@@ -1788,7 +1921,7 @@ class Component extends DCLogic {
     };
   }
   componentDidMount() {
-    this._close = () => { if (this.state.menu) this.setState({ menu: null }); };
+    this._close = () => { if (this.state.menu || this.state.picker) this.setState({ menu: null, picker: null }); };
     document.addEventListener('click', this._close);
   }
   componentWillUnmount() { document.removeEventListener('click', this._close); }
@@ -1808,6 +1941,19 @@ class Component extends DCLogic {
         out[kind.toLowerCase() + 'Open' + id] = m === key;
         out['toggle' + kind + id] = this.toggle(key);
       });
+    });
+    Component.IDS.forEach((id) => {
+      out['picker' + id] = this.state.picker === id;
+      out['togglePicker' + id] = this.togglePicker(id);
+      out['pickList' + id] = Component.EMOJI.map((ch) => ({ ch: ch, pick: this.addRx(id, ch) }));
+      out['rx' + id] = this.state.rx[id].map((r) => ({
+        emoji: r.emoji,
+        count: r.count,
+        mine: r.mine,
+        theirs: !r.mine,
+        wrap: this.wrapStyle(this.state.fx[id + ':' + r.emoji]),
+        toggle: this.toggleRx(id, r.emoji)
+      }));
     });
     return out;
   }

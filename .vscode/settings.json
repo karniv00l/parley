@@ -54,5 +54,5 @@
     // strings. This setting will prevent that.
     "editor.wordBasedSuggestions": "off"
   },
-  "cSpell.words": ["riverpod", "tzdata"]
+  "cSpell.words": ["cupertino", "Grotesk", "riverpod", "tzdata"]
 }
