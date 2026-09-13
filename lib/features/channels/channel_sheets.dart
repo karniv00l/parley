@@ -320,12 +320,13 @@ Future<void> showMembers(
                   label: 'Remove',
                   danger: true,
                   onTap: () async {
-                    await ref
+                    final removed = await ref
                         .read(workspaceCoordinatorProvider)
                         .removeChannelMember(
                           channelId: channel.id,
                           userId: user.id,
                         );
+                    if (!removed) return;
                     setState(
                       () => people = [
                         for (final person in people)

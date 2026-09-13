@@ -2418,12 +2418,14 @@ class WorkspaceCoordinator {
     }
   }
 
-  Future<void> removeChannelMember({
+  Future<bool> removeChannelMember({
     required String channelId,
     required String userId,
   }) async {
+    final api = _api;
+    if (api == null) return false;
     try {
-      await _api?.removeChannelMember(channelId: channelId, userId: userId);
+      await api.removeChannelMember(channelId: channelId, userId: userId);
       final members = [
         ...(_session.channelMembers[channelId] ?? const <String>[]),
       ]..remove(userId);
@@ -2432,8 +2434,10 @@ class WorkspaceCoordinator {
           channelMembers: {...s.channelMembers, channelId: members},
         ),
       );
+      return true;
     } catch (error) {
       _setChrome((s) => s.copyWith(error: '$error'));
+      return false;
     }
   }
 

@@ -22,24 +22,39 @@ Future<List<({String path, String name})>> filesFromDropPaths(
 }
 
 Future<List<({String path, String name})>> filesFromClipboard() async {
+  final files = await Pasteboard.files();
+  final fromFiles = [
+    for (final path in files)
+      if (path.isNotEmpty && File(path).existsSync())
+        (path: path, name: p.basename(path)),
+  ];
+  if (fromFiles.isNotEmpty) return fromFiles;
+
+  final image = await Pasteboard.image;
+  if (image == null || image.isEmpty) return const [];
+
+  // File and image copies often also put a path or URL on the text clipboard.
+  // Only skip leftover screenshots when the user copied ordinary prose.
   final text = await Clipboard.getData(Clipboard.kTextPlain);
-  if (text?.text != null && text!.text!.trim().isNotEmpty) {
+  final raw = text?.text?.trim() ?? '';
+  if (raw.isNotEmpty && !_looksLikeClipboardFileRef(raw)) {
     return const [];
   }
-  final image = await Pasteboard.image;
-  if (image != null && image.isNotEmpty) {
-    final file = await _writeTemp('paste.png', image);
-    return [(path: file.path, name: file.name)];
+
+  final file = await _writeTemp('paste.png', image);
+  return [(path: file.path, name: file.name)];
+}
+
+bool _looksLikeClipboardFileRef(String text) {
+  if (text.contains('\n') || text.contains(' ')) return false;
+  final uri = Uri.tryParse(text);
+  if (uri != null && uri.hasScheme) {
+    final scheme = uri.scheme.toLowerCase();
+    if (scheme == 'http' || scheme == 'https' || scheme == 'file') {
+      return true;
+    }
   }
-  final files = await Pasteboard.files();
-  if (files.isNotEmpty) {
-    return [
-      for (final path in files)
-        if (path.isNotEmpty && File(path).existsSync())
-          (path: path, name: p.basename(path)),
-    ];
-  }
-  return const [];
+  return File(text).existsSync();
 }
 
 Future<List<({String path, String name})>> _resolvePicked(
