@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../core/json.dart';
 import 'attachment.dart';
 import 'file_info.dart';
 import 'reaction.dart';
@@ -63,8 +64,8 @@ class MmPost {
   bool get isSending => delivery == PostDelivery.sending;
   bool get isFailed => delivery == PostDelivery.failed;
 
-  bool get fromWebhook => _propTrue(props['from_webhook']);
-  bool get fromBot => _propTrue(props['from_bot']);
+  bool get fromWebhook => asBool(props['from_webhook']);
+  bool get fromBot => asBool(props['from_bot']);
   bool get isIntegration => fromWebhook || fromBot;
 
   String get overrideUsername {
@@ -240,19 +241,19 @@ class MmPost {
       channelId: json['channel_id'] as String? ?? '',
       userId: json['user_id'] as String? ?? '',
       message: json['message'] as String? ?? '',
-      createAt: _asInt(json['create_at']),
-      updateAt: _asInt(json['update_at']),
-      deleteAt: _asInt(json['delete_at']),
-      editAt: _asInt(json['edit_at']),
+      createAt: asInt(json['create_at']),
+      updateAt: asInt(json['update_at']),
+      deleteAt: asInt(json['delete_at']),
+      editAt: asInt(json['edit_at']),
       rootId: json['root_id'] as String? ?? '',
       parentId: json['parent_id'] as String? ?? '',
       originalId: json['original_id'] as String? ?? '',
       type: json['type'] as String? ?? '',
-      props: Map<String, dynamic>.from(json['props'] as Map? ?? const {}),
+      props: asStringMap(json['props']),
       hashtags: json['hashtags'] as String? ?? '',
       pendingPostId: json['pending_post_id'] as String? ?? '',
-      replyCount: _asInt(json['reply_count']),
-      lastReplyAt: _asInt(json['last_reply_at']),
+      replyCount: asInt(json['reply_count']),
+      lastReplyAt: asInt(json['last_reply_at']),
       participants: participants,
       participantUsers: participantUsers,
       fileIds: fileIds,
@@ -424,12 +425,3 @@ List<String> threadParticipantIds(MmPost root, Iterable<MmPost> channelPosts) {
   }
   return ids;
 }
-
-int _asInt(Object? value) {
-  if (value is int) return value;
-  if (value is num) return value.toInt();
-  return int.tryParse('$value') ?? 0;
-}
-
-bool _propTrue(Object? value) =>
-    value == true || value == 'true' || value == 1 || value == '1';

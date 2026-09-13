@@ -29,7 +29,7 @@ class _SearchOverlayState extends ConsumerState<SearchOverlay> {
   }
 
   Future<void> _run(String query) async {
-    final notifier = ref.read(workspaceControllerProvider.notifier);
+    final notifier = ref.read(workspaceCoordinatorProvider);
     await notifier.search(query);
     _channels = await notifier.searchChannels(query);
     _people = await notifier.searchPeople(query);
@@ -39,7 +39,7 @@ class _SearchOverlayState extends ConsumerState<SearchOverlay> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final workspace = ref.watch(workspaceControllerProvider);
+    final chrome = ref.watch(chromeControllerProvider);
     return Material(
       color: colors.shadow.withValues(alpha: 0.35),
       child: Center(
@@ -97,17 +97,16 @@ class _SearchOverlayState extends ConsumerState<SearchOverlay> {
                   ),
                   const SizedBox(height: 8),
                   Expanded(
-                    child: workspace.searching
+                    child: chrome.searching
                         ? const SearchResultsSkeleton()
                         : ListView(
                             children: [
                               if (_tab == SearchTab.messages)
-                                for (final hit
-                                    in workspace.searchResults.messages)
+                                for (final hit in chrome.searchResults.messages)
                                   _hit(colors, hit),
                               if (_tab == SearchTab.files)
                                 for (final hit
-                                    in workspace.searchResults.filePosts)
+                                    in chrome.searchResults.filePosts)
                                   _hit(colors, hit),
                               if (_tab == SearchTab.channels)
                                 for (final channel in _channels)
@@ -119,16 +118,10 @@ class _SearchOverlayState extends ConsumerState<SearchOverlay> {
                                     title: Text(channel.title),
                                     onTap: () {
                                       ref
-                                          .read(
-                                            workspaceControllerProvider
-                                                .notifier,
-                                          )
+                                          .read(workspaceCoordinatorProvider)
                                           .openChannel(channel.id);
                                       ref
-                                          .read(
-                                            workspaceControllerProvider
-                                                .notifier,
-                                          )
+                                          .read(workspaceCoordinatorProvider)
                                           .setSearchOpen(false);
                                     },
                                   ),
@@ -155,7 +148,9 @@ class _SearchOverlayState extends ConsumerState<SearchOverlay> {
   }
 
   Widget _hit(ParleyColors colors, SearchHit hit) {
-    final user = ref.watch(workspaceControllerProvider).users[hit.post.userId];
+    final user = ref.watch(
+      sessionControllerProvider.select((s) => s.users[hit.post.userId]),
+    );
     return ListTile(
       leading: user == null ? null : ProfileAvatar(user: user, size: 28),
       title: MmMarkdown(
@@ -168,15 +163,11 @@ class _SearchOverlayState extends ConsumerState<SearchOverlay> {
         style: TextStyle(color: colors.textMuted, fontSize: 11),
       ),
       onTap: () {
-        ref
-            .read(workspaceControllerProvider.notifier)
-            .openChannel(hit.post.channelId);
+        ref.read(workspaceCoordinatorProvider).openChannel(hit.post.channelId);
         if (!hit.post.isRoot) {
-          ref
-              .read(workspaceControllerProvider.notifier)
-              .openThread(hit.post.rootId);
+          ref.read(workspaceCoordinatorProvider).openThread(hit.post.rootId);
         }
-        ref.read(workspaceControllerProvider.notifier).setSearchOpen(false);
+        ref.read(workspaceCoordinatorProvider).setSearchOpen(false);
       },
     );
   }

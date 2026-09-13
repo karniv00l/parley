@@ -17,27 +17,27 @@ class ChannelHeader extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
-    final workspace = ref.watch(workspaceControllerProvider);
+    final session = ref.watch(sessionControllerProvider);
     final connection = ref.watch(connectionControllerProvider);
-    final channel = workspace.selectedChannel;
+    final channel = session.selectedChannel;
     final me = ref.watch(authControllerProvider).session?.user.id;
     final members = channel == null
         ? const <String>[]
-        : (workspace.channelMembers[channel.id] ?? const <String>[]);
-    final peer = dmPeer(channel, workspace.users, me, memberIds: members);
+        : (session.channelMembers[channel.id] ?? const <String>[]);
+    final peer = dmPeer(channel, session.users, me, memberIds: members);
     final title = channel == null
         ? 'Select a channel'
-        : channelLabel(channel, workspace.users, me, memberIds: members);
+        : channelLabel(channel, session.users, me, memberIds: members);
     final people = <MmUser>[
       for (final id in members)
-        if (workspace.users[id] != null) workspace.users[id]!,
+        if (session.users[id] != null) session.users[id]!,
     ];
     final shown = channel?.isDm == true
         ? const <MmUser>[]
         : people.take(2).toList();
     final extra = channel?.isDm == true ? 0 : people.length - shown.length;
-    final starred = channel != null && workspace.isStarred(channel.id);
-    final stats = channel == null ? null : workspace.statsFor(channel.id);
+    final starred = channel != null && session.isStarred(channel.id);
+    final stats = channel == null ? null : session.statsFor(channel.id);
     final memberCount = stats?.memberCount ?? people.length;
 
     return Container(
@@ -51,16 +51,15 @@ class ChannelHeader extends ConsumerWidget {
           if (channel != null)
             _StarButton(
               starred: starred,
-              onTap: () => ref
-                  .read(workspaceControllerProvider.notifier)
-                  .toggleStar(channel.id),
+              onTap: () =>
+                  ref.read(workspaceCoordinatorProvider).toggleStar(channel.id),
             ),
           if (peer != null) ...[
             ProfileAvatar(
               user: peer,
               size: 26,
               radius: 9,
-              status: workspace.statuses[peer.id],
+              status: session.statuses[peer.id],
               presenceBorder: colors.bg,
             ),
             const SizedBox(width: 9),
@@ -300,7 +299,7 @@ Future<void> _openChannelMenu(
   WidgetRef ref,
   MmChannel channel,
 ) async {
-  final workspace = ref.read(workspaceControllerProvider);
+  final workspace = ref.read(sessionControllerProvider);
   await showParleyMenu(
     context: context,
     position: popoverRect(context),
@@ -325,9 +324,7 @@ Future<void> _openChannelMenu(
               : 'Notification preferences',
           onTap: () {
             Navigator.of(context).pop();
-            ref
-                .read(workspaceControllerProvider.notifier)
-                .toggleMute(channel.id);
+            ref.read(workspaceCoordinatorProvider).toggleMute(channel.id);
           },
         ),
       ),

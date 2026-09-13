@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:super_sliver_list/super_sliver_list.dart';
 
 import '../../core/channel_label.dart';
 import '../../core/theme/parley_palette.dart';
@@ -25,13 +26,12 @@ class ThreadPane extends ConsumerStatefulWidget {
 
 class _ThreadPaneState extends ConsumerState<ThreadPane> {
   final _controller = ScrollController();
-  final _postKeys = <String, GlobalKey>{};
+  final _listController = ListController();
   int _arrivalCount = 0;
   bool _arrivalMention = false;
   String? _rootId;
   bool _pinQueued = false;
-
-  GlobalKey _keyFor(String id) => _postKeys.putIfAbsent(id, GlobalKey.new);
+  List<String> _orderedIds = const [];
 
   bool get _pinned {
     if (!_controller.hasClients) return true;
@@ -48,6 +48,7 @@ class _ThreadPaneState extends ConsumerState<ThreadPane> {
   @override
   void dispose() {
     _controller.dispose();
+    _listController.dispose();
     super.dispose();
   }
 
@@ -97,68 +98,72 @@ class _ThreadPaneState extends ConsumerState<ThreadPane> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final workspace = ref.watch(workspaceControllerProvider);
-    final posts = [...workspace.threadPosts]
+    final threads = ref.watch(threadsControllerProvider);
+    final session = ref.watch(sessionControllerProvider);
+    final timeline = ref.watch(timelineControllerProvider);
+    final posts = [...threads.threadPosts]
       ..sort((a, b) => a.createAt.compareTo(b.createAt));
     final root = posts.cast<MmPost?>().firstWhere(
-      (post) => post!.id == workspace.threadRootId,
+      (post) => post!.id == threads.threadRootId,
       orElse: () => posts.isEmpty ? null : posts.first,
     );
     final replies = [
       for (final post in posts)
         if (post.id != root?.id) post,
     ];
-    final channel = workspace.selectedChannel;
+    final channel = session.selectedChannel;
     final replyCount =
         root?.replyCount ?? (posts.isEmpty ? 0 : posts.length - 1);
+    _orderedIds = [
+      if (root != null) root.id,
+      '',
+      for (final reply in replies) reply.id,
+    ];
     final following =
-        workspace.threadRootId != null &&
-        workspace.isFollowing(workspace.threadRootId!);
+        threads.threadRootId != null &&
+        threads.isFollowing(threads.threadRootId!);
     final me = ref.watch(authControllerProvider).session?.user;
     final subtitle = channel == null
         ? '$replyCount ${replyCount == 1 ? 'reply' : 'replies'}'
-        : '${channel.isDirect ? channelLabel(channel, workspace.users, me?.id) : '#${channel.name}'} · $replyCount ${replyCount == 1 ? 'reply' : 'replies'}';
+        : '${channel.isDirect ? channelLabel(channel, session.users, me?.id) : '#${channel.name}'} · $replyCount ${replyCount == 1 ? 'reply' : 'replies'}';
 
-    if (workspace.threadRootId != _rootId) {
-      _rootId = workspace.threadRootId;
+    if (threads.threadRootId != _rootId) {
+      _rootId = threads.threadRootId;
       _arrivalCount = 0;
       _arrivalMention = false;
-      _postKeys.clear();
-      final jumpId = workspace.scrollToPostId;
+      final jumpId = timeline.scrollToPostId;
       final jumpingHere =
           jumpId != null && posts.any((post) => post.id == jumpId);
       if (posts.isNotEmpty && !jumpingHere) _queuePin();
     }
 
-    ref.listen(workspaceControllerProvider.select((s) => s.scrollEpoch), (
+    ref.listen(timelineControllerProvider.select((s) => s.scrollEpoch), (
       previous,
       next,
     ) {
       if (previous == next) return;
-      final id = ref.read(workspaceControllerProvider).scrollToPostId;
+      final id = ref.read(timelineControllerProvider).scrollToPostId;
       if (id == null) return;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        final ctx = _postKeys[id]?.currentContext;
-        if (ctx != null && ctx.mounted) {
-          unawaited(
-            Scrollable.ensureVisible(
-              ctx,
-              alignment: 0.35,
-              duration: const Duration(milliseconds: 180),
-              curve: Curves.easeOutCubic,
-            ),
-          );
-        }
+        final index = _orderedIds.indexOf(id);
+        if (index < 0 || !_listController.isAttached) return;
+        _listController.animateToItem(
+          index: index,
+          scrollController: _controller,
+          alignment: 0.35,
+          duration: (_) => const Duration(milliseconds: 180),
+          curve: (_) => Curves.easeOutCubic,
+        );
       });
     });
 
-    ref.listen(workspaceControllerProvider.select((s) => s.threadPosts), (
+    ref.listen(threadsControllerProvider.select((s) => s.threadPosts), (
       previous,
       next,
     ) {
       if (previous == null) return;
       if (previous.isEmpty && next.isNotEmpty) {
-        final jumpId = ref.read(workspaceControllerProvider).scrollToPostId;
+        final jumpId = ref.read(timelineControllerProvider).scrollToPostId;
         if (jumpId == null || !next.any((post) => post.id == jumpId)) {
           _queuePin();
         }
@@ -243,12 +248,12 @@ class _ThreadPaneState extends ConsumerState<ThreadPane> {
                       ],
                     ),
                   ),
-                  if (workspace.threadRootId != null)
+                  if (threads.threadRootId != null)
                     _FollowingChip(
                       following: following,
                       onTap: () => ref
-                          .read(workspaceControllerProvider.notifier)
-                          .toggleFollowing(workspace.threadRootId!),
+                          .read(workspaceCoordinatorProvider)
+                          .toggleFollowing(threads.threadRootId!),
                     ),
                   HoverIcon(
                     icon: ParleyIconName.expand,
@@ -261,9 +266,8 @@ class _ThreadPaneState extends ConsumerState<ThreadPane> {
                     tooltip: 'Close thread',
                     size: 26,
                     immediate: true,
-                    onTap: () => ref
-                        .read(workspaceControllerProvider.notifier)
-                        .closeThread(),
+                    onTap: () =>
+                        ref.read(workspaceCoordinatorProvider).closeThread(),
                   ),
                 ],
               ),
@@ -275,14 +279,12 @@ class _ThreadPaneState extends ConsumerState<ThreadPane> {
                 ? const ThreadSkeleton()
                 : Stack(
                     children: [
-                      ListView(
+                      SuperListView(
                         controller: _controller,
+                        listController: _listController,
                         padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
                         children: [
-                          KeyedSubtree(
-                            key: _keyFor(root!.id),
-                            child: MessageRow(post: root, compact: true),
-                          ),
+                          MessageRow(post: root!, compact: true),
                           Container(
                             margin: const EdgeInsets.only(top: 13, bottom: 14),
                             height: 1,
@@ -291,19 +293,16 @@ class _ThreadPaneState extends ConsumerState<ThreadPane> {
                           for (var i = 0; i < replies.length; i++)
                             Padding(
                               padding: const EdgeInsets.only(bottom: 14),
-                              child: KeyedSubtree(
-                                key: _keyFor(replies[i].id),
-                                child: MessageRow(
-                                  post: replies[i],
-                                  compact: true,
-                                  grouped: isContinuation(
-                                    replies[i],
-                                    i == 0 ? root : replies[i - 1],
-                                  ),
-                                  sameAuthor: isSamePoster(
-                                    replies[i],
-                                    i == 0 ? root : replies[i - 1],
-                                  ),
+                              child: MessageRow(
+                                post: replies[i],
+                                compact: true,
+                                grouped: isContinuation(
+                                  replies[i],
+                                  i == 0 ? root : replies[i - 1],
+                                ),
+                                sameAuthor: isSamePoster(
+                                  replies[i],
+                                  i == 0 ? root : replies[i - 1],
                                 ),
                               ),
                             ),
@@ -326,8 +325,8 @@ class _ThreadPaneState extends ConsumerState<ThreadPane> {
                   ),
           ),
           Composer(
-            key: ValueKey('thread-${workspace.threadRootId}'),
-            rootId: workspace.threadRootId,
+            key: ValueKey('thread-${threads.threadRootId}'),
+            rootId: threads.threadRootId,
             placeholder: 'Reply in thread…',
           ),
         ],

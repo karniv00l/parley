@@ -1,0 +1,57 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../models/models.dart';
+
+class ComposerState {
+  const ComposerState({
+    this.drafts = const {},
+    this.pendingFiles = const [],
+    this.pendingThreadFiles = const [],
+    this.alsoSendToChannel = false,
+    this.editingPostId,
+  });
+
+  final Map<String, String> drafts;
+  final List<MmFileInfo> pendingFiles;
+  final List<MmFileInfo> pendingThreadFiles;
+  final bool alsoSendToChannel;
+  final String? editingPostId;
+
+  int get draftCount => drafts.length;
+
+  List<MmFileInfo> pendingFor(String? rootId) =>
+      rootId == null || rootId.isEmpty ? pendingFiles : pendingThreadFiles;
+
+  ComposerState copyWith({
+    Map<String, String>? drafts,
+    List<MmFileInfo>? pendingFiles,
+    List<MmFileInfo>? pendingThreadFiles,
+    bool? alsoSendToChannel,
+    String? editingPostId,
+    bool clearEditing = false,
+  }) {
+    return ComposerState(
+      drafts: drafts ?? this.drafts,
+      pendingFiles: pendingFiles ?? this.pendingFiles,
+      pendingThreadFiles: pendingThreadFiles ?? this.pendingThreadFiles,
+      alsoSendToChannel: alsoSendToChannel ?? this.alsoSendToChannel,
+      editingPostId: clearEditing
+          ? null
+          : (editingPostId ?? this.editingPostId),
+    );
+  }
+}
+
+class ComposerController extends Notifier<ComposerState> {
+  @override
+  ComposerState build() => const ComposerState();
+
+  void set(ComposerState next) => state = next;
+
+  void update(ComposerState Function(ComposerState current) fn) {
+    state = fn(state);
+  }
+}
+
+final composerControllerProvider =
+    NotifierProvider<ComposerController, ComposerState>(ComposerController.new);

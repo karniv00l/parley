@@ -24,9 +24,7 @@ class _FindOverlayState extends ConsumerState<FindOverlay> {
   void initState() {
     super.initState();
     _controller.addListener(() {
-      ref
-          .read(workspaceControllerProvider.notifier)
-          .setFindQuery(_controller.text);
+      ref.read(workspaceCoordinatorProvider).setFindQuery(_controller.text);
     });
   }
 
@@ -40,7 +38,7 @@ class _FindOverlayState extends ConsumerState<FindOverlay> {
   List<MmPost> _hits(String query) {
     final q = query.trim().toLowerCase();
     if (q.isEmpty) return const [];
-    final posts = ref.read(workspaceControllerProvider).timeline;
+    final posts = ref.read(currentTimelineProvider);
     return [
       for (final post in posts.reversed)
         if (!post.isDeleted &&
@@ -53,19 +51,22 @@ class _FindOverlayState extends ConsumerState<FindOverlay> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final workspace = ref.watch(workspaceControllerProvider);
-    final hits = _hits(workspace.findQuery);
+    final findQuery = ref.watch(
+      chromeControllerProvider.select((s) => s.findQuery),
+    );
+    final users = ref.watch(sessionControllerProvider.select((s) => s.users));
+    final hits = _hits(findQuery);
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.escape): () {
-          ref.read(workspaceControllerProvider.notifier).setFindOpen(false);
+          ref.read(workspaceCoordinatorProvider).setFindOpen(false);
         },
       },
       child: Material(
         color: colors.shadow.withValues(alpha: 0.28),
         child: GestureDetector(
           onTap: () =>
-              ref.read(workspaceControllerProvider.notifier).setFindOpen(false),
+              ref.read(workspaceCoordinatorProvider).setFindOpen(false),
           child: Center(
             child: GestureDetector(
               onTap: () {},
@@ -114,7 +115,7 @@ class _FindOverlayState extends ConsumerState<FindOverlay> {
                         Align(
                           alignment: Alignment.centerLeft,
                           child: Text(
-                            workspace.findQuery.trim().isEmpty
+                            findQuery.trim().isEmpty
                                 ? 'Type to filter this channel'
                                 : '${hits.length} ${hits.length == 1 ? 'match' : 'matches'}',
                             style: TextStyle(
@@ -129,7 +130,7 @@ class _FindOverlayState extends ConsumerState<FindOverlay> {
                           child: hits.isEmpty
                               ? Center(
                                   child: Text(
-                                    workspace.findQuery.trim().isEmpty
+                                    findQuery.trim().isEmpty
                                         ? ''
                                         : 'No matches in this channel.',
                                     style: TextStyle(
@@ -142,7 +143,7 @@ class _FindOverlayState extends ConsumerState<FindOverlay> {
                                   itemCount: hits.length,
                                   itemBuilder: (context, index) {
                                     final post = hits[index];
-                                    final user = workspace.users[post.userId];
+                                    final user = users[post.userId];
                                     return ListTile(
                                       leading: user == null
                                           ? null
@@ -150,14 +151,11 @@ class _FindOverlayState extends ConsumerState<FindOverlay> {
                                       title: MmMarkdown(
                                         data: post.message,
                                         compact: true,
-                                        highlight: workspace.findQuery,
+                                        highlight: findQuery,
                                       ),
                                       onTap: () {
                                         ref
-                                            .read(
-                                              workspaceControllerProvider
-                                                  .notifier,
-                                            )
+                                            .read(workspaceCoordinatorProvider)
                                             .revealFindHit(post);
                                       },
                                     );

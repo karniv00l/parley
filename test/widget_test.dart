@@ -8,7 +8,6 @@ import 'package:parley/fixtures/demo_workspace.dart';
 import 'package:parley/models/models.dart';
 import 'package:parley/state/auth_controller.dart';
 import 'package:parley/state/providers.dart';
-import 'package:parley/state/workspace_controller.dart';
 
 void main() {
   testWidgets('shell renders sidebar, jump to, and composer', (tester) async {
@@ -20,7 +19,8 @@ void main() {
       ProviderScope(
         overrides: [
           authControllerProvider.overrideWith(_Auth.new),
-          workspaceControllerProvider.overrideWith(_Workspace.new),
+          sessionControllerProvider.overrideWith(_Session.new),
+          timelineControllerProvider.overrideWith(_Timeline.new),
         ],
         child: MaterialApp(
           theme: buildParleyTheme(ParleyPaletteId.graphiteWarm),
@@ -46,7 +46,8 @@ void main() {
       ProviderScope(
         overrides: [
           authControllerProvider.overrideWith(_Auth.new),
-          workspaceControllerProvider.overrideWith(_Workspace.new),
+          sessionControllerProvider.overrideWith(_Session.new),
+          timelineControllerProvider.overrideWith(_Timeline.new),
         ],
         child: MaterialApp(
           theme: buildParleyTheme(ParleyPaletteId.graphiteWarm),
@@ -76,19 +77,27 @@ class _Auth extends AuthController {
   }
 }
 
-class _Workspace extends WorkspaceController {
+class _Session extends SessionController {
   @override
-  WorkspaceState build() {
-    return WorkspaceState(
+  SessionState build() {
+    return SessionState(
       teams: const [DemoWorkspace.team],
       team: DemoWorkspace.team,
       channels: DemoWorkspace.channels,
       selectedChannelId: DemoWorkspace.eng.id,
+      users: {for (final user in DemoWorkspace.users) user.id: user},
+    );
+  }
+}
+
+class _Timeline extends TimelineController {
+  @override
+  TimelineState build() {
+    return TimelineState(
       posts: {
         for (final entry in DemoWorkspace.posts.entries)
           entry.key: List<MmPost>.from(entry.value),
       },
-      users: {for (final user in DemoWorkspace.users) user.id: user},
     );
   }
 }

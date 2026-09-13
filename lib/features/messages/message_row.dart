@@ -9,7 +9,6 @@ import '../../core/local_time.dart';
 import '../../core/theme/parley_palette.dart';
 import '../../models/models.dart';
 import '../../state/providers.dart';
-import '../../state/workspace_controller.dart';
 import '../../widgets/auth_image.dart';
 import '../../widgets/avatar.dart';
 import '../profile/user_profile_popover.dart';
@@ -39,9 +38,18 @@ class MessageRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
-    final workspace = ref.watch(workspaceControllerProvider);
+    final users = ref.watch(sessionControllerProvider.select((s) => s.users));
+    final statuses = ref.watch(
+      sessionControllerProvider.select((s) => s.statuses),
+    );
+    final channels = ref.watch(
+      sessionControllerProvider.select((s) => s.channels),
+    );
+    final findQuery = ref.watch(
+      chromeControllerProvider.select((s) => s.findQuery),
+    );
     final session = ref.watch(authControllerProvider).session;
-    final user = workspace.users[post.userId];
+    final user = users[post.userId];
     final groups = ReactionGroup.group(post.reactions);
     final imageUrl = session == null || session.demo || user == null
         ? null
@@ -51,7 +59,7 @@ class MessageRow extends ConsumerWidget {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 4),
         child: Text(
-          systemMessageText(post, workspace.users),
+          systemMessageText(post, users),
           textAlign: TextAlign.center,
           style: TextStyle(
             fontFamily: colors.typography.ui,
@@ -104,7 +112,7 @@ class MessageRow extends ConsumerWidget {
                 size: avatarSize,
                 radius: compact ? 9 : 11,
                 imageUrl: imageUrl,
-                status: bot ? null : workspace.statuses[author.id] ?? 'offline',
+                status: bot ? null : statuses[author.id] ?? 'offline',
                 presenceBorder: colors.bg,
               ),
             SizedBox(width: compact ? 10 : 13),
@@ -200,9 +208,7 @@ class MessageRow extends ConsumerWidget {
                             onSurface: !compact,
                             highlight:
                                 highlight ??
-                                (workspace.findQuery.trim().isEmpty
-                                    ? null
-                                    : workspace.findQuery),
+                                (findQuery.trim().isEmpty ? null : findQuery),
                             resolveImageUrl: (src) {
                               if (src.startsWith('http')) return src;
                               final base = session?.normalizedUrl ?? '';
@@ -210,12 +216,12 @@ class MessageRow extends ConsumerWidget {
                               return src;
                             },
                             onChannel: (name) {
-                              final match = workspace.channels.where(
+                              final match = channels.where(
                                 (c) => c.name == name,
                               );
                               if (match.isNotEmpty) {
                                 ref
-                                    .read(workspaceControllerProvider.notifier)
+                                    .read(workspaceCoordinatorProvider)
                                     .openChannel(match.first.id);
                               }
                             },
@@ -255,7 +261,7 @@ class MessageRow extends ConsumerWidget {
                                   session != null &&
                                   group.reactedBy(session.user.id),
                               onTap: () => ref
-                                  .read(workspaceControllerProvider.notifier)
+                                  .read(workspaceCoordinatorProvider)
                                   .toggleReaction(post, group.emojiName),
                             ),
                           _AddReaction(post: post),
@@ -375,7 +381,7 @@ class _HoverPostState extends ConsumerState<_HoverPost> {
   void _openThread() {
     if (!_canOpenThread) return;
     ref
-        .read(workspaceControllerProvider.notifier)
+        .read(workspaceCoordinatorProvider)
         .openThread(widget.post.isRoot ? widget.post.id : widget.post.rootId);
   }
 
@@ -426,7 +432,9 @@ class _MessageActions extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
-    final workspace = ref.watch(workspaceControllerProvider);
+    final flagged = ref.watch(
+      chromeControllerProvider.select((s) => s.isFlagged(post.id)),
+    );
     final me = ref.watch(authControllerProvider).session?.user.id;
     return Material(
       color: colors.bgRaised,
@@ -468,7 +476,7 @@ class _MessageActions extends ConsumerWidget {
               tooltip: 'Reply in thread',
               size: 28,
               onTap: () => ref
-                  .read(workspaceControllerProvider.notifier)
+                  .read(workspaceCoordinatorProvider)
                   .openThread(post.isRoot ? post.id : post.rootId),
             ),
             if (_canEdit(me, post))
@@ -476,20 +484,18 @@ class _MessageActions extends ConsumerWidget {
                 icon: ParleyIconName.edit,
                 tooltip: 'Edit',
                 size: 28,
-                onTap: () => ref
-                    .read(workspaceControllerProvider.notifier)
-                    .startEdit(post.id),
+                onTap: () =>
+                    ref.read(workspaceCoordinatorProvider).startEdit(post.id),
               ),
             HoverIcon(
-              icon: workspace.isFlagged(post.id)
+              icon: flagged
                   ? ParleyIconName.bookmarkFilled
                   : ParleyIconName.bookmark,
-              tooltip: workspace.isFlagged(post.id) ? 'Remove saved' : 'Save',
+              tooltip: flagged ? 'Remove saved' : 'Save',
               size: 28,
-              active: workspace.isFlagged(post.id),
-              onTap: () => ref
-                  .read(workspaceControllerProvider.notifier)
-                  .toggleFlag(post.id),
+              active: flagged,
+              onTap: () =>
+                  ref.read(workspaceCoordinatorProvider).toggleFlag(post.id),
             ),
             HoverIcon(
               icon: ParleyIconName.more,
@@ -535,7 +541,7 @@ class _MessageActions extends ConsumerWidget {
       await Clipboard.setData(ClipboardData(text: post.message));
     }
     if (choice == 'edit') {
-      ref.read(workspaceControllerProvider.notifier).startEdit(post.id);
+      ref.read(workspaceCoordinatorProvider).startEdit(post.id);
     }
   }
 }
@@ -565,7 +571,7 @@ class _QuickEmojiState extends ConsumerState<_QuickEmoji> {
       onExit: (_) => setState(() => _hover = false),
       child: GestureDetector(
         onTap: () => ref
-            .read(workspaceControllerProvider.notifier)
+            .read(workspaceCoordinatorProvider)
             .toggleReaction(widget.post, widget.name),
         child: AnimatedScale(
           scale: _hover ? 1.2 : 1,
@@ -612,9 +618,7 @@ Future<void> _pickReaction(
     ],
   );
   if (emoji != null) {
-    await ref
-        .read(workspaceControllerProvider.notifier)
-        .toggleReaction(post, emoji);
+    await ref.read(workspaceCoordinatorProvider).toggleReaction(post, emoji);
   }
 }
 
@@ -626,26 +630,29 @@ class _ThreadFoot extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
-    final workspace = ref.watch(workspaceControllerProvider);
+    final channelPosts = ref.watch(
+      timelineControllerProvider.select(
+        (s) => s.posts[post.channelId] ?? const <MmPost>[],
+      ),
+    );
+    final users = ref.watch(sessionControllerProvider.select((s) => s.users));
     final people = [
-      for (final id in threadParticipantIds(
-        post,
-        workspace.posts[post.channelId] ?? const [],
-      ))
-        if (workspace.users[id] != null) workspace.users[id]!,
+      for (final id in threadParticipantIds(post, channelPosts))
+        if (users[id] != null) users[id]!,
     ].take(3).toList();
     final last = post.lastReplyAt > 0
         ? DateTime.fromMillisecondsSinceEpoch(post.lastReplyAt)
         : null;
-    final following = workspace.isFollowing(post.id);
+    final following = ref.watch(
+      threadsControllerProvider.select((s) => s.isFollowing(post.id)),
+    );
     return Padding(
       padding: const EdgeInsets.only(top: 10),
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
         child: GestureDetector(
-          onTap: () => ref
-              .read(workspaceControllerProvider.notifier)
-              .openThread(post.id),
+          onTap: () =>
+              ref.read(workspaceCoordinatorProvider).openThread(post.id),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -686,7 +693,7 @@ class _ThreadFoot extends ConsumerWidget {
               const SizedBox(width: 8),
               GestureDetector(
                 onTap: () => ref
-                    .read(workspaceControllerProvider.notifier)
+                    .read(workspaceCoordinatorProvider)
                     .toggleFollowing(post.id),
                 child: Container(
                   height: 24,
@@ -745,9 +752,8 @@ class _FailedSend extends ConsumerWidget {
           ),
           const SizedBox(width: 10),
           InkWell(
-            onTap: () => ref
-                .read(workspaceControllerProvider.notifier)
-                .retryMessage(post),
+            onTap: () =>
+                ref.read(workspaceCoordinatorProvider).retryMessage(post),
             child: Text(
               'Retry',
               style: TextStyle(
@@ -830,14 +836,11 @@ class _ReactionPillState extends ConsumerState<_ReactionPill> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final workspace = ref.watch(workspaceControllerProvider);
+    final users = ref.watch(sessionControllerProvider.select((s) => s.users));
     final me = ref.watch(authControllerProvider).session?.user.id;
     final names = [
       for (final id in widget.group.userIds)
-        if (id == me)
-          'You'
-        else
-          (workspace.users[id]?.displayName ?? 'Someone'),
+        if (id == me) 'You' else (users[id]?.displayName ?? 'Someone'),
     ];
     final glyph = emojiGlyph(widget.group.emojiName);
     final tooltip = names.isEmpty
@@ -1034,7 +1037,7 @@ class _FileChip extends ConsumerWidget {
     return InkWell(
       onTap: () async {
         final bytes = await ref
-            .read(workspaceControllerProvider.notifier)
+            .read(workspaceCoordinatorProvider)
             .downloadFile(file.id);
         if (bytes == null || !context.mounted) return;
         final saved = await FilePicker.saveFile(
@@ -1043,7 +1046,7 @@ class _FileChip extends ConsumerWidget {
         );
         if (saved == null) return;
         ref
-            .read(workspaceControllerProvider.notifier)
+            .read(workspaceCoordinatorProvider)
             .recordDownload(
               DownloadItem(
                 id: file.id,

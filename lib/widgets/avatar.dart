@@ -199,10 +199,11 @@ class SelfAvatarButton extends ConsumerWidget {
     final session = ref.watch(authControllerProvider).session;
     final me = session?.user;
     if (me == null) return const SizedBox.shrink();
-    final status = ref.watch(workspaceControllerProvider).statuses[me.id];
+    final status = ref.watch(
+      sessionControllerProvider.select((s) => s.statuses[me.id]),
+    );
     return PressScale(
-      onTap: () =>
-          ref.read(workspaceControllerProvider.notifier).setSettingsOpen(true),
+      onTap: () => ref.read(workspaceCoordinatorProvider).setSettingsOpen(true),
       child: InitialsAvatar(
         user: me,
         size: 24,
