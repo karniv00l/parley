@@ -81,7 +81,33 @@ class _SearchOverlayState extends ConsumerState<SearchOverlay> {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    children: [
+                      for (final modifier in const [
+                        'from:',
+                        'in:',
+                        'before:',
+                        'after:',
+                        'on:',
+                      ])
+                        ActionChip(
+                          label: Text(modifier),
+                          onPressed: () {
+                            final next = '${_controller.text}$modifier';
+                            _controller.value = TextEditingValue(
+                              text: next,
+                              selection: TextSelection.collapsed(
+                                offset: next.length,
+                              ),
+                            );
+                            _run(next);
+                          },
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
                   Row(
                     children: [
                       for (final tab in SearchTab.values)
@@ -104,10 +130,24 @@ class _SearchOverlayState extends ConsumerState<SearchOverlay> {
                               if (_tab == SearchTab.messages)
                                 for (final hit in chrome.searchResults.messages)
                                   _hit(colors, hit),
-                              if (_tab == SearchTab.files)
+                              if (_tab == SearchTab.files) ...[
+                                for (final file in chrome.searchResults.files)
+                                  ListTile(
+                                    title: Text(file.name),
+                                    subtitle: Text(file.prettySize),
+                                    onTap: () {
+                                      ref
+                                          .read(workspaceCoordinatorProvider)
+                                          .setLightbox(file);
+                                      ref
+                                          .read(workspaceCoordinatorProvider)
+                                          .setSearchOpen(false);
+                                    },
+                                  ),
                                 for (final hit
                                     in chrome.searchResults.filePosts)
                                   _hit(colors, hit),
+                              ],
                               if (_tab == SearchTab.channels)
                                 for (final channel in _channels)
                                   ListTile(
@@ -134,6 +174,14 @@ class _SearchOverlayState extends ConsumerState<SearchOverlay> {
                                     ),
                                     title: Text(user.displayName),
                                     subtitle: Text('@${user.username}'),
+                                    onTap: () {
+                                      ref
+                                          .read(workspaceCoordinatorProvider)
+                                          .openDirect(user.id);
+                                      ref
+                                          .read(workspaceCoordinatorProvider)
+                                          .setSearchOpen(false);
+                                    },
                                   ),
                             ],
                           ),

@@ -42,6 +42,17 @@ enum ParleyIconName {
   check,
   edit,
   mail,
+  heading,
+  link,
+  numbered,
+  trash,
+  bell,
+  video,
+  hash,
+  at,
+  keyboard,
+  slash,
+  filter,
 }
 
 class ParleyIcon extends StatelessWidget {
@@ -142,4 +153,16 @@ const _paths = <ParleyIconName, String>{
   ParleyIconName.check: '<path d="M5 13l4 4 10-10"/>',
   ParleyIconName.edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z"/>',
   ParleyIconName.mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M4 7l8 6 8-6"/>',
+  ParleyIconName.heading: '<path d="M6 5v14M18 5v14M6 12h12"/>',
+  ParleyIconName.link: '<path d="M10 13a5 5 0 0 0 7.5.5l2-2a5 5 0 0 0-7-7l-1.2 1.2"/><path d="M14 11a5 5 0 0 0-7.5-.5l-2 2a5 5 0 0 0 7 7l1.2-1.2"/>',
+  ParleyIconName.numbered: '<path d="M10 6h11M10 12h11M10 18h11"/><path d="M4 5.5h1.6V10M4 10h3M4 14h3l-3 4h3"/>',
+  ParleyIconName.trash: '<path d="M4 7h16M9 7V5h6v2M7 7l1 13h8l1-13"/>',
+  ParleyIconName.bell: '<path d="M6 9a6 6 0 1 1 12 0c0 7 2 8 2 8H4s2-1 2-8"/><path d="M10 19a2 2 0 0 0 4 0"/>',
+  ParleyIconName.video: '<rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3z"/>',
+  ParleyIconName.hash: '<path d="M5 9h14M5 15h14M10 4L8 20M16 4l-2 16"/>',
+  ParleyIconName.at: '<circle cx="12" cy="12" r="4"/><path d="M16 12v1.4A2.2 2.2 0 0 0 18.4 16 4.2 4.2 0 1 1 12 8"/>',
+  ParleyIconName.keyboard: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/>',
+  ParleyIconName.slash:
+      '<circle cx="12" cy="12" r="8.5"/><path d="M8 16l8-8"/>',
+  ParleyIconName.filter: '<path d="M4 6h16l-6 8v5l-4-2v-3z"/>',
 };

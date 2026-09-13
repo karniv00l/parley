@@ -268,6 +268,8 @@ class MattermostApi {
     List<String> fileIds = const [],
     bool pending = false,
     String? pendingPostId,
+    String? priority,
+    bool requestedAck = false,
   }) async {
     final data = await _post('/api/v4/posts', {
       'channel_id': channelId,
@@ -278,7 +280,13 @@ class MattermostApi {
       'props': {
         if (rootId != null && rootId.isNotEmpty)
           'disable_group_highlight': true,
+        if (priority != null)
+          'priority': {'priority': priority, 'requested_ack': requestedAck},
       },
+      if (priority != null)
+        'metadata': {
+          'priority': {'priority': priority, 'requested_ack': requestedAck},
+        },
     });
     return MmPost.fromJson(data);
   }
@@ -517,6 +525,548 @@ class MattermostApi {
 
   Future<List<Map<String, dynamic>>> preferences(String userId) async {
     return _getList('/api/v4/users/$userId/preferences');
+  }
+
+  Future<MmChannel> createChannel({
+    required String teamId,
+    required String name,
+    required String displayName,
+    required String type,
+    String purpose = '',
+    String header = '',
+  }) async {
+    return MmChannel.fromJson(
+      await _post('/api/v4/channels', {
+        'team_id': teamId,
+        'name': name,
+        'display_name': displayName,
+        'type': type,
+        if (purpose.isNotEmpty) 'purpose': purpose,
+        if (header.isNotEmpty) 'header': header,
+      }),
+    );
+  }
+
+  Future<MmChannel> createGroup(List<String> userIds) async {
+    return MmChannel.fromJson(await _post('/api/v4/channels/group', userIds));
+  }
+
+  Future<MmChannel> patchChannel({
+    required String channelId,
+    String? displayName,
+    String? name,
+    String? purpose,
+    String? header,
+  }) async {
+    return MmChannel.fromJson(
+      await _put('/api/v4/channels/$channelId/patch', {
+        'display_name': ?displayName,
+        'name': ?name,
+        'purpose': ?purpose,
+        'header': ?header,
+      }),
+    );
+  }
+
+  Future<void> deleteChannel(String channelId) async {
+    await dio.delete('/api/v4/channels/$channelId');
+  }
+
+  Future<MmChannel> restoreChannel(String channelId) async {
+    return MmChannel.fromJson(
+      await _post('/api/v4/channels/$channelId/restore', const {}),
+    );
+  }
+
+  Future<void> removeChannelMember({
+    required String channelId,
+    required String userId,
+  }) async {
+    await dio.delete('/api/v4/channels/$channelId/members/$userId');
+  }
+
+  Future<List<MmChannel>> teamChannels(String teamId, {int page = 0}) async {
+    final data = await _getList(
+      '/api/v4/teams/$teamId/channels',
+      query: {'page': page, 'per_page': 60},
+    );
+    return data.map(MmChannel.fromJson).toList();
+  }
+
+  Future<List<MmChannel>> searchArchivedChannels(
+    String teamId,
+    String term,
+  ) async {
+    final data = await _postList(
+      '/api/v4/teams/$teamId/channels/search_archived',
+      {'term': term},
+    );
+    return data.map(MmChannel.fromJson).toList();
+  }
+
+  Future<void> inviteTeamEmails({
+    required String teamId,
+    required List<String> emails,
+  }) async {
+    await _post('/api/v4/teams/$teamId/invite/email', emails);
+  }
+
+  Future<void> addTeamMember({
+    required String teamId,
+    required String userId,
+  }) async {
+    await _post('/api/v4/teams/$teamId/members', {
+      'team_id': teamId,
+      'user_id': userId,
+    });
+  }
+
+  Future<void> removeTeamMember({
+    required String teamId,
+    required String userId,
+  }) async {
+    await dio.delete('/api/v4/teams/$teamId/members/$userId');
+  }
+
+  Future<List<MmUser>> teamMembers(String teamId) async {
+    final data = await _getList(
+      '/api/v4/teams/$teamId/members',
+      query: {'per_page': 200},
+    );
+    final ids = [for (final row in data) row['user_id'] as String? ?? '']
+        .where((id) => id.isNotEmpty)
+        .toList();
+    return usersByIds(ids);
+  }
+
+  Future<List<MmTeam>> allTeams() async {
+    final data = await _getList('/api/v4/teams', query: {'per_page': 60});
+    return data.map(MmTeam.fromJson).toList();
+  }
+
+  Future<MmTeam> createTeam({
+    required String name,
+    required String displayName,
+  }) async {
+    return MmTeam.fromJson(
+      await _post('/api/v4/teams', {
+        'name': name,
+        'display_name': displayName,
+        'type': 'O',
+      }),
+    );
+  }
+
+  Future<void> patchTeam({
+    required String teamId,
+    String? displayName,
+    String? description,
+  }) async {
+    await _put('/api/v4/teams/$teamId/patch', {
+      'display_name': ?displayName,
+      'description': ?description,
+    });
+  }
+
+  Future<MmChannelCategory> createCategory({
+    required String userId,
+    required String teamId,
+    required String displayName,
+    List<String> channelIds = const [],
+  }) async {
+    return MmChannelCategory.fromJson(
+      await _post('/api/v4/users/$userId/teams/$teamId/channels/categories', {
+        'user_id': userId,
+        'team_id': teamId,
+        'display_name': displayName,
+        'type': 'custom',
+        'channel_ids': channelIds,
+      }),
+    );
+  }
+
+  Future<MmChannelCategory> updateCategory({
+    required String userId,
+    required String teamId,
+    required MmChannelCategory category,
+  }) async {
+    return MmChannelCategory.fromJson(
+      await _put(
+        '/api/v4/users/$userId/teams/$teamId/channels/categories/${category.id}',
+        {
+          'id': category.id,
+          'user_id': userId,
+          'team_id': teamId,
+          'display_name': category.displayName,
+          'type': category.type,
+          'channel_ids': category.channelIds,
+          'sort_order': category.sortOrder,
+          'collapsed': category.collapsed,
+          'muted': category.muted,
+          'sorting': category.sorting,
+        },
+      ),
+    );
+  }
+
+  Future<void> deleteCategory({
+    required String userId,
+    required String teamId,
+    required String categoryId,
+  }) async {
+    await dio.delete(
+      '/api/v4/users/$userId/teams/$teamId/channels/categories/$categoryId',
+    );
+  }
+
+  Future<void> deletePost(String postId) async {
+    await dio.delete('/api/v4/posts/$postId');
+  }
+
+  Future<void> pinPost(String postId) async {
+    await _post('/api/v4/posts/$postId/pin', const {});
+  }
+
+  Future<void> unpinPost(String postId) async {
+    await _post('/api/v4/posts/$postId/unpin', const {});
+  }
+
+  Future<List<MmPost>> pinnedPosts(String channelId) async {
+    final list = MmPostList.fromJson(
+      await _get('/api/v4/channels/$channelId/pinned'),
+    );
+    return list.chronological;
+  }
+
+  Future<void> markUnread({
+    required String userId,
+    required String postId,
+  }) async {
+    await _post('/api/v4/users/$userId/posts/$postId/set_unread', {
+      'collapsed_threads_supported': true,
+    });
+  }
+
+  Future<void> remindPost({
+    required String userId,
+    required String postId,
+    required int targetTime,
+  }) async {
+    await _post('/api/v4/users/$userId/posts/$postId/reminder', {
+      'target_time': targetTime,
+    });
+  }
+
+  Future<void> acknowledgePost({
+    required String userId,
+    required String postId,
+  }) async {
+    await _post('/api/v4/users/$userId/posts/$postId/ack', const {});
+  }
+
+  Future<String?> publicFileLink(String fileId) async {
+    try {
+      final data = await _get('/api/v4/files/$fileId/link');
+      return data['link'] as String?;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<List<MmFileInfo>> channelFiles(String channelId) async {
+    try {
+      final data = await _get(
+        '/api/v4/channels/$channelId/files',
+        query: {'page': 0, 'per_page': 60},
+      );
+      final infos = data['file_infos'] ?? data['files'];
+      if (infos is Map) {
+        return infos.values
+            .whereType<Map>()
+            .map((e) => MmFileInfo.fromJson(Map<String, dynamic>.from(e)))
+            .toList();
+      }
+      if (infos is List) {
+        return infos
+            .whereType<Map>()
+            .map((e) => MmFileInfo.fromJson(Map<String, dynamic>.from(e)))
+            .toList();
+      }
+    } catch (_) {}
+    return const [];
+  }
+
+  Future<List<MmChannelBookmark>> channelBookmarks(String channelId) async {
+    try {
+      final data = await _getList('/api/v4/channels/$channelId/bookmarks');
+      return data.map(MmChannelBookmark.fromJson).toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<MmChannelBookmark> createBookmark({
+    required String channelId,
+    required String displayName,
+    String type = 'link',
+    String linkUrl = '',
+    String fileId = '',
+  }) async {
+    return MmChannelBookmark.fromJson(
+      await _post('/api/v4/channels/$channelId/bookmarks', {
+        'display_name': displayName,
+        'type': type,
+        if (linkUrl.isNotEmpty) 'link_url': linkUrl,
+        if (fileId.isNotEmpty) 'file_id': fileId,
+      }),
+    );
+  }
+
+  Future<void> deleteBookmark({
+    required String channelId,
+    required String bookmarkId,
+  }) async {
+    await dio.delete('/api/v4/channels/$channelId/bookmarks/$bookmarkId');
+  }
+
+  Future<MmChannel> convertGroupToPrivate({
+    required String channelId,
+    required String teamId,
+    required String name,
+    required String displayName,
+  }) async {
+    return MmChannel.fromJson(
+      await _post('/api/v4/channels/$channelId/convert', {
+        'team_id': teamId,
+        'name': name,
+        'display_name': displayName,
+      }),
+    );
+  }
+
+  Future<List<MmCustomEmoji>> listEmoji() async {
+    try {
+      final data = await _getList('/api/v4/emoji', query: {'per_page': 200});
+      return data.map(MmCustomEmoji.fromJson).toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<MmCustomEmoji> createEmoji({
+    required String name,
+    required String path,
+  }) async {
+    final form = FormData();
+    form.fields.add(MapEntry('emoji', '{"name":"$name"}'));
+    form.files.add(
+      MapEntry('image', await MultipartFile.fromFile(path, filename: name)),
+    );
+    final response = await dio.post<Map<String, dynamic>>(
+      '/api/v4/emoji',
+      data: form,
+    );
+    return MmCustomEmoji.fromJson(response.data ?? const {});
+  }
+
+  Future<Map<String, dynamic>> executeCommand({
+    required String channelId,
+    required String command,
+    String teamId = '',
+  }) async {
+    return _post('/api/v4/commands/execute', {
+      'channel_id': channelId,
+      'command': command,
+      if (teamId.isNotEmpty) 'team_id': teamId,
+    });
+  }
+
+  Future<List<MmSlashCommand>> listCommands(String teamId) async {
+    try {
+      final data = await _getList(
+        '/api/v4/commands',
+        query: {'team_id': teamId},
+      );
+      return data.map(MmSlashCommand.fromJson).toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<List<MmUser>> autocompleteUsers(String term, {String? teamId}) async {
+    final data = await _get(
+      '/api/v4/users/autocomplete',
+      query: {'name': term, 'team_id': ?teamId, 'limit': 20},
+    );
+    final users = data['users'];
+    if (users is! List) return const [];
+    return users
+        .whereType<Map>()
+        .map((e) => MmUser.fromJson(Map<String, dynamic>.from(e)))
+        .toList();
+  }
+
+  Future<List<MmChannel>> autocompleteChannels({
+    required String teamId,
+    required String name,
+  }) async {
+    final data = await _getList(
+      '/api/v4/teams/$teamId/channels/autocomplete',
+      query: {'name': name},
+    );
+    return data.map(MmChannel.fromJson).toList();
+  }
+
+  Future<void> updateStatus({
+    required String userId,
+    required String status,
+    int dndEndTime = 0,
+  }) async {
+    await _put('/api/v4/users/$userId/status', {
+      'user_id': userId,
+      'status': status,
+      if (dndEndTime > 0) 'dnd_end_time': dndEndTime,
+    });
+  }
+
+  Future<void> updateCustomStatus({
+    required String userId,
+    required String emoji,
+    required String text,
+    int expiresAt = 0,
+  }) async {
+    await _put('/api/v4/users/$userId/status/custom', {
+      'emoji': emoji,
+      'text': text,
+      if (expiresAt > 0) 'expires_at': expiresAt,
+    });
+  }
+
+  Future<void> clearCustomStatus(String userId) async {
+    await dio.delete('/api/v4/users/$userId/status/custom');
+  }
+
+  Future<MmUser> patchUser({
+    required String userId,
+    String? firstName,
+    String? lastName,
+    String? nickname,
+    String? position,
+    String? username,
+  }) async {
+    return MmUser.fromJson(
+      await _put('/api/v4/users/$userId/patch', {
+        'first_name': ?firstName,
+        'last_name': ?lastName,
+        'nickname': ?nickname,
+        'position': ?position,
+        'username': ?username,
+      }),
+    );
+  }
+
+  Future<void> uploadProfileImage({
+    required String userId,
+    required String path,
+  }) async {
+    final form = FormData();
+    form.files.add(
+      MapEntry('image', await MultipartFile.fromFile(path, filename: 'avatar')),
+    );
+    await dio.post('/api/v4/users/$userId/image', data: form);
+  }
+
+  Future<SearchResults> searchFiles({
+    required String teamId,
+    required String terms,
+  }) async {
+    try {
+      final data = await _post('/api/v4/teams/$teamId/files/search', {
+        'terms': terms,
+        'is_or_search': false,
+      });
+      final infos = data['file_infos'];
+      final files = <MmFileInfo>[];
+      if (infos is Map) {
+        files.addAll(
+          infos.values.whereType<Map>().map(
+            (e) => MmFileInfo.fromJson(Map<String, dynamic>.from(e)),
+          ),
+        );
+      } else if (infos is List) {
+        files.addAll(
+          infos.whereType<Map>().map(
+            (e) => MmFileInfo.fromJson(Map<String, dynamic>.from(e)),
+          ),
+        );
+      }
+      return SearchResults(files: files);
+    } catch (_) {
+      return const SearchResults();
+    }
+  }
+
+  Future<List<MmScheduledPost>> scheduledPosts(String teamId) async {
+    try {
+      final data = await _getList('/api/v4/posts/scheduled/$teamId');
+      return data.map(MmScheduledPost.fromJson).toList();
+    } catch (_) {
+      try {
+        final raw = await _get('/api/v4/posts/scheduled/$teamId');
+        final list = raw['scheduled_posts'] ?? raw['order'];
+        if (list is List) {
+          return list
+              .whereType<Map>()
+              .map(
+                (e) => MmScheduledPost.fromJson(Map<String, dynamic>.from(e)),
+              )
+              .toList();
+        }
+      } catch (_) {}
+      return const [];
+    }
+  }
+
+  Future<MmScheduledPost> createScheduledPost({
+    required String channelId,
+    required String message,
+    required int scheduledAt,
+    List<String> fileIds = const [],
+    String? rootId,
+  }) async {
+    return MmScheduledPost.fromJson(
+      await _post('/api/v4/posts/scheduled', {
+        'channel_id': channelId,
+        'message': message,
+        'scheduled_at': scheduledAt,
+        if (fileIds.isNotEmpty) 'file_ids': fileIds,
+        if (rootId != null && rootId.isNotEmpty) 'root_id': rootId,
+      }),
+    );
+  }
+
+  Future<void> deleteScheduledPost(String id) async {
+    await dio.delete('/api/v4/posts/scheduled/$id');
+  }
+
+  Future<void> upsertDraft({
+    required String userId,
+    required String channelId,
+    required String message,
+    String rootId = '',
+    List<String> fileIds = const [],
+  }) async {
+    try {
+      await _put('/api/v4/users/$userId/channels/$channelId/drafts', {
+        'create_at': DateTime.now().millisecondsSinceEpoch,
+        'update_at': DateTime.now().millisecondsSinceEpoch,
+        'user_id': userId,
+        'channel_id': channelId,
+        'message': message,
+        'root_id': rootId,
+        'file_ids': fileIds,
+      });
+    } catch (_) {}
   }
 
   Future<Map<String, dynamic>> _get(

@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:file_picker/file_picker.dart';
+import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,8 +11,12 @@ import '../../core/local_time.dart';
 import '../../core/theme/parley_palette.dart';
 import '../../models/models.dart';
 import '../../state/providers.dart';
+import '../../widgets/auth_image.dart';
+import '../../widgets/emoji_picker.dart';
 import '../../widgets/hover.dart';
 import '../../widgets/parley_icon.dart';
+import 'attach.dart';
+import 'suggest.dart';
 
 class Composer extends ConsumerStatefulWidget {
   const Composer({super.key, this.rootId, this.placeholder});
@@ -28,6 +32,9 @@ class _ComposerState extends ConsumerState<Composer> {
   final _controller = TextEditingController();
   final _focus = FocusNode();
   Timer? _clock;
+  bool _dragging = false;
+  String? _suggestKind;
+  String _suggestQuery = '';
 
   @override
   void initState() {
@@ -37,45 +44,76 @@ class _ComposerState extends ConsumerState<Composer> {
     });
     _restoreDraft();
     _controller.addListener(_persistDraft);
-    _focus.onKeyEvent = (node, event) {
-      if (event is! KeyDownEvent) return KeyEventResult.ignored;
-      final editing = ref.read(composerControllerProvider).editingPostId;
-      if (event.logicalKey == LogicalKeyboardKey.escape && editing != null) {
-        ref.read(workspaceCoordinatorProvider).cancelEdit();
-        return KeyEventResult.handled;
-      }
-      if (event.logicalKey == LogicalKeyboardKey.arrowUp &&
-          HardwareKeyboard.instance.isMetaPressed &&
-          _controller.text.trim().isEmpty &&
-          editing == null) {
-        final notifier = ref.read(workspaceCoordinatorProvider);
-        if (widget.rootId == null || widget.rootId!.isEmpty) {
-          notifier.startEditLast();
-        } else {
-          final me = ref.read(authControllerProvider).session?.user.id;
-          final posts = ref.read(threadsControllerProvider).threadPosts;
-          for (final post in posts.reversed) {
-            if (me == null || post.userId != me) continue;
-            if (post.isSystem || post.isFailed || post.isDeleted) continue;
-            notifier.startEdit(post.id);
-            break;
-          }
+    _focus.onKeyEvent = _onKey;
+  }
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    final keys = HardwareKeyboard.instance;
+    final composer = ref.read(composerControllerProvider);
+    final editing = composer.editingPostId;
+    final empty = _controller.text.trim().isEmpty;
+    if (event.logicalKey == LogicalKeyboardKey.escape && editing != null) {
+      ref.read(workspaceCoordinatorProvider).cancelEdit();
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.keyU && keys.isMetaPressed) {
+      unawaited(_attach());
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.keyV && keys.isMetaPressed) {
+      unawaited(_paste());
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.keyB && keys.isMetaPressed) {
+      _wrap('**');
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.keyI && keys.isMetaPressed) {
+      _wrap('_');
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.keyK &&
+        keys.isMetaPressed &&
+        keys.isAltPressed) {
+      _insertLink();
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.arrowUp &&
+        empty &&
+        editing == null &&
+        !keys.isMetaPressed &&
+        !keys.isAltPressed) {
+      final notifier = ref.read(workspaceCoordinatorProvider);
+      if (keys.isShiftPressed) {
+        notifier.startReplyLast();
+      } else if (widget.rootId == null || widget.rootId!.isEmpty) {
+        notifier.startEditLast();
+      } else {
+        final me = ref.read(authControllerProvider).session?.user.id;
+        final posts = ref.read(threadsControllerProvider).threadPosts;
+        for (final post in posts.reversed) {
+          if (me == null || post.userId != me) continue;
+          if (post.isSystem || post.isFailed || post.isDeleted) continue;
+          notifier.startEdit(post.id);
+          break;
         }
-        return KeyEventResult.handled;
       }
-      if (event.logicalKey == LogicalKeyboardKey.enter &&
-          !HardwareKeyboard.instance.isShiftPressed) {
-        _send();
-        return KeyEventResult.handled;
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.enter && !keys.isShiftPressed) {
+      final sendOnCtrl = ref.read(chromeControllerProvider).sendOnCtrlEnter;
+      if (sendOnCtrl && !keys.isMetaPressed && !keys.isControlPressed) {
+        return KeyEventResult.ignored;
       }
-      return KeyEventResult.ignored;
-    };
+      _send();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
   }
 
   bool _ownsEdit(MmPost post) {
-    if (widget.rootId == null || widget.rootId!.isEmpty) {
-      return post.isRoot;
-    }
+    if (widget.rootId == null || widget.rootId!.isEmpty) return post.isRoot;
     return post.rootId == widget.rootId;
   }
 
@@ -115,6 +153,7 @@ class _ComposerState extends ConsumerState<Composer> {
   }
 
   Future<void> _persistDraft() async {
+    _updateSuggest();
     final composer = ref.read(composerControllerProvider);
     final editing = _postForEdit(composer.editingPostId);
     if (editing != null && _ownsEdit(editing)) return;
@@ -123,10 +162,38 @@ class _ComposerState extends ConsumerState<Composer> {
     final key = widget.rootId == null ? channel : '$channel:${widget.rootId}';
     final had = composer.drafts.containsKey(key);
     await ref.read(sessionStoreProvider).saveDraft(key, _controller.text);
+    unawaited(
+      ref
+          .read(workspaceCoordinatorProvider)
+          .persistServerDraft(
+            channelId: channel,
+            message: _controller.text,
+            rootId: widget.rootId ?? '',
+          ),
+    );
     final empty = _controller.text.trim().isEmpty;
     if (had == empty) {
       await ref.read(workspaceCoordinatorProvider).refreshDrafts();
     }
+  }
+
+  void _updateSuggest() {
+    final text = _controller.text;
+    final sel = _controller.selection.baseOffset;
+    if (sel < 0 || sel > text.length) {
+      if (_suggestKind != null) setState(() => _suggestKind = null);
+      return;
+    }
+    final before = text.substring(0, sel);
+    final match = RegExp(r'(^|\s)([@#:/])(\S*)$').firstMatch(before);
+    if (match == null) {
+      if (_suggestKind != null) setState(() => _suggestKind = null);
+      return;
+    }
+    setState(() {
+      _suggestKind = match.group(2);
+      _suggestQuery = match.group(3) ?? '';
+    });
   }
 
   @override
@@ -151,7 +218,26 @@ class _ComposerState extends ConsumerState<Composer> {
     if (text.trim().isEmpty && composer.pendingFor(widget.rootId).isEmpty) {
       return;
     }
+    if (text.startsWith('/') && !text.contains('\n')) {
+      _controller.clear();
+      unawaited(
+        ref.read(workspaceCoordinatorProvider).executeSlash(text.trim()),
+      );
+      return;
+    }
     _controller.clear();
+    if (composer.scheduledAt != null) {
+      unawaited(
+        ref
+            .read(workspaceCoordinatorProvider)
+            .scheduleCurrent(
+              message: text,
+              scheduledAt: composer.scheduledAt!,
+              rootId: widget.rootId,
+            ),
+      );
+      return;
+    }
     unawaited(
       ref
           .read(workspaceCoordinatorProvider)
@@ -171,9 +257,135 @@ class _ComposerState extends ConsumerState<Composer> {
     _controller.value = TextEditingValue(
       text: text.replaceRange(sel.start, sel.end, '$left$inner$end'),
       selection: TextSelection.collapsed(
-        offset: sel.start + left.length + inner.length + end.length,
+        offset: sel.start + left.length + inner.length,
       ),
     );
+    _focus.requestFocus();
+  }
+
+  void _insertLink() {
+    final sel = _controller.selection;
+    final inner = sel.isValid
+        ? _controller.text.substring(sel.start, sel.end)
+        : '';
+    if (inner.isEmpty) {
+      _wrap('[link', '](url)');
+    } else {
+      _wrap('[', '](url)');
+    }
+  }
+
+  void _insertEmoji(EmojiChoice emoji) {
+    final sel = _controller.selection;
+    final insert = emoji.glyph;
+    if (!sel.isValid) {
+      _controller.text = '${_controller.text}$insert';
+    } else {
+      _controller.value = TextEditingValue(
+        text: _controller.text.replaceRange(sel.start, sel.end, insert),
+        selection: TextSelection.collapsed(offset: sel.start + insert.length),
+      );
+    }
+    _focus.requestFocus();
+  }
+
+  void _replaceTrigger(String replacement) {
+    final text = _controller.text;
+    final sel = _controller.selection.baseOffset;
+    final before = text.substring(0, sel);
+    final match = RegExp(r'([@#:/])(\S*)$').firstMatch(before);
+    if (match == null) {
+      _wrap(replacement);
+      return;
+    }
+    final start = match.start;
+    _controller.value = TextEditingValue(
+      text: text.replaceRange(start, sel, replacement),
+      selection: TextSelection.collapsed(offset: start + replacement.length),
+    );
+    setState(() => _suggestKind = null);
+    _focus.requestFocus();
+  }
+
+  Future<void> _attach() async {
+    try {
+      final files = await pickComposerFiles();
+      if (files.isEmpty) return;
+      await ref
+          .read(workspaceCoordinatorProvider)
+          .attachFiles(files, rootId: widget.rootId);
+    } catch (error) {
+      ref.read(workspaceCoordinatorProvider);
+      ref
+          .read(chromeControllerProvider.notifier)
+          .update((s) => s.copyWith(error: '$error'));
+    }
+  }
+
+  Future<void> _drop(List<String> paths) async {
+    final files = await filesFromDropPaths(paths);
+    if (files.isEmpty) return;
+    await ref
+        .read(workspaceCoordinatorProvider)
+        .attachFiles(files, rootId: widget.rootId);
+  }
+
+  Future<void> _paste() async {
+    final files = await filesFromClipboard();
+    if (files.isNotEmpty) {
+      await ref
+          .read(workspaceCoordinatorProvider)
+          .attachFiles(files, rootId: widget.rootId);
+      return;
+    }
+    if (!mounted) return;
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final text = data?.text;
+    if (text == null || text.isEmpty || !mounted) return;
+    final sel = _controller.selection;
+    if (!sel.isValid) {
+      _controller.text = '${_controller.text}$text';
+      return;
+    }
+    _controller.value = TextEditingValue(
+      text: _controller.text.replaceRange(sel.start, sel.end, text),
+      selection: TextSelection.collapsed(offset: sel.start + text.length),
+    );
+  }
+
+  Future<void> _pickEmoji() async {
+    final custom = [
+      for (final emoji in ref.read(chromeControllerProvider).customEmoji)
+        EmojiChoice(name: emoji.name, glyph: ':${emoji.name}:'),
+    ];
+    final choice = await showEmojiPicker(context: context, custom: custom);
+    if (choice != null) _insertEmoji(choice);
+  }
+
+  Future<void> _schedule() async {
+    final now = DateTime.now();
+    final date = await showDatePicker(
+      context: context,
+      firstDate: now,
+      lastDate: now.add(const Duration(days: 90)),
+      initialDate: now.add(const Duration(hours: 1)),
+    );
+    if (date == null || !mounted) return;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(now.add(const Duration(hours: 1))),
+    );
+    if (time == null) return;
+    final at = DateTime(
+      date.year,
+      date.month,
+      date.day,
+      time.hour,
+      time.minute,
+    );
+    ref
+        .read(workspaceCoordinatorProvider)
+        .setScheduledAt(at.millisecondsSinceEpoch);
   }
 
   @override
@@ -194,6 +406,7 @@ class _ComposerState extends ConsumerState<Composer> {
     final colors = context.colors;
     final session = ref.watch(sessionControllerProvider);
     final composer = ref.watch(composerControllerProvider);
+    final chrome = ref.watch(chromeControllerProvider);
     final channel = session.selectedChannel;
     final me = ref.watch(authControllerProvider).session?.user.id;
     final peer = widget.rootId == null
@@ -221,224 +434,313 @@ class _ComposerState extends ConsumerState<Composer> {
     final theirTime = noteToSelf ? null : nowInTimeZone(peer?.timezone.iana);
     final editing = _postForEdit(composer.editingPostId);
     final editingHere = editing != null && _ownsEdit(editing);
+    final afterHours =
+        theirTime != null && (theirTime.hour >= 22 || theirTime.hour < 6);
+    final dnd = peer != null && session.statuses[peer.id] == 'dnd';
 
-    if (widget.rootId != null) {
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(14, 8, 14, 18),
-        child: Column(
-          children: [
-            if (editingHere)
-              _EditingBanner(
-                onCancel: () {
-                  ref.read(workspaceCoordinatorProvider).cancelEdit();
-                },
-              ),
-            Container(
-              padding: const EdgeInsets.fromLTRB(13, 11, 13, 11),
-              decoration: BoxDecoration(
-                color: colors.composer,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: colors.composerBorder),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _controller,
-                      focusNode: _focus,
-                      minLines: 1,
-                      maxLines: 4,
-                      style: TextStyle(
-                        fontFamily: colors.typography.ui,
-                        fontSize: 14,
-                        height: 1,
-                        color: colors.text,
-                      ),
-                      onChanged: (_) => ref
-                          .read(workspaceCoordinatorProvider)
-                          .typingInComposer(parentId: widget.rootId ?? ''),
-                      decoration: InputDecoration(
-                        hintText: placeholder,
-                        hintStyle: TextStyle(
-                          color: colors.textMuted,
-                          fontSize: 14,
-                          height: 1,
-                        ),
-                        border: InputBorder.none,
-                        isDense: true,
-                        contentPadding: EdgeInsets.zero,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  _SendButton(
-                    onTap: _send,
-                    compact: true,
-                    editing: editingHere,
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 9),
-            Row(
+    final body = Column(
+      children: [
+        if (editingHere)
+          _EditingBanner(
+            onCancel: () => ref.read(workspaceCoordinatorProvider).cancelEdit(),
+          ),
+        if (peer != null && theirTime != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Row(
               children: [
-                _MiniSwitch(
-                  value: composer.alsoSendToChannel,
-                  onChanged: (v) =>
-                      ref.read(workspaceCoordinatorProvider).setAlsoSend(v),
+                ParleyIcon(
+                  ParleyIconName.clock,
+                  size: 12,
+                  color: colors.textMuted,
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 9),
                 Expanded(
                   child: Text(
-                    'Also send to ${_alsoSendLabel(session, channel, me)}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontFamily: colors.typography.ui,
-                      fontSize: 11,
-                      height: 1,
-                      color: colors.textMuted,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      );
-    }
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
-      child: Column(
-        children: [
-          if (editingHere)
-            _EditingBanner(
-              onCancel: () {
-                ref.read(workspaceCoordinatorProvider).cancelEdit();
-              },
-            ),
-          if (peer != null && theirTime != null)
-            Padding(
-              padding: const EdgeInsets.only(left: 0, bottom: 6),
-              child: Row(
-                children: [
-                  ParleyIcon(
-                    ParleyIconName.clock,
-                    size: 12,
-                    color: colors.textMuted,
-                  ),
-                  const SizedBox(width: 9),
-                  Text(
-                    'The time for ${peer.shortName} is ${DateFormat('h:mm a').format(theirTime)}',
+                    afterHours || dnd
+                        ? '${peer.shortName} is ${dnd ? 'on DND' : 'outside working hours'} · local ${DateFormat('h:mm a').format(theirTime)}'
+                        : 'The time for ${peer.shortName} is ${DateFormat(chrome.clock24 ? 'HH:mm' : 'h:mm a').format(theirTime)}',
                     style: TextStyle(
                       fontFamily: colors.typography.ui,
                       fontSize: 12,
                       height: 1,
-                      color: colors.textMuted,
+                      color: dnd || afterHours
+                          ? colors.alert
+                          : colors.textMuted,
                     ),
-                  ),
-                ],
-              ),
-            ),
-          if (composer.pendingFor(widget.rootId).isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Wrap(
-                  spacing: 10,
-                  children: [
-                    for (final file in composer.pendingFor(widget.rootId))
-                      _PendingTile(
-                        name: file.name,
-                        size: file.prettySize,
-                        onRemove: () => ref
-                            .read(workspaceCoordinatorProvider)
-                            .removePendingFile(file.id),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          Container(
-            decoration: BoxDecoration(
-              color: colors.composer,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: colors.composerBorder),
-            ),
-            child: Column(
-              children: [
-                TextField(
-                  controller: _controller,
-                  focusNode: _focus,
-                  minLines: 1,
-                  maxLines: 8,
-                  style: TextStyle(
-                    fontFamily: colors.typography.ui,
-                    fontSize: 14,
-                    height: 1.5,
-                    color: colors.text,
-                  ),
-                  onChanged: (_) => ref
-                      .read(workspaceCoordinatorProvider)
-                      .typingInComposer(parentId: widget.rootId ?? ''),
-                  decoration: InputDecoration(
-                    hintText: placeholder,
-                    hintStyle: TextStyle(color: colors.textMuted),
-                    border: InputBorder.none,
-                    contentPadding: const EdgeInsets.fromLTRB(14, 12, 14, 4),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 4, 10, 9),
-                  child: Row(
-                    children: [
-                      _tool(
-                        colors,
-                        'B',
-                        () => _wrap('**'),
-                        weight: FontWeight.w700,
-                      ),
-                      _tool(
-                        colors,
-                        'I',
-                        () => _wrap('_'),
-                        italic: true,
-                        size: 15,
-                      ),
-                      _tool(colors, 'S', () => _wrap('~~'), strike: true),
-                      _divider(colors),
-                      _iconTool(ParleyIconName.attach, _attach),
-                      _tool(
-                        colors,
-                        '</>',
-                        () => _wrap('```\n', '\n```'),
-                        mono: true,
-                        size: 12,
-                      ),
-                      _iconTool(ParleyIconName.quote, () => _wrap('> ')),
-                      _iconTool(ParleyIconName.list, () => _wrap('- ')),
-                      _divider(colors),
-                      _tool(colors, '@', () => _wrap('@', ' ')),
-                      _tool(colors, '#', () {
-                        final name = channel?.name;
-                        if (name == null || name.isEmpty) {
-                          _wrap('#', ' ');
-                          return;
-                        }
-                        _wrap('#$name', ' ');
-                      }),
-                      _iconTool(ParleyIconName.smile, () => _wrap(':', ':')),
-                      const Spacer(),
-                      _SendButton(onTap: _send, editing: editingHere),
-                    ],
                   ),
                 ),
               ],
             ),
           ),
-        ],
+        if (composer.pendingFor(widget.rootId).isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Wrap(
+                spacing: 10,
+                children: [
+                  for (final file in composer.pendingFor(widget.rootId))
+                    _PendingTile(
+                      file: file,
+                      onRemove: () => ref
+                          .read(workspaceCoordinatorProvider)
+                          .removePendingFile(file.id),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        if (composer.scheduledAt != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Row(
+              children: [
+                Text(
+                  'Scheduled ${DateFormat('MMM d, h:mm a').format(DateTime.fromMillisecondsSinceEpoch(composer.scheduledAt!))}',
+                  style: TextStyle(
+                    fontFamily: colors.typography.ui,
+                    fontSize: 12,
+                    color: colors.accent,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                GestureDetector(
+                  onTap: () => ref
+                      .read(workspaceCoordinatorProvider)
+                      .setScheduledAt(null),
+                  child: Text(
+                    'Clear',
+                    style: TextStyle(
+                      fontFamily: colors.typography.ui,
+                      fontSize: 12,
+                      color: colors.textMuted,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Container(
+              decoration: BoxDecoration(
+                color: colors.composer,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: _dragging ? colors.accent : colors.composerBorder,
+                ),
+              ),
+              child: Column(
+                children: [
+                  TextField(
+                    controller: _controller,
+                    focusNode: _focus,
+                    minLines: 1,
+                    maxLines: widget.rootId == null ? 8 : 4,
+                    style: TextStyle(
+                      fontFamily: colors.typography.ui,
+                      fontSize: 14,
+                      height: 1.5,
+                      color: colors.text,
+                    ),
+                    onChanged: (_) => ref
+                        .read(workspaceCoordinatorProvider)
+                        .typingInComposer(parentId: widget.rootId ?? ''),
+                    decoration: InputDecoration(
+                      hintText: placeholder,
+                      hintStyle: TextStyle(color: colors.textMuted),
+                      border: InputBorder.none,
+                      contentPadding: const EdgeInsets.fromLTRB(14, 12, 14, 4),
+                    ),
+                  ),
+                  if (widget.rootId == null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(10, 4, 10, 9),
+                      child: Row(
+                        children: [
+                          _tool(
+                            colors,
+                            'B',
+                            () => _wrap('**'),
+                            weight: FontWeight.w700,
+                          ),
+                          _tool(
+                            colors,
+                            'I',
+                            () => _wrap('_'),
+                            italic: true,
+                            size: 15,
+                          ),
+                          _tool(colors, 'S', () => _wrap('~~'), strike: true),
+                          _iconTool(
+                            ParleyIconName.heading,
+                            () => _wrap('### '),
+                          ),
+                          _iconTool(ParleyIconName.link, _insertLink),
+                          _divider(colors),
+                          _iconTool(
+                            ParleyIconName.attach,
+                            () => unawaited(_attach()),
+                          ),
+                          _tool(
+                            colors,
+                            '</>',
+                            () => _wrap('```\n', '\n```'),
+                            mono: true,
+                            size: 12,
+                          ),
+                          _iconTool(ParleyIconName.quote, () => _wrap('> ')),
+                          _iconTool(ParleyIconName.list, () => _wrap('- ')),
+                          _iconTool(
+                            ParleyIconName.numbered,
+                            () => _wrap('1. '),
+                          ),
+                          _divider(colors),
+                          _iconTool(ParleyIconName.at, () => _wrap('@', ' ')),
+                          _iconTool(ParleyIconName.hash, () => _wrap('#', ' ')),
+                          _iconTool(
+                            ParleyIconName.smile,
+                            () => unawaited(_pickEmoji()),
+                          ),
+                          _iconTool(ParleyIconName.clock, _schedule),
+                          HoverIcon(
+                            icon: ParleyIconName.bell,
+                            tooltip: composer.priority == 'urgent'
+                                ? 'Urgent'
+                                : 'Priority',
+                            size: 28,
+                            active: composer.priority != null,
+                            onTap: () => ref
+                                .read(workspaceCoordinatorProvider)
+                                .setPriority(
+                                  composer.priority == null ? 'urgent' : null,
+                                  requestedAck: composer.priority == null,
+                                ),
+                          ),
+                          const Spacer(),
+                          _SendButton(onTap: _send, editing: editingHere),
+                        ],
+                      ),
+                    )
+                  else
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                      child: Row(
+                        children: [
+                          _iconTool(
+                            ParleyIconName.attach,
+                            () => unawaited(_attach()),
+                          ),
+                          _iconTool(
+                            ParleyIconName.smile,
+                            () => unawaited(_pickEmoji()),
+                          ),
+                          const Spacer(),
+                          _SendButton(
+                            onTap: _send,
+                            compact: true,
+                            editing: editingHere,
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            if (_dragging)
+              Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: colors.accent.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Center(
+                    child: Text(
+                      'Drop files to attach',
+                      style: TextStyle(
+                        fontFamily: colors.typography.ui,
+                        color: colors.accent,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            if (_suggestKind != null)
+              Positioned(
+                left: 8,
+                right: 8,
+                bottom: widget.rootId == null ? 48 : 44,
+                child: SuggestPanel(
+                  kind: _suggestKind!,
+                  query: _suggestQuery,
+                  onPick: _replaceTrigger,
+                ),
+              ),
+          ],
+        ),
+        if (widget.rootId != null) ...[
+          const SizedBox(height: 9),
+          Row(
+            children: [
+              _MiniSwitch(
+                value: composer.alsoSendToChannel,
+                onChanged: (v) =>
+                    ref.read(workspaceCoordinatorProvider).setAlsoSend(v),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Also send to ${_alsoSendLabel(session, channel, me)}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: colors.typography.ui,
+                    fontSize: 11,
+                    color: colors.textMuted,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ] else
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: GestureDetector(
+                onTap: () => ref
+                    .read(workspaceCoordinatorProvider)
+                    .setShortcutsOpen(true),
+                child: Text(
+                  'Formatting help',
+                  style: TextStyle(
+                    fontFamily: colors.typography.ui,
+                    fontSize: 11,
+                    color: colors.textFaint,
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+
+    return DropTarget(
+      onDragEntered: (_) => setState(() => _dragging = true),
+      onDragExited: (_) => setState(() => _dragging = false),
+      onDragDone: (details) {
+        setState(() => _dragging = false);
+        unawaited(_drop([for (final file in details.files) file.path]));
+      },
+      child: Padding(
+        padding: widget.rootId == null
+            ? const EdgeInsets.fromLTRB(18, 0, 18, 18)
+            : const EdgeInsets.fromLTRB(14, 8, 14, 18),
+        child: body,
       ),
     );
   }
@@ -500,64 +802,6 @@ class _ComposerState extends ConsumerState<Composer> {
         : channel.name;
     return '#$name';
   }
-
-  Future<void> _attach() async {
-    final result = await FilePicker.pickFiles();
-    if (result.isEmpty) return;
-    final files = [
-      for (final file in result)
-        if (file.path != null) (path: file.path!, name: file.name),
-    ];
-    if (files.isEmpty) return;
-    await ref
-        .read(workspaceCoordinatorProvider)
-        .attachFiles(files, rootId: widget.rootId);
-  }
-}
-
-class _MiniSwitch extends StatelessWidget {
-  const _MiniSwitch({required this.value, required this.onChanged});
-
-  final bool value;
-  final ValueChanged<bool> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return GestureDetector(
-      onTap: () => onChanged(!value),
-      child: SizedBox(
-        width: 26,
-        height: 14,
-        child: Stack(
-          children: [
-            Container(
-              decoration: BoxDecoration(
-                color: value ? colors.accentMuted : colors.wash,
-                borderRadius: BorderRadius.circular(8),
-              ),
-            ),
-            AnimatedAlign(
-              duration: const Duration(milliseconds: 90),
-              curve: Curves.easeOut,
-              alignment: value ? Alignment.centerRight : Alignment.centerLeft,
-              child: Padding(
-                padding: const EdgeInsets.all(2),
-                child: Container(
-                  width: 10,
-                  height: 10,
-                  decoration: BoxDecoration(
-                    color: value ? colors.accent : colors.textMuted,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 }
 
 class _ComposerTool extends StatefulWidget {
@@ -597,46 +841,49 @@ class _ComposerToolState extends State<_ComposerTool> {
   }
 }
 
-class _PendingTile extends StatelessWidget {
-  const _PendingTile({
-    required this.name,
-    required this.size,
-    required this.onRemove,
-  });
+class _PendingTile extends ConsumerWidget {
+  const _PendingTile({required this.file, required this.onRemove});
 
-  final String name;
-  final String size;
+  final MmFileInfo file;
   final VoidCallback onRemove;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
+    final session = ref.watch(authControllerProvider).session;
     return Container(
       width: 96,
       height: 96,
-      padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(
         color: colors.wash,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: colors.hairline),
       ),
+      clipBehavior: Clip.antiAlias,
       child: Stack(
+        fit: StackFit.expand,
         children: [
-          Center(
-            child: Text(
-              '$name\n$size',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontFamily: colors.typography.mono,
-                fontSize: 10,
-                height: 1.3,
-                color: colors.textMuted,
+          if (file.isImage && session != null && !session.demo)
+            AuthImage(url: session.fileUrl(file.id), width: 96, height: 96)
+          else
+            Center(
+              child: Padding(
+                padding: const EdgeInsets.all(8),
+                child: Text(
+                  '${file.name}\n${file.prettySize}',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: colors.typography.mono,
+                    fontSize: 10,
+                    height: 1.3,
+                    color: colors.textMuted,
+                  ),
+                ),
               ),
             ),
-          ),
           Positioned(
-            top: 0,
-            right: 0,
+            top: 4,
+            right: 4,
             child: GestureDetector(
               onTap: onRemove,
               child: Container(
@@ -695,6 +942,51 @@ class _EditingBanner extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _MiniSwitch extends StatelessWidget {
+  const _MiniSwitch({required this.value, required this.onChanged});
+
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return GestureDetector(
+      onTap: () => onChanged(!value),
+      child: SizedBox(
+        width: 26,
+        height: 14,
+        child: Stack(
+          children: [
+            Container(
+              decoration: BoxDecoration(
+                color: value ? colors.accentMuted : colors.wash,
+                borderRadius: BorderRadius.circular(8),
+              ),
+            ),
+            AnimatedAlign(
+              duration: const Duration(milliseconds: 90),
+              curve: Curves.easeOut,
+              alignment: value ? Alignment.centerRight : Alignment.centerLeft,
+              child: Padding(
+                padding: const EdgeInsets.all(2),
+                child: Container(
+                  width: 10,
+                  height: 10,
+                  decoration: BoxDecoration(
+                    color: value ? colors.accent : colors.textMuted,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

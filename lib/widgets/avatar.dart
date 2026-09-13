@@ -7,6 +7,8 @@ import '../state/providers.dart';
 import 'auth_image.dart';
 import 'channel_glyph.dart';
 import 'hover.dart';
+import 'parley_icon.dart';
+import 'popover.dart';
 
 class InitialsAvatar extends ConsumerWidget {
   const InitialsAvatar({
@@ -203,7 +205,7 @@ class SelfAvatarButton extends ConsumerWidget {
       sessionControllerProvider.select((s) => s.statuses[me.id]),
     );
     return PressScale(
-      onTap: () => ref.read(workspaceCoordinatorProvider).setSettingsOpen(true),
+      onTap: () => _selfMenu(context, ref),
       child: InitialsAvatar(
         user: me,
         size: 24,
@@ -213,4 +215,45 @@ class SelfAvatarButton extends ConsumerWidget {
       ),
     );
   }
+}
+
+Future<void> _selfMenu(BuildContext context, WidgetRef ref) {
+  return showParleyMenu(
+    context: context,
+    position: popoverRect(context),
+    children: [
+      for (final status in const ['online', 'away', 'dnd', 'offline'])
+        ParleyMenuRow(
+          item: ParleyMenuItem(
+            icon: ParleyIconName.check,
+            label: status,
+            onTap: () {
+              Navigator.pop(context);
+              ref.read(workspaceCoordinatorProvider).setOwnStatus(status);
+            },
+          ),
+        ),
+      const ParleyMenuDivider(),
+      ParleyMenuRow(
+        item: ParleyMenuItem(
+          icon: ParleyIconName.smile,
+          label: 'Custom status',
+          onTap: () {
+            Navigator.pop(context);
+            ref.read(workspaceCoordinatorProvider).setSettingsOpen(true);
+          },
+        ),
+      ),
+      ParleyMenuRow(
+        item: ParleyMenuItem(
+          icon: ParleyIconName.settings,
+          label: 'Settings',
+          onTap: () {
+            Navigator.pop(context);
+            ref.read(workspaceCoordinatorProvider).setSettingsOpen(true);
+          },
+        ),
+      ),
+    ],
+  );
 }

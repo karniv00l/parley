@@ -150,13 +150,13 @@ class ParleyMenuDivider extends StatelessWidget {
   }
 }
 
-Future<void> showParleyPopover({
+Future<T?> showParleyPopover<T>({
   required BuildContext context,
   required RelativeRect position,
   required Widget child,
   double width = ParleySpacing.popover,
 }) {
-  return showGeneralDialog(
+  return showGeneralDialog<T>(
     context: context,
     barrierLabel: 'parley-popover',
     barrierDismissible: true,

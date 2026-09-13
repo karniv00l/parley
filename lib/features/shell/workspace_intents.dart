@@ -8,9 +8,43 @@ class OpenFindIntent extends Intent {
   const OpenFindIntent();
 }
 
+class OpenSettingsIntent extends Intent {
+  const OpenSettingsIntent();
+}
+
+class OpenMentionsIntent extends Intent {
+  const OpenMentionsIntent();
+}
+
+class OpenDmsIntent extends Intent {
+  const OpenDmsIntent();
+}
+
+class OpenChannelInfoIntent extends Intent {
+  const OpenChannelInfoIntent();
+}
+
+class ToggleThreadIntent extends Intent {
+  const ToggleThreadIntent();
+}
+
+class OpenShortcutsIntent extends Intent {
+  const OpenShortcutsIntent();
+}
+
+class UploadFileIntent extends Intent {
+  const UploadFileIntent();
+}
+
 class MoveSidebarIntent extends Intent {
   const MoveSidebarIntent(this.delta);
   final int delta;
+}
+
+class MoveUnreadIntent extends Intent {
+  const MoveUnreadIntent(this.delta, {this.mentionsOnly = false});
+  final int delta;
+  final bool mentionsOnly;
 }
 
 class JumpIndexIntent extends Intent {

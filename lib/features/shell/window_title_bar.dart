@@ -10,6 +10,7 @@ import '../../widgets/hover.dart';
 import '../../widgets/parley_icon.dart';
 import '../../widgets/popover.dart';
 import '../../widgets/unread_badge.dart';
+import '../channels/channel_sheets.dart';
 import 'post_list_overlay.dart';
 
 class WindowTitleBar extends ConsumerWidget {
@@ -455,23 +456,35 @@ Future<void> _openTeamMenu(BuildContext context, WidgetRef ref) async {
           ),
         ),
       if (session.teams.length > 1) const ParleyMenuDivider(),
-      const ParleyMenuRow(
+      ParleyMenuRow(
         item: ParleyMenuItem(
           icon: ParleyIconName.invite,
           label: 'Invite people',
           subtitle: 'Add or invite people to the team',
+          onTap: () {
+            Navigator.of(context).pop();
+            showInvitePeople(context, ref);
+          },
         ),
       ),
-      const ParleyMenuRow(
+      ParleyMenuRow(
         item: ParleyMenuItem(
           icon: ParleyIconName.settings,
           label: 'Team settings',
+          onTap: () {
+            Navigator.of(context).pop();
+            showTeamSettings(context, ref);
+          },
         ),
       ),
-      const ParleyMenuRow(
+      ParleyMenuRow(
         item: ParleyMenuItem(
           icon: ParleyIconName.members,
           label: 'Manage members',
+          onTap: () {
+            Navigator.of(context).pop();
+            showTeamMembers(context, ref);
+          },
         ),
       ),
     ],

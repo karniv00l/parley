@@ -4,11 +4,14 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/parley_palette.dart';
+import '../../features/channels/channel_sheets.dart';
 import '../../features/composer/composer.dart';
 import '../../features/messages/message_timeline.dart';
 import '../../features/search/find_overlay.dart';
 import '../../features/search/search_overlay.dart';
 import '../../features/settings/settings_panel.dart';
+import '../../features/settings/shortcuts_overlay.dart';
+import '../../features/shell/post_list_overlay.dart';
 import '../../features/threads/thread_pane.dart';
 import '../../features/threads/threads_inbox.dart';
 import '../../state/providers.dart';
@@ -35,9 +38,19 @@ class AppShell extends ConsumerWidget {
     );
     final threadsOpen = chrome.rail == RailSection.threads;
     final coordinator = ref.read(workspaceCoordinatorProvider);
+    final infoChannel = chrome.infoChannelId == null
+        ? null
+        : ref
+              .watch(sessionControllerProvider)
+              .channels
+              .where((c) => c.id == chrome.infoChannelId)
+              .firstOrNull;
 
     void ifNav(VoidCallback action) {
-      if (chrome.searchOpen || chrome.settingsOpen || chrome.findOpen) {
+      if (chrome.searchOpen ||
+          chrome.settingsOpen ||
+          chrome.findOpen ||
+          chrome.shortcutsOpen) {
         return;
       }
       if (_textInputFocused()) return;
@@ -45,42 +58,74 @@ class AppShell extends ConsumerWidget {
     }
 
     return Shortcuts(
-      shortcuts: const {
-        SingleActivator(LogicalKeyboardKey.keyK, meta: true):
-            OpenSearchIntent(),
-        SingleActivator(LogicalKeyboardKey.keyF, meta: true): OpenFindIntent(),
-        SingleActivator(LogicalKeyboardKey.escape): DismissIntent(),
-        SingleActivator(LogicalKeyboardKey.keyJ): MoveSidebarIntent(1),
-        SingleActivator(LogicalKeyboardKey.arrowDown): MoveSidebarIntent(1),
-        SingleActivator(LogicalKeyboardKey.keyK): MoveSidebarIntent(-1),
-        SingleActivator(LogicalKeyboardKey.arrowUp): MoveSidebarIntent(-1),
-        SingleActivator(LogicalKeyboardKey.digit1, meta: true): JumpIndexIntent(
-          0,
-        ),
-        SingleActivator(LogicalKeyboardKey.digit2, meta: true): JumpIndexIntent(
+      shortcuts: {
+        const SingleActivator(LogicalKeyboardKey.keyK, meta: true):
+            const OpenSearchIntent(),
+        const SingleActivator(LogicalKeyboardKey.keyF, meta: true):
+            const OpenFindIntent(),
+        const SingleActivator(LogicalKeyboardKey.escape): const DismissIntent(),
+        const SingleActivator(LogicalKeyboardKey.keyJ): const MoveSidebarIntent(
           1,
         ),
-        SingleActivator(LogicalKeyboardKey.digit3, meta: true): JumpIndexIntent(
-          2,
+        const SingleActivator(LogicalKeyboardKey.arrowDown):
+            const MoveSidebarIntent(1),
+        const SingleActivator(LogicalKeyboardKey.keyK): const MoveSidebarIntent(
+          -1,
         ),
-        SingleActivator(LogicalKeyboardKey.digit4, meta: true): JumpIndexIntent(
-          3,
+        const SingleActivator(LogicalKeyboardKey.arrowUp):
+            const MoveSidebarIntent(-1),
+        const SingleActivator(LogicalKeyboardKey.arrowUp, alt: true):
+            const MoveUnreadIntent(-1),
+        const SingleActivator(LogicalKeyboardKey.arrowDown, alt: true):
+            const MoveUnreadIntent(1),
+        const SingleActivator(
+          LogicalKeyboardKey.arrowUp,
+          alt: true,
+          shift: true,
+        ): const MoveUnreadIntent(
+          -1,
+          mentionsOnly: true,
         ),
-        SingleActivator(LogicalKeyboardKey.digit5, meta: true): JumpIndexIntent(
-          4,
+        const SingleActivator(
+          LogicalKeyboardKey.arrowDown,
+          alt: true,
+          shift: true,
+        ): const MoveUnreadIntent(
+          1,
+          mentionsOnly: true,
         ),
-        SingleActivator(LogicalKeyboardKey.digit6, meta: true): JumpIndexIntent(
-          5,
-        ),
-        SingleActivator(LogicalKeyboardKey.digit7, meta: true): JumpIndexIntent(
-          6,
-        ),
-        SingleActivator(LogicalKeyboardKey.digit8, meta: true): JumpIndexIntent(
-          7,
-        ),
-        SingleActivator(LogicalKeyboardKey.digit9, meta: true): JumpIndexIntent(
-          8,
-        ),
+        const SingleActivator(LogicalKeyboardKey.keyA, meta: true, shift: true):
+            const OpenSettingsIntent(),
+        const SingleActivator(LogicalKeyboardKey.keyM, meta: true, shift: true):
+            const OpenMentionsIntent(),
+        const SingleActivator(LogicalKeyboardKey.keyK, meta: true, shift: true):
+            const OpenDmsIntent(),
+        const SingleActivator(LogicalKeyboardKey.keyI, meta: true, shift: true):
+            const OpenChannelInfoIntent(),
+        const SingleActivator(LogicalKeyboardKey.period, meta: true):
+            const ToggleThreadIntent(),
+        const SingleActivator(LogicalKeyboardKey.slash, meta: true):
+            const OpenShortcutsIntent(),
+        const SingleActivator(LogicalKeyboardKey.keyU, meta: true):
+            const UploadFileIntent(),
+        const SingleActivator(LogicalKeyboardKey.digit1, meta: true):
+            const JumpIndexIntent(0),
+        const SingleActivator(LogicalKeyboardKey.digit2, meta: true):
+            const JumpIndexIntent(1),
+        const SingleActivator(LogicalKeyboardKey.digit3, meta: true):
+            const JumpIndexIntent(2),
+        const SingleActivator(LogicalKeyboardKey.digit4, meta: true):
+            const JumpIndexIntent(3),
+        const SingleActivator(LogicalKeyboardKey.digit5, meta: true):
+            const JumpIndexIntent(4),
+        const SingleActivator(LogicalKeyboardKey.digit6, meta: true):
+            const JumpIndexIntent(5),
+        const SingleActivator(LogicalKeyboardKey.digit7, meta: true):
+            const JumpIndexIntent(6),
+        const SingleActivator(LogicalKeyboardKey.digit8, meta: true):
+            const JumpIndexIntent(7),
+        const SingleActivator(LogicalKeyboardKey.digit9, meta: true):
+            const JumpIndexIntent(8),
       },
       child: Actions(
         actions: {
@@ -97,9 +142,68 @@ class AppShell extends ConsumerWidget {
               return null;
             },
           ),
+          OpenSettingsIntent: CallbackAction<OpenSettingsIntent>(
+            onInvoke: (_) {
+              coordinator.setSettingsOpen(true);
+              return null;
+            },
+          ),
+          OpenMentionsIntent: CallbackAction<OpenMentionsIntent>(
+            onInvoke: (_) {
+              final me = ref.read(authControllerProvider).session?.user;
+              showPostListPopover(
+                context: context,
+                ref: ref,
+                title: 'Mentions',
+                posts: me == null ? const [] : ref.read(mentionsProvider),
+                empty: 'No mentions in loaded channels.',
+              );
+              return null;
+            },
+          ),
+          OpenDmsIntent: CallbackAction<OpenDmsIntent>(
+            onInvoke: (_) {
+              showOpenDirect(context, ref);
+              return null;
+            },
+          ),
+          OpenChannelInfoIntent: CallbackAction<OpenChannelInfoIntent>(
+            onInvoke: (_) {
+              final channel = ref
+                  .read(sessionControllerProvider)
+                  .selectedChannel;
+              if (channel != null) coordinator.setChannelInfo(channel.id);
+              return null;
+            },
+          ),
+          ToggleThreadIntent: CallbackAction<ToggleThreadIntent>(
+            onInvoke: (_) {
+              if (threadOpen) {
+                coordinator.closeThread();
+              }
+              return null;
+            },
+          ),
+          OpenShortcutsIntent: CallbackAction<OpenShortcutsIntent>(
+            onInvoke: (_) {
+              coordinator.setShortcutsOpen(true);
+              return null;
+            },
+          ),
+          UploadFileIntent: CallbackAction<UploadFileIntent>(
+            onInvoke: (_) {
+              return null;
+            },
+          ),
           DismissIntent: CallbackAction<DismissIntent>(
             onInvoke: (_) {
-              if (chrome.findOpen) {
+              if (chrome.lightbox != null) {
+                coordinator.setLightbox(null);
+              } else if (chrome.shortcutsOpen) {
+                coordinator.setShortcutsOpen(false);
+              } else if (chrome.infoChannelId != null) {
+                coordinator.setChannelInfo(null);
+              } else if (chrome.findOpen) {
                 coordinator.setFindOpen(false);
               } else if (editingPostId != null) {
                 coordinator.cancelEdit();
@@ -118,6 +222,17 @@ class AppShell extends ConsumerWidget {
           MoveSidebarIntent: CallbackAction<MoveSidebarIntent>(
             onInvoke: (intent) {
               ifNav(() => coordinator.moveSidebar(intent.delta));
+              return null;
+            },
+          ),
+          MoveUnreadIntent: CallbackAction<MoveUnreadIntent>(
+            onInvoke: (intent) {
+              ifNav(
+                () => coordinator.moveUnreadSidebar(
+                  intent.delta,
+                  mentionsOnly: intent.mentionsOnly,
+                ),
+              );
               return null;
             },
           ),
@@ -180,6 +295,10 @@ class AppShell extends ConsumerWidget {
                 if (chrome.searchOpen) const SearchOverlay(),
                 if (chrome.findOpen) const FindOverlay(),
                 if (chrome.settingsOpen) const SettingsPanel(),
+                if (chrome.shortcutsOpen) const ShortcutsOverlay(),
+                if (infoChannel != null) ChannelInfoPanel(channel: infoChannel),
+                if (chrome.lightbox != null)
+                  FileLightbox(file: chrome.lightbox!),
               ],
             ),
           ),

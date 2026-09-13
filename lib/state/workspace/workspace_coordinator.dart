@@ -341,6 +341,7 @@ class WorkspaceCoordinator {
       }
       unawaited(_loadPreferences(session.user.id));
       unawaited(refreshDrafts());
+      unawaited(loadParityExtras());
       try {
         final cache = CacheStore(ref.read(databaseProvider));
         await cache.putTeams(teams);
@@ -440,6 +441,7 @@ class WorkspaceCoordinator {
     if (markViewed) unawaited(_markViewed(channelId));
     unawaited(_loadChannelMembers(channelId));
     unawaited(_loadChannelStats(channelId));
+    unawaited(loadBookmarks(channelId));
     unawaited(_persistLocation());
   }
 
@@ -808,6 +810,8 @@ class WorkspaceCoordinator {
         rootId: rootId,
         fileIds: fileIds,
         pendingPostId: pendingId,
+        priority: _composer.priority,
+        requestedAck: _composer.requestedAck,
       );
       _upsertPost(created);
     } catch (_) {
@@ -1198,6 +1202,7 @@ class WorkspaceCoordinator {
     }
     try {
       final results = await api.searchPosts(teamId: team.id, terms: query);
+      final fileResults = await api.searchFiles(teamId: team.id, terms: query);
       await _ensureUsers(results.messages.map((h) => h.post.userId));
       final channels = {for (final c in _session.channels) c.id: c};
       final labeled = [
@@ -1213,6 +1218,7 @@ class WorkspaceCoordinator {
           searchResults: SearchResults(
             messages: labeled,
             filePosts: labeled.where((h) => h.post.fileIds.isNotEmpty).toList(),
+            files: fileResults.files,
           ),
         ),
       );
@@ -1479,7 +1485,18 @@ class WorkspaceCoordinator {
   }
 
   void moveSidebar(int delta) {
-    final list = _session.sidebarChannels;
+    _stepChannels(_session.sidebarChannels, delta);
+  }
+
+  void moveUnreadSidebar(int delta, {bool mentionsOnly = false}) {
+    final list = [
+      for (final channel in _session.unread)
+        if (!mentionsOnly || channel.mentionCount > 0) channel,
+    ];
+    _stepChannels(list, delta);
+  }
+
+  void _stepChannels(List<MmChannel> list, int delta) {
     if (list.isEmpty) return;
     final current = _session.focusedChannelId ?? _session.selectedChannelId;
     var index = list.indexWhere((channel) => channel.id == current);
@@ -1491,6 +1508,27 @@ class WorkspaceCoordinator {
     final next = list[index];
     _setSession((s) => s.copyWith(focusedChannelId: next.id));
     unawaited(openChannel(next.id));
+  }
+
+  void searchHashtag(String tag) {
+    final query = tag.startsWith('#') ? tag : '#$tag';
+    setSearchOpen(true);
+    unawaited(search(query));
+  }
+
+  Future<void> persistServerDraft({
+    required String channelId,
+    required String message,
+    String rootId = '',
+  }) async {
+    final me = ref.read(authControllerProvider).session?.user.id;
+    if (me == null) return;
+    await _api?.upsertDraft(
+      userId: me,
+      channelId: channelId,
+      message: message,
+      rootId: rootId,
+    );
   }
 
   void jumpShortcut(int index) {
@@ -2063,6 +2101,1040 @@ class WorkspaceCoordinator {
 
   int _mentionTotal(List<MmChannel> channels) =>
       channels.fold<int>(0, (n, c) => n + c.mentionCount);
+
+  void startReplyLast() {
+    final posts = _timeline.postsFor(_session.selectedChannelId);
+    for (final post in posts.reversed) {
+      if (post.isSystem || post.isDeleted || post.isFailed) continue;
+      unawaited(openThread(post.isRoot ? post.id : post.rootId));
+      return;
+    }
+  }
+
+  void focusThreadInChannel() {
+    final rootId = _threads.threadRootId;
+    if (rootId == null) return;
+    MmPost? root;
+    for (final post in _timeline.postsFor(_session.selectedChannelId)) {
+      if (post.id == rootId) {
+        root = post;
+        break;
+      }
+    }
+    if (root != null) revealFindHit(root);
+  }
+
+  void setPriority(String? priority, {bool requestedAck = false}) {
+    _setComposer(
+      (s) => s.copyWith(
+        priority: priority,
+        clearPriority: priority == null,
+        requestedAck: requestedAck,
+      ),
+    );
+  }
+
+  void setScheduledAt(int? at) {
+    _setComposer(
+      (s) => s.copyWith(scheduledAt: at, clearScheduled: at == null),
+    );
+  }
+
+  void setShortcutsOpen(bool open) {
+    _setChrome((s) => s.copyWith(shortcutsOpen: open));
+  }
+
+  void setChannelInfo(String? channelId) {
+    _setChrome(
+      (s) => s.copyWith(infoChannelId: channelId, clearInfo: channelId == null),
+    );
+  }
+
+  void setLightbox(MmFileInfo? file) {
+    _setChrome((s) => s.copyWith(lightbox: file, clearLightbox: file == null));
+  }
+
+  void _replaceChannel(MmChannel channel) {
+    _setSession(
+      (s) => s.copyWith(
+        channels: [
+          for (final item in s.channels)
+            if (item.id == channel.id) channel else item,
+        ],
+      ),
+    );
+  }
+
+  Future<void> createChannel({
+    required String displayName,
+    required String type,
+    String purpose = '',
+    String? categoryId,
+  }) async {
+    final api = _api;
+    final team = _session.team;
+    final session = ref.read(authControllerProvider).session;
+    if (api == null || team == null || session == null) return;
+    final name = displayName
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
+        .replaceAll(RegExp(r'-+'), '-')
+        .replaceAll(RegExp(r'^-|-$'), '');
+    try {
+      final channel = await api.createChannel(
+        teamId: team.id,
+        name: name.isEmpty ? 'channel' : name,
+        displayName: displayName,
+        type: type,
+        purpose: purpose,
+      );
+      _setSession((s) => s.copyWith(channels: [...s.channels, channel]));
+      if (categoryId != null) {
+        await moveChannelToCategory(channel.id, categoryId);
+      }
+      await openChannel(channel.id);
+    } catch (error) {
+      _setChrome((s) => s.copyWith(error: '$error'));
+    }
+  }
+
+  Future<void> joinChannel(MmChannel channel) async {
+    final api = _api;
+    final me = ref.read(authControllerProvider).session?.user.id;
+    if (api == null || me == null) return;
+    try {
+      await api.addChannelMember(channelId: channel.id, userId: me);
+      _setSession((s) => s.copyWith(channels: [...s.channels, channel]));
+      await openChannel(channel.id);
+    } catch (error) {
+      _setChrome((s) => s.copyWith(error: '$error'));
+    }
+  }
+
+  Future<void> leaveChannel(String channelId) async {
+    final api = _api;
+    final me = ref.read(authControllerProvider).session?.user.id;
+    if (api == null || me == null) return;
+    try {
+      await api.removeChannelMember(channelId: channelId, userId: me);
+      final next = _session.channels.where((c) => c.id != channelId).toList();
+      _setSession((s) => s.copyWith(channels: next));
+      if (_session.selectedChannelId == channelId && next.isNotEmpty) {
+        await openChannel(next.first.id);
+      }
+    } catch (error) {
+      _setChrome((s) => s.copyWith(error: '$error'));
+    }
+  }
+
+  Future<void> patchChannel({
+    required String channelId,
+    String? header,
+    String? purpose,
+    String? displayName,
+    String? name,
+  }) async {
+    final api = _api;
+    if (api == null) return;
+    try {
+      final updated = await api.patchChannel(
+        channelId: channelId,
+        header: header,
+        purpose: purpose,
+        displayName: displayName,
+        name: name,
+      );
+      _replaceChannel(updated);
+    } catch (error) {
+      _setChrome((s) => s.copyWith(error: '$error'));
+    }
+  }
+
+  Future<void> archiveChannel(String channelId) async {
+    final api = _api;
+    if (api == null) return;
+    try {
+      await api.deleteChannel(channelId);
+      final current = _session.channels
+          .where((c) => c.id == channelId)
+          .firstOrNull;
+      if (current != null) {
+        _replaceChannel(
+          current.copyWith(deleteAt: DateTime.now().millisecondsSinceEpoch),
+        );
+      }
+    } catch (error) {
+      _setChrome((s) => s.copyWith(error: '$error'));
+    }
+  }
+
+  Future<void> restoreChannel(String channelId) async {
+    final api = _api;
+    if (api == null) return;
+    try {
+      _replaceChannel(await api.restoreChannel(channelId));
+    } catch (error) {
+      _setChrome((s) => s.copyWith(error: '$error'));
+    }
+  }
+
+  Future<void> createGroup(List<String> userIds) async {
+    final api = _api;
+    final me = ref.read(authControllerProvider).session?.user.id;
+    if (api == null || me == null) return;
+    final ids = {me, ...userIds}.toList();
+    try {
+      final channel = await api.createGroup(ids);
+      _setSession((s) => s.copyWith(channels: [...s.channels, channel]));
+      await openChannel(channel.id);
+    } catch (error) {
+      _setChrome((s) => s.copyWith(error: '$error'));
+    }
+  }
+
+  Future<void> closeDirect(String channelId) async {
+    final me = ref.read(authControllerProvider).session?.user.id;
+    if (me == null) return;
+    final channel = _session.channels
+        .where((c) => c.id == channelId)
+        .firstOrNull;
+    final category = channel != null && channel.isGm
+        ? 'group_channel_show'
+        : 'direct_channel_show';
+    try {
+      await _api?.savePreference(
+        userId: me,
+        category: category,
+        name: channelId,
+        value: 'false',
+      );
+    } catch (_) {}
+    _setSession((s) => s.copyWith(hiddenDmIds: {...s.hiddenDmIds, channelId}));
+  }
+
+  Future<void> convertGroupToPrivate({
+    required String channelId,
+    required String name,
+    required String displayName,
+  }) async {
+    final api = _api;
+    final team = _session.team;
+    if (api == null || team == null) return;
+    try {
+      final channel = await api.convertGroupToPrivate(
+        channelId: channelId,
+        teamId: team.id,
+        name: name,
+        displayName: displayName,
+      );
+      _replaceChannel(channel);
+      await openChannel(channel.id);
+    } catch (error) {
+      _setChrome((s) => s.copyWith(error: '$error'));
+    }
+  }
+
+  Future<void> invitePeople(List<String> emails) async {
+    final api = _api;
+    final team = _session.team;
+    if (api == null || team == null || emails.isEmpty) return;
+    try {
+      await api.inviteTeamEmails(teamId: team.id, emails: emails);
+    } catch (error) {
+      _setChrome((s) => s.copyWith(error: '$error'));
+    }
+  }
+
+  Future<void> addTeamMember(String userId) async {
+    final api = _api;
+    final team = _session.team;
+    if (api == null || team == null) return;
+    try {
+      await api.addTeamMember(teamId: team.id, userId: userId);
+    } catch (error) {
+      _setChrome((s) => s.copyWith(error: '$error'));
+    }
+  }
+
+  Future<void> leaveTeam() async {
+    final api = _api;
+    final team = _session.team;
+    final me = ref.read(authControllerProvider).session?.user.id;
+    if (api == null || team == null || me == null) return;
+    try {
+      await api.removeTeamMember(teamId: team.id, userId: me);
+      final teams = _session.teams.where((t) => t.id != team.id).toList();
+      _setSession((s) => s.copyWith(teams: teams));
+      if (teams.isNotEmpty) await selectTeam(teams.first);
+    } catch (error) {
+      _setChrome((s) => s.copyWith(error: '$error'));
+    }
+  }
+
+  Future<void> joinTeam(MmTeam team) async {
+    final api = _api;
+    final me = ref.read(authControllerProvider).session?.user.id;
+    if (api == null || me == null) return;
+    try {
+      await api.addTeamMember(teamId: team.id, userId: me);
+      _setSession((s) => s.copyWith(teams: [...s.teams, team]));
+      await selectTeam(team);
+    } catch (error) {
+      _setChrome((s) => s.copyWith(error: '$error'));
+    }
+  }
+
+  Future<List<MmTeam>> browseTeams() async {
+    return await _api?.allTeams() ?? const [];
+  }
+
+  Future<List<MmChannel>> browseJoinable() async {
+    final api = _api;
+    final team = _session.team;
+    if (api == null || team == null) return const [];
+    final known = {for (final c in _session.channels) c.id};
+    try {
+      final all = await api.teamChannels(team.id);
+      return [
+        for (final c in all)
+          if (!known.contains(c.id) && !c.isDeleted) c,
+      ];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<List<MmUser>> loadTeamMembers() async {
+    final team = _session.team;
+    if (_api == null || team == null) return const [];
+    try {
+      final users = await _api!.teamMembers(team.id);
+      _setSession(
+        (s) => s.copyWith(users: {...s.users, for (final u in users) u.id: u}),
+      );
+      return users;
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<bool> removeChannelMember({
+    required String channelId,
+    required String userId,
+  }) async {
+    final api = _api;
+    if (api == null) return false;
+    try {
+      await api.removeChannelMember(channelId: channelId, userId: userId);
+      final members = [
+        ...(_session.channelMembers[channelId] ?? const <String>[]),
+      ]..remove(userId);
+      _setSession(
+        (s) => s.copyWith(
+          channelMembers: {...s.channelMembers, channelId: members},
+        ),
+      );
+      return true;
+    } catch (error) {
+      _setChrome((s) => s.copyWith(error: '$error'));
+      return false;
+    }
+  }
+
+  Future<void> setChannelNotify({
+    required String channelId,
+    required String desktop,
+    bool ignoreMentions = false,
+  }) async {
+    final me = ref.read(authControllerProvider).session?.user.id;
+    if (me == null) return;
+    try {
+      await _api?.updateChannelNotifyProps(
+        channelId: channelId,
+        userId: me,
+        props: {
+          'desktop': desktop,
+          'push': desktop,
+          'mark_unread': desktop == 'none' || desktop == 'mention'
+              ? 'mention'
+              : 'all',
+          'ignore_channel_mentions': ignoreMentions ? 'true' : 'false',
+        },
+      );
+      final muted = desktop == 'none' || desktop == 'mention';
+      _setSession(
+        (s) => s.copyWith(
+          channels: [
+            for (final c in s.channels)
+              if (c.id == channelId) c.copyWith(muted: muted) else c,
+          ],
+        ),
+      );
+    } catch (error) {
+      _setChrome((s) => s.copyWith(error: '$error'));
+    }
+  }
+
+  Future<void> moveChannelToCategory(
+    String channelId,
+    String categoryId,
+  ) async {
+    final me = ref.read(authControllerProvider).session?.user.id;
+    final team = _session.team;
+    if (me == null || team == null || _api == null) return;
+    final next = [
+      for (final category in _session.categories)
+        category.copyWith(
+          channelIds: [
+            for (final id in category.channelIds)
+              if (id != channelId) id,
+            if (category.id == categoryId) channelId,
+          ],
+        ),
+    ];
+    _setSession((s) => s.copyWith(categories: next));
+    try {
+      for (final category in next) {
+        if (category.id == categoryId ||
+            category.channelIds.contains(channelId) ||
+            _session.categories.any(
+              (c) => c.id == category.id && c.channelIds.contains(channelId),
+            )) {
+          await _api!.updateCategory(
+            userId: me,
+            teamId: team.id,
+            category: category,
+          );
+        }
+      }
+    } catch (error) {
+      _setChrome((s) => s.copyWith(error: '$error'));
+    }
+  }
+
+  Future<void> createCategory(String name) async {
+    final me = ref.read(authControllerProvider).session?.user.id;
+    final team = _session.team;
+    if (me == null || team == null || _api == null) return;
+    try {
+      final category = await _api!.createCategory(
+        userId: me,
+        teamId: team.id,
+        displayName: name,
+      );
+      _setSession((s) => s.copyWith(categories: [...s.categories, category]));
+    } catch (error) {
+      _setChrome((s) => s.copyWith(error: '$error'));
+    }
+  }
+
+  Future<void> renameCategory(String categoryId, String name) async {
+    await _updateCategory(categoryId, (c) => c.copyWith(displayName: name));
+  }
+
+  Future<void> deleteSidebarCategory(String categoryId) async {
+    final me = ref.read(authControllerProvider).session?.user.id;
+    final team = _session.team;
+    if (me == null || team == null) return;
+    try {
+      await _api?.deleteCategory(
+        userId: me,
+        teamId: team.id,
+        categoryId: categoryId,
+      );
+      _setSession(
+        (s) => s.copyWith(
+          categories: s.categories.where((c) => c.id != categoryId).toList(),
+        ),
+      );
+    } catch (error) {
+      _setChrome((s) => s.copyWith(error: '$error'));
+    }
+  }
+
+  Future<void> toggleCategoryCollapsed(String categoryId) async {
+    await _updateCategory(
+      categoryId,
+      (c) => c.copyWith(collapsed: !c.collapsed),
+    );
+  }
+
+  Future<void> toggleCategoryMuted(String categoryId) async {
+    await _updateCategory(categoryId, (c) => c.copyWith(muted: !c.muted));
+  }
+
+  Future<void> sortCategory(String categoryId, String sorting) async {
+    await _updateCategory(categoryId, (c) => c.copyWith(sorting: sorting));
+  }
+
+  Future<void> markCategoryRead(String categoryId) async {
+    MmChannelCategory? category;
+    for (final item in _session.categories) {
+      if (item.id == categoryId) category = item;
+    }
+    if (category == null) return;
+    for (final id in category.channelIds) {
+      await _markViewed(id);
+      _clearLocalUnreads(id);
+    }
+  }
+
+  Future<void> _updateCategory(
+    String categoryId,
+    MmChannelCategory Function(MmChannelCategory current) fn,
+  ) async {
+    final me = ref.read(authControllerProvider).session?.user.id;
+    final team = _session.team;
+    final current = _session.categories
+        .where((c) => c.id == categoryId)
+        .firstOrNull;
+    if (current == null || me == null || team == null) return;
+    final next = fn(current);
+    _setSession(
+      (s) => s.copyWith(
+        categories: [
+          for (final c in s.categories)
+            if (c.id == categoryId) next else c,
+        ],
+      ),
+    );
+    try {
+      await _api?.updateCategory(userId: me, teamId: team.id, category: next);
+    } catch (error) {
+      _setChrome((s) => s.copyWith(error: '$error'));
+    }
+  }
+
+  Future<void> deleteMessage(MmPost post) async {
+    try {
+      await _api?.deletePost(post.id);
+      _replacePost(
+        post.copyWith(deleteAt: DateTime.now().millisecondsSinceEpoch),
+      );
+    } catch (error) {
+      _setChrome((s) => s.copyWith(error: '$error'));
+    }
+  }
+
+  Future<void> togglePin(MmPost post) async {
+    try {
+      if (post.isPinned) {
+        await _api?.unpinPost(post.id);
+      } else {
+        await _api?.pinPost(post.id);
+      }
+      _replacePost(post.copyWith(isPinned: !post.isPinned));
+    } catch (error) {
+      _setChrome((s) => s.copyWith(error: '$error'));
+    }
+  }
+
+  Future<void> markPostUnread(MmPost post) async {
+    final me = ref.read(authControllerProvider).session?.user.id;
+    if (me == null) return;
+    try {
+      await _api?.markUnread(userId: me, postId: post.id);
+      _setSession(
+        (s) => s.copyWith(
+          channels: [
+            for (final c in s.channels)
+              if (c.id == post.channelId) c.copyWith(unread: true) else c,
+          ],
+        ),
+      );
+    } catch (error) {
+      _setChrome((s) => s.copyWith(error: '$error'));
+    }
+  }
+
+  Future<void> remindAt(MmPost post, DateTime when) async {
+    final me = ref.read(authControllerProvider).session?.user.id;
+    if (me == null) return;
+    try {
+      await _api?.remindPost(
+        userId: me,
+        postId: post.id,
+        targetTime: when.millisecondsSinceEpoch,
+      );
+    } catch (error) {
+      _setChrome((s) => s.copyWith(error: '$error'));
+    }
+  }
+
+  Future<void> acknowledge(MmPost post) async {
+    final me = ref.read(authControllerProvider).session?.user.id;
+    if (me == null) return;
+    try {
+      await _api?.acknowledgePost(userId: me, postId: post.id);
+    } catch (error) {
+      _setChrome((s) => s.copyWith(error: '$error'));
+    }
+  }
+
+  Future<void> forwardPost(
+    MmPost post,
+    String channelId,
+    String comment,
+  ) async {
+    final session = ref.read(authControllerProvider).session;
+    final team = _session.team;
+    if (session == null || team == null) return;
+    final link = permalinkFor(post);
+    final text = comment.trim().isEmpty ? link : '$comment\n$link';
+    try {
+      _upsertPost(await _api!.createPost(channelId: channelId, message: text));
+      await openChannel(channelId);
+    } catch (error) {
+      _setChrome((s) => s.copyWith(error: '$error'));
+    }
+  }
+
+  String permalinkFor(MmPost post) {
+    final session = ref.read(authControllerProvider).session;
+    final team = _session.team;
+    if (session == null || team == null) return post.id;
+    return '${session.normalizedUrl}/${team.name}/pl/${post.id}';
+  }
+
+  Future<void> openPermalink(String url) async {
+    final match = RegExp(r'/pl/([a-z0-9]+)').firstMatch(url);
+    if (match == null) return;
+    final id = match.group(1)!;
+    MmPost? found;
+    for (final list in _timeline.posts.values) {
+      for (final post in list) {
+        if (post.id == id) found = post;
+      }
+    }
+    if (found != null) {
+      await openChannel(found.channelId, keepThread: !found.isRoot);
+      if (!found.isRoot) await openThread(found.rootId);
+      revealFindHit(found);
+      return;
+    }
+    try {
+      final thread = await _api?.thread(id);
+      final post = thread?.posts[id];
+      if (post == null) return;
+      await openChannel(post.channelId, keepThread: !post.isRoot);
+      if (!post.isRoot) {
+        await openThread(post.rootId.isEmpty ? post.id : post.rootId);
+      }
+      revealFindHit(post);
+    } catch (_) {}
+  }
+
+  Future<List<MmPost>> loadPinned(String channelId) async {
+    try {
+      return await _api?.pinnedPosts(channelId) ?? const [];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<List<MmFileInfo>> loadChannelFiles(String channelId) async {
+    try {
+      return await _api?.channelFiles(channelId) ?? const [];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> loadBookmarks(String channelId) async {
+    try {
+      final items = await _api?.channelBookmarks(channelId) ?? const [];
+      _setChrome(
+        (s) => s.copyWith(bookmarks: {...s.bookmarks, channelId: items}),
+      );
+    } catch (_) {}
+  }
+
+  Future<void> addBookmark({
+    required String channelId,
+    required String displayName,
+    required String url,
+  }) async {
+    try {
+      final item = await _api?.createBookmark(
+        channelId: channelId,
+        displayName: displayName,
+        linkUrl: url,
+      );
+      if (item == null) return;
+      final existing =
+          _chrome.bookmarks[channelId] ?? const <MmChannelBookmark>[];
+      _setChrome(
+        (s) => s.copyWith(
+          bookmarks: {
+            ...s.bookmarks,
+            channelId: [...existing, item],
+          },
+        ),
+      );
+    } catch (error) {
+      _setChrome((s) => s.copyWith(error: '$error'));
+    }
+  }
+
+  Future<void> removeBookmark(String channelId, String bookmarkId) async {
+    try {
+      await _api?.deleteBookmark(channelId: channelId, bookmarkId: bookmarkId);
+      _setChrome(
+        (s) => s.copyWith(
+          bookmarks: {
+            ...s.bookmarks,
+            channelId: [
+              for (final item
+                  in s.bookmarks[channelId] ?? const <MmChannelBookmark>[])
+                if (item.id != bookmarkId) item,
+            ],
+          },
+        ),
+      );
+    } catch (error) {
+      _setChrome((s) => s.copyWith(error: '$error'));
+    }
+  }
+
+  Future<void> executeSlash(String command) async {
+    final trigger = command.split(RegExp(r'\s+')).first.toLowerCase();
+    switch (trigger) {
+      case '/settings':
+        setSettingsOpen(true);
+        return;
+      case '/shortcuts':
+        setShortcutsOpen(true);
+        return;
+      case '/search':
+        setSearchOpen(true);
+        return;
+      case '/logout':
+        unawaited(ref.read(authControllerProvider.notifier).logout());
+        return;
+    }
+    final channel = _session.selectedChannel;
+    final team = _session.team;
+    if (channel == null || _api == null) return;
+    try {
+      await _api!.executeCommand(
+        channelId: channel.id,
+        command: command,
+        teamId: team?.id ?? '',
+      );
+    } catch (error) {
+      _setChrome((s) => s.copyWith(error: '$error'));
+    }
+  }
+
+  Future<void> patchCurrentTeam({
+    required String displayName,
+    required String description,
+  }) async {
+    final api = _api;
+    final team = _session.team;
+    if (api == null || team == null) return;
+    try {
+      await api.patchTeam(
+        teamId: team.id,
+        displayName: displayName,
+        description: description,
+      );
+      final updated = MmTeam(
+        id: team.id,
+        name: team.name,
+        displayName: displayName,
+        description: description,
+        type: team.type,
+      );
+      _setSession(
+        (s) => s.copyWith(
+          team: updated,
+          teams: [
+            for (final item in s.teams)
+              if (item.id == updated.id) updated else item,
+          ],
+        ),
+      );
+    } catch (error) {
+      _setChrome((s) => s.copyWith(error: '$error'));
+    }
+  }
+
+  Future<List<MmUser>> suggestUsers(String term) async {
+    final team = _session.team;
+    if (term.isEmpty) {
+      return _session.users.values.take(12).toList();
+    }
+    try {
+      return await _api?.autocompleteUsers(term, teamId: team?.id) ??
+          [
+            for (final user in _session.users.values)
+              if (user.username.contains(term) ||
+                  user.displayName.toLowerCase().contains(term.toLowerCase()))
+                user,
+          ].take(12).toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<List<MmChannel>> suggestChannels(String term) async {
+    final team = _session.team;
+    if (team == null) {
+      return [
+        for (final c in _session.channels)
+          if (c.name.contains(term.toLowerCase())) c,
+      ];
+    }
+    try {
+      return await _api?.autocompleteChannels(teamId: team.id, name: term) ??
+          const [];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> setOwnStatus(String status, {int dndEnd = 0}) async {
+    final me = ref.read(authControllerProvider).session?.user.id;
+    if (me == null) return;
+    _setSession(
+      (s) =>
+          s.copyWith(ownStatus: status, statuses: {...s.statuses, me: status}),
+    );
+    try {
+      await _api?.updateStatus(userId: me, status: status, dndEndTime: dndEnd);
+    } catch (error) {
+      _setChrome((s) => s.copyWith(error: '$error'));
+    }
+  }
+
+  Future<void> setCustomStatus({
+    required String emoji,
+    required String text,
+    int expiresAt = 0,
+  }) async {
+    final me = ref.read(authControllerProvider).session?.user.id;
+    if (me == null) return;
+    final status = MmCustomStatus(
+      emoji: emoji,
+      text: text,
+      expiresAt: expiresAt,
+    );
+    _setSession(
+      (s) => s.copyWith(customStatuses: {...s.customStatuses, me: status}),
+    );
+    try {
+      await _api?.updateCustomStatus(
+        userId: me,
+        emoji: emoji,
+        text: text,
+        expiresAt: expiresAt,
+      );
+    } catch (error) {
+      _setChrome((s) => s.copyWith(error: '$error'));
+    }
+  }
+
+  Future<void> clearCustomStatus() async {
+    final me = ref.read(authControllerProvider).session?.user.id;
+    if (me == null) return;
+    _setSession(
+      (s) => s.copyWith(
+        customStatuses: {
+          for (final e in s.customStatuses.entries)
+            if (e.key != me) e.key: e.value,
+        },
+      ),
+    );
+    try {
+      await _api?.clearCustomStatus(me);
+    } catch (_) {}
+  }
+
+  Future<void> patchProfile({
+    String? firstName,
+    String? lastName,
+    String? nickname,
+    String? position,
+  }) async {
+    final session = ref.read(authControllerProvider).session;
+    if (session == null) return;
+    try {
+      final user = await _api?.patchUser(
+        userId: session.user.id,
+        firstName: firstName,
+        lastName: lastName,
+        nickname: nickname,
+        position: position,
+      );
+      if (user == null) return;
+      _setSession((s) => s.copyWith(users: {...s.users, user.id: user}));
+    } catch (error) {
+      _setChrome((s) => s.copyWith(error: '$error'));
+    }
+  }
+
+  Future<void> uploadAvatar(String path) async {
+    final me = ref.read(authControllerProvider).session?.user.id;
+    if (me == null) return;
+    try {
+      await _api?.uploadProfileImage(userId: me, path: path);
+    } catch (error) {
+      _setChrome((s) => s.copyWith(error: '$error'));
+    }
+  }
+
+  Future<void> uploadCustomEmoji(String name, String path) async {
+    try {
+      final emoji = await _api?.createEmoji(name: name, path: path);
+      if (emoji == null) return;
+      _setChrome((s) => s.copyWith(customEmoji: [...s.customEmoji, emoji]));
+    } catch (error) {
+      _setChrome((s) => s.copyWith(error: '$error'));
+    }
+  }
+
+  Future<void> scheduleCurrent({
+    required String message,
+    required int scheduledAt,
+    String? rootId,
+  }) async {
+    final channel = _session.selectedChannel;
+    if (channel == null || _api == null) return;
+    final files = _composer.pendingFor(rootId);
+    try {
+      final post = await _api!.createScheduledPost(
+        channelId: channel.id,
+        message: message,
+        scheduledAt: scheduledAt,
+        fileIds: files.map((f) => f.id).toList(),
+        rootId: rootId,
+      );
+      _setChrome((s) => s.copyWith(scheduled: [...s.scheduled, post]));
+      _setComposer(
+        (s) => s.copyWith(
+          pendingFiles: rootId == null ? const [] : s.pendingFiles,
+          pendingThreadFiles: rootId == null ? s.pendingThreadFiles : const [],
+          clearScheduled: true,
+        ),
+      );
+    } catch (error) {
+      _setChrome((s) => s.copyWith(error: '$error'));
+    }
+  }
+
+  Future<void> savePref(String category, String name, String value) async {
+    final me = ref.read(authControllerProvider).session?.user.id;
+    if (me == null) return;
+    try {
+      await _api?.savePreference(
+        userId: me,
+        category: category,
+        name: name,
+        value: value,
+      );
+    } catch (_) {}
+  }
+
+  void setUnreadOnly(bool value) {
+    _setChrome((s) => s.copyWith(unreadOnly: value));
+    unawaited(savePref('sidebar', 'unreads_at_top', value ? 'true' : 'false'));
+  }
+
+  void setDmLimit(int value) {
+    _setChrome((s) => s.copyWith(dmLimit: value));
+    unawaited(savePref('sidebar_settings', 'limit_dcs', '$value'));
+  }
+
+  void setDisplayPref({
+    bool? clock24,
+    bool? compact,
+    bool? sendOnCtrlEnter,
+    String? nameDisplay,
+    bool? desktopSound,
+    bool? firstNameMention,
+    bool? channelWideMentions,
+    String? mentionKeywords,
+  }) {
+    _setChrome(
+      (s) => s.copyWith(
+        clock24: clock24,
+        compact: compact,
+        sendOnCtrlEnter: sendOnCtrlEnter,
+        nameDisplay: nameDisplay,
+        desktopSound: desktopSound,
+        firstNameMention: firstNameMention,
+        channelWideMentions: channelWideMentions,
+        mentionKeywords: mentionKeywords,
+      ),
+    );
+    if (clock24 != null) {
+      unawaited(
+        savePref('display_settings', 'use_military_time', clock24.toString()),
+      );
+    }
+    if (compact != null) {
+      unawaited(
+        savePref(
+          'display_settings',
+          'message_display',
+          compact ? 'compact' : 'clean',
+        ),
+      );
+    }
+    if (sendOnCtrlEnter != null) {
+      unawaited(
+        savePref(
+          'advanced_settings',
+          'send_on_ctrl_enter',
+          sendOnCtrlEnter.toString(),
+        ),
+      );
+    }
+    if (nameDisplay != null) {
+      unawaited(savePref('display_settings', 'name_format', nameDisplay));
+    }
+    if (desktopSound != null) {
+      unawaited(
+        savePref(
+          'notifications',
+          'desktop_notification_sound',
+          desktopSound.toString(),
+        ),
+      );
+    }
+    if (firstNameMention != null) {
+      unawaited(
+        savePref('notifications', 'first_name', firstNameMention.toString()),
+      );
+    }
+    if (channelWideMentions != null) {
+      unawaited(
+        savePref('notifications', 'channel', channelWideMentions.toString()),
+      );
+    }
+    if (mentionKeywords != null) {
+      unawaited(savePref('notifications', 'custom', mentionKeywords));
+    }
+  }
+
+  Future<void> loadParityExtras() async {
+    final api = _api;
+    final team = _session.team;
+    if (api == null || team == null) return;
+    try {
+      final emoji = await api.listEmoji();
+      final commands = await api.listCommands(team.id);
+      final scheduled = await api.scheduledPosts(team.id);
+      _setChrome(
+        (s) => s.copyWith(
+          customEmoji: emoji,
+          commands: commands,
+          scheduled: scheduled,
+        ),
+      );
+    } catch (_) {}
+  }
 
   Future<void> _disposeSockets() async {
     await _wsEvents?.cancel();

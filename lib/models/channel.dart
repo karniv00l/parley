@@ -52,6 +52,11 @@ class MmChannel {
   }
 
   MmChannel copyWith({
+    String? name,
+    String? displayName,
+    String? header,
+    String? purpose,
+    String? type,
     int? msgCount,
     int? mentionCount,
     bool? unread,
@@ -61,20 +66,21 @@ class MmChannel {
     int? totalMsgCount,
     int? totalMsgCountRoot,
     int? lastViewedAt,
+    int? deleteAt,
   }) {
     return MmChannel(
       id: id,
       teamId: teamId,
-      type: type,
-      name: name,
-      displayName: displayName,
-      header: header,
-      purpose: purpose,
+      type: type ?? this.type,
+      name: name ?? this.name,
+      displayName: displayName ?? this.displayName,
+      header: header ?? this.header,
+      purpose: purpose ?? this.purpose,
       lastPostAt: lastPostAt ?? this.lastPostAt,
       lastRootPostAt: lastRootPostAt ?? this.lastRootPostAt,
       totalMsgCount: totalMsgCount ?? this.totalMsgCount,
       totalMsgCountRoot: totalMsgCountRoot ?? this.totalMsgCountRoot,
-      deleteAt: deleteAt,
+      deleteAt: deleteAt ?? this.deleteAt,
       msgCount: msgCount ?? this.msgCount,
       mentionCount: mentionCount ?? this.mentionCount,
       unread: unread ?? this.unread,
@@ -111,6 +117,9 @@ class MmChannelCategory {
     required this.type,
     this.channelIds = const [],
     this.sortOrder = 0,
+    this.collapsed = false,
+    this.muted = false,
+    this.sorting = 'manual',
   });
 
   final String id;
@@ -118,6 +127,9 @@ class MmChannelCategory {
   final String type;
   final List<String> channelIds;
   final int sortOrder;
+  final bool collapsed;
+  final bool muted;
+  final String sorting;
 
   String get label {
     return switch (type) {
@@ -126,6 +138,26 @@ class MmChannelCategory {
       'direct_messages' => displayName.isEmpty ? 'Direct' : displayName,
       _ => displayName.isEmpty ? 'Channels' : displayName,
     };
+  }
+
+  MmChannelCategory copyWith({
+    String? displayName,
+    List<String>? channelIds,
+    bool? collapsed,
+    bool? muted,
+    String? sorting,
+    int? sortOrder,
+  }) {
+    return MmChannelCategory(
+      id: id,
+      displayName: displayName ?? this.displayName,
+      type: type,
+      channelIds: channelIds ?? this.channelIds,
+      sortOrder: sortOrder ?? this.sortOrder,
+      collapsed: collapsed ?? this.collapsed,
+      muted: muted ?? this.muted,
+      sorting: sorting ?? this.sorting,
+    );
   }
 
   factory MmChannelCategory.fromJson(Map<String, dynamic> json) {
@@ -137,6 +169,9 @@ class MmChannelCategory {
         for (final id in json['channel_ids'] as List? ?? const []) '$id',
       ],
       sortOrder: asInt(json['sort_order']),
+      collapsed: json['collapsed'] == true,
+      muted: json['muted'] == true,
+      sorting: json['sorting'] as String? ?? 'manual',
     );
   }
 }
