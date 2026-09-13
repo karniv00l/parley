@@ -174,18 +174,7 @@ class SettingsPanel extends ConsumerWidget {
                               .setDisplayPref(channelWideMentions: value),
                         ),
                         const SizedBox(height: 8),
-                        TextField(
-                          controller: TextEditingController(
-                            text: chrome.mentionKeywords,
-                          ),
-                          decoration: const InputDecoration(
-                            labelText: 'Mention keywords',
-                            hintText: 'comma,separated',
-                          ),
-                          onSubmitted: (value) => ref
-                              .read(workspaceCoordinatorProvider)
-                              .setDisplayPref(mentionKeywords: value),
-                        ),
+                        _MentionKeywordsField(initial: chrome.mentionKeywords),
                         _section(colors, 'Display'),
                         _toggle(
                           colors,
@@ -558,4 +547,51 @@ Future<void> _editProfile(BuildContext context, WidgetRef ref) async {
   last.dispose();
   nick.dispose();
   position.dispose();
+}
+
+class _MentionKeywordsField extends ConsumerStatefulWidget {
+  const _MentionKeywordsField({required this.initial});
+
+  final String initial;
+
+  @override
+  ConsumerState<_MentionKeywordsField> createState() =>
+      _MentionKeywordsFieldState();
+}
+
+class _MentionKeywordsFieldState extends ConsumerState<_MentionKeywordsField> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initial);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _persist() {
+    ref
+        .read(workspaceCoordinatorProvider)
+        .setDisplayPref(mentionKeywords: _controller.text);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Focus(
+      onFocusChange: (hasFocus) {
+        if (!hasFocus) _persist();
+      },
+      child: ParleyField(
+        controller: _controller,
+        label: 'Mention keywords',
+        hint: 'comma,separated',
+        onSubmitted: (_) => _persist(),
+      ),
+    );
+  }
 }

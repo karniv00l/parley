@@ -2793,6 +2793,21 @@ class WorkspaceCoordinator {
   }
 
   Future<void> executeSlash(String command) async {
+    final trigger = command.split(RegExp(r'\s+')).first.toLowerCase();
+    switch (trigger) {
+      case '/settings':
+        setSettingsOpen(true);
+        return;
+      case '/shortcuts':
+        setShortcutsOpen(true);
+        return;
+      case '/search':
+        setSearchOpen(true);
+        return;
+      case '/logout':
+        unawaited(ref.read(authControllerProvider.notifier).logout());
+        return;
+    }
     final channel = _session.selectedChannel;
     final team = _session.team;
     if (channel == null || _api == null) return;
@@ -2801,6 +2816,40 @@ class WorkspaceCoordinator {
         channelId: channel.id,
         command: command,
         teamId: team?.id ?? '',
+      );
+    } catch (error) {
+      _setChrome((s) => s.copyWith(error: '$error'));
+    }
+  }
+
+  Future<void> patchCurrentTeam({
+    required String displayName,
+    required String description,
+  }) async {
+    final api = _api;
+    final team = _session.team;
+    if (api == null || team == null) return;
+    try {
+      await api.patchTeam(
+        teamId: team.id,
+        displayName: displayName,
+        description: description,
+      );
+      final updated = MmTeam(
+        id: team.id,
+        name: team.name,
+        displayName: displayName,
+        description: description,
+        type: team.type,
+      );
+      _setSession(
+        (s) => s.copyWith(
+          team: updated,
+          teams: [
+            for (final item in s.teams)
+              if (item.id == updated.id) updated else item,
+          ],
+        ),
       );
     } catch (error) {
       _setChrome((s) => s.copyWith(error: '$error'));

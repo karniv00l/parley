@@ -1,3 +1,4 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -297,7 +298,7 @@ Future<void> showMembers(
 ) async {
   final session = ref.read(sessionControllerProvider);
   final ids = session.channelMembers[channel.id] ?? const <String>[];
-  final people = [
+  var people = [
     for (final id in ids)
       if (session.users[id] != null) session.users[id]!,
   ];
@@ -305,28 +306,39 @@ Future<void> showMembers(
     context: context,
     title: '${people.length} members',
     height: 460,
-    child: people.isEmpty
-        ? const _DialogEmpty('No members yet.')
-        : ListView(
-            children: [
-              for (final user in people)
-                ParleyChoiceRow(
-                  leading: ProfileAvatar(user: user, size: 28),
-                  label: user.displayName,
-                  subtitle: '@${user.username}',
-                  trailing: ParleyGhostButton(
-                    label: 'Remove',
-                    danger: true,
-                    onTap: () => ref
+    child: StatefulBuilder(
+      builder: (context, setState) {
+        if (people.isEmpty) return const _DialogEmpty('No members yet.');
+        return ListView(
+          children: [
+            for (final user in people)
+              ParleyChoiceRow(
+                leading: ProfileAvatar(user: user, size: 28),
+                label: user.displayName,
+                subtitle: '@${user.username}',
+                trailing: ParleyGhostButton(
+                  label: 'Remove',
+                  danger: true,
+                  onTap: () async {
+                    await ref
                         .read(workspaceCoordinatorProvider)
                         .removeChannelMember(
                           channelId: channel.id,
                           userId: user.id,
-                        ),
-                  ),
+                        );
+                    setState(
+                      () => people = [
+                        for (final person in people)
+                          if (person.id != user.id) person,
+                      ],
+                    );
+                  },
                 ),
-            ],
-          ),
+              ),
+          ],
+        );
+      },
+    ),
     actions: [
       ParleyGhostButton(label: 'Close', onTap: () => Navigator.pop(context)),
     ],
@@ -462,7 +474,10 @@ Future<void> showTeamSettings(BuildContext context, WidgetRef ref) async {
         onTap: () async {
           await ref
               .read(workspaceCoordinatorProvider)
-              .savePref('display', 'name', name.text);
+              .patchCurrentTeam(
+                displayName: name.text.trim(),
+                description: description.text.trim(),
+              );
           if (context.mounted) Navigator.pop(context);
         },
       ),
@@ -766,14 +781,29 @@ class FileLightbox extends ConsumerWidget {
               children: [
                 IconButton(
                   onPressed: () async {
-                    final link = await ref
+                    final bytes = await ref
                         .read(workspaceCoordinatorProvider)
                         .downloadFile(file.id);
-                    if (link != null && context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text('Downloaded ${file.name}')),
-                      );
-                    }
+                    if (bytes == null || !context.mounted) return;
+                    final saved = await FilePicker.saveFile(
+                      fileName: file.name,
+                      bytes: Uint8List.fromList(bytes),
+                    );
+                    if (saved == null) return;
+                    ref
+                        .read(workspaceCoordinatorProvider)
+                        .recordDownload(
+                          DownloadItem(
+                            id: file.id,
+                            name: file.name,
+                            size: file.size,
+                            image: file.isImage,
+                          ),
+                        );
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('Saved ${file.name}')),
+                    );
                   },
                   icon: const Icon(Icons.download, color: Colors.white),
                 ),

@@ -1,7 +1,7 @@
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/services.dart';
 import 'package:pasteboard/pasteboard.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -22,6 +22,10 @@ Future<List<({String path, String name})>> filesFromDropPaths(
 }
 
 Future<List<({String path, String name})>> filesFromClipboard() async {
+  final text = await Clipboard.getData(Clipboard.kTextPlain);
+  if (text?.text != null && text!.text!.trim().isNotEmpty) {
+    return const [];
+  }
   final image = await Pasteboard.image;
   if (image != null && image.isNotEmpty) {
     final file = await _writeTemp('paste.png', image);

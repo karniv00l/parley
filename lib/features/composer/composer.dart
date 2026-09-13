@@ -265,10 +265,14 @@ class _ComposerState extends ConsumerState<Composer> {
 
   void _insertLink() {
     final sel = _controller.selection;
-    final text = _controller.text;
-    final inner = sel.isValid ? text.substring(sel.start, sel.end) : 'link';
-    _wrap('[', '](url)');
-    if (inner.isEmpty) _wrap('[link', '](url)');
+    final inner = sel.isValid
+        ? _controller.text.substring(sel.start, sel.end)
+        : '';
+    if (inner.isEmpty) {
+      _wrap('[link', '](url)');
+    } else {
+      _wrap('[', '](url)');
+    }
   }
 
   void _insertEmoji(EmojiChoice emoji) {

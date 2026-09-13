@@ -779,15 +779,15 @@ class MattermostApi {
         '/api/v4/channels/$channelId/files',
         query: {'page': 0, 'per_page': 60},
       );
-      final raw = data['order'] ?? data['file_infos'] ?? data['files'];
-      if (raw is List) {
-        return raw
+      final infos = data['file_infos'] ?? data['files'];
+      if (infos is Map) {
+        return infos.values
             .whereType<Map>()
             .map((e) => MmFileInfo.fromJson(Map<String, dynamic>.from(e)))
             .toList();
       }
-      if (data['file_infos'] is Map) {
-        return (data['file_infos'] as Map).values
+      if (infos is List) {
+        return infos
             .whereType<Map>()
             .map((e) => MmFileInfo.fromJson(Map<String, dynamic>.from(e)))
             .toList();
@@ -836,8 +836,7 @@ class MattermostApi {
     required String displayName,
   }) async {
     return MmChannel.fromJson(
-      await _post('/api/v4/channels/convert', {
-        'channel_id': channelId,
+      await _post('/api/v4/channels/$channelId/convert', {
         'team_id': teamId,
         'name': name,
         'display_name': displayName,
