@@ -25,6 +25,20 @@ class MmAttachment {
   final String thumbUrl;
   final List<MmAttachmentField> fields;
 
+  Map<String, dynamic> toJson() => {
+    'fallback': fallback,
+    'color': color,
+    'pretext': pretext,
+    'author_name': authorName,
+    'title': title,
+    'title_link': titleLink,
+    'text': text,
+    'footer': footer,
+    'image_url': imageUrl,
+    'thumb_url': thumbUrl,
+    'fields': [for (final field in fields) field.toJson()],
+  };
+
   factory MmAttachment.fromJson(Map<String, dynamic> json) {
     return MmAttachment(
       fallback: json['fallback'] as String? ?? '',
@@ -55,6 +69,12 @@ class MmAttachmentField {
   final String title;
   final String value;
   final bool short;
+
+  Map<String, dynamic> toJson() => {
+    'title': title,
+    'value': value,
+    'short': short,
+  };
 
   factory MmAttachmentField.fromJson(Map<String, dynamic> json) {
     return MmAttachmentField(

@@ -5,7 +5,7 @@ import 'package:intl/intl.dart';
 import '../../core/theme/parley_palette.dart';
 import '../../models/models.dart';
 import '../../state/providers.dart';
-import '../../widgets/avatar.dart';
+import '../profile/user_profile_popover.dart';
 import '../../widgets/popover.dart';
 
 Future<void> showPostListPopover({
@@ -114,12 +114,7 @@ class _PostHitState extends ConsumerState<_PostHit> {
           child: Row(
             children: [
               if (user != null)
-                InitialsAvatar(
-                  user: user,
-                  size: 26,
-                  radius: 9,
-                  hoverLift: false,
-                )
+                ProfileAvatar(user: user, size: 26, radius: 9)
               else
                 const SizedBox(width: 26, height: 26),
               const SizedBox(width: 11),

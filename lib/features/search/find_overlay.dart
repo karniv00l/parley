@@ -5,7 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/parley_palette.dart';
 import '../../models/models.dart';
 import '../../state/providers.dart';
-import '../../widgets/avatar.dart';
+import '../profile/user_profile_popover.dart';
 import '../../widgets/markdown/mm_markdown.dart';
 import '../../widgets/parley_icon.dart';
 
@@ -146,10 +146,7 @@ class _FindOverlayState extends ConsumerState<FindOverlay> {
                                     return ListTile(
                                       leading: user == null
                                           ? null
-                                          : InitialsAvatar(
-                                              user: user,
-                                              size: 28,
-                                            ),
+                                          : ProfileAvatar(user: user, size: 28),
                                       title: MmMarkdown(
                                         data: post.message,
                                         compact: true,

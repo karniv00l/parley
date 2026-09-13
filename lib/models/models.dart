@@ -7,3 +7,4 @@ export 'search_hit.dart';
 export 'session.dart';
 export 'team.dart';
 export 'user.dart';
+export 'user_thread.dart';

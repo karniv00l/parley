@@ -10,7 +10,9 @@ import '../../features/search/find_overlay.dart';
 import '../../features/search/search_overlay.dart';
 import '../../features/settings/settings_panel.dart';
 import '../../features/threads/thread_pane.dart';
+import '../../features/threads/threads_inbox.dart';
 import '../../state/providers.dart';
+import '../../state/workspace_controller.dart';
 import 'channel_header.dart';
 import 'channel_sidebar.dart';
 import 'window_title_bar.dart';
@@ -23,6 +25,7 @@ class AppShell extends ConsumerWidget {
     final colors = context.colors;
     final workspace = ref.watch(workspaceControllerProvider);
     final threadOpen = workspace.threadRootId != null;
+    final threadsOpen = workspace.rail == RailSection.threads;
     final notifier = ref.read(workspaceControllerProvider.notifier);
 
     void ifNav(VoidCallback action) {
@@ -55,6 +58,8 @@ class AppShell extends ConsumerWidget {
             notifier.setSettingsOpen(false);
           } else if (workspace.threadRootId != null) {
             notifier.closeThread();
+          } else if (workspace.rail == RailSection.threads) {
+            notifier.setRail(RailSection.channels);
           }
         },
         const SingleActivator(LogicalKeyboardKey.keyJ): () {
@@ -110,35 +115,39 @@ class AppShell extends ConsumerWidget {
                     child: Row(
                       children: [
                         const ChannelSidebar(),
-                        Expanded(
-                          child: ColoredBox(
-                            color: colors.bg,
-                            child: Column(
-                              children: [
-                                const ChannelHeader(),
-                                const Expanded(child: MessageTimeline()),
-                                Composer(
-                                  key: ValueKey(workspace.selectedChannelId),
-                                ),
-                              ],
+                        if (threadsOpen)
+                          const Expanded(child: ThreadsInbox())
+                        else ...[
+                          Expanded(
+                            child: ColoredBox(
+                              color: colors.bg,
+                              child: Column(
+                                children: [
+                                  const ChannelHeader(),
+                                  const Expanded(child: MessageTimeline()),
+                                  Composer(
+                                    key: ValueKey(workspace.selectedChannelId),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
-                        ),
-                        AnimatedSize(
-                          duration: const Duration(milliseconds: 240),
-                          curve: Curves.easeOutCubic,
-                          alignment: Alignment.centerRight,
-                          child: threadOpen
-                              ? const ThreadPane()
-                                    .animate()
-                                    .fadeIn(duration: 160.ms)
-                                    .slideX(
-                                      begin: 0.06,
-                                      duration: 220.ms,
-                                      curve: Curves.easeOutCubic,
-                                    )
-                              : const SizedBox.shrink(),
-                        ),
+                          AnimatedSize(
+                            duration: const Duration(milliseconds: 240),
+                            curve: Curves.easeOutCubic,
+                            alignment: Alignment.centerRight,
+                            child: threadOpen
+                                ? const ThreadPane()
+                                      .animate()
+                                      .fadeIn(duration: 160.ms)
+                                      .slideX(
+                                        begin: 0.06,
+                                        duration: 220.ms,
+                                        curve: Curves.easeOutCubic,
+                                      )
+                                : const SizedBox.shrink(),
+                          ),
+                        ],
                       ],
                     ),
                   ),

@@ -359,6 +359,7 @@ class ParleySpacing {
   static const double trafficLights = 78;
   static const double sidebar = 256;
   static const double thread = 334;
+  static const double threadsInbox = 400;
   static const double header = 56;
   static const double minWindowWidth = 1100;
   static const double minWindowHeight = 700;
@@ -369,8 +370,6 @@ class ParleySpacing {
 class ParleyMotion {
   static const Duration wash = Duration(milliseconds: 130);
   static const Duration pop = Duration(milliseconds: 150);
-  static const Duration avatar = Duration(milliseconds: 240);
-  static const Curve avatarCurve = Cubic(0.34, 1.56, 0.64, 1);
   static const Curve spreadCurve = Cubic(0.22, 1.7, 0.5, 1);
 }
 

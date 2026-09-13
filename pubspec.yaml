@@ -20,9 +20,8 @@ dependencies:
   sqlite3: ^3.5.2
   path_provider: ^2.1.5
   path: ^1.9.1
-  flutter_secure_storage: ^11.1.0
   window_manager: ^0.5.1
-  local_notifier: ^0.1.6
+  flutter_local_notifications: ^22.3.1
   file_picker: ^12.3.0
   url_launcher: ^6.3.2
   markdown: ^7.3.0
@@ -52,6 +51,8 @@ icons_launcher:
       enable: true
 
 flutter:
+  # config:
+  #   enable-swift-package-manager: false
   uses-material-design: true
   assets:
     - assets/icons/

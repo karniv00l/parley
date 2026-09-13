@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:local_notifier/local_notifier.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../../models/models.dart';
@@ -12,14 +12,42 @@ class DesktopServices {
   final VoidCallback onShow;
   final void Function(String channelId, String? rootId) onOpenPost;
 
+  final _plugin = FlutterLocalNotificationsPlugin();
   bool _ready = false;
-  final Map<String, LocalNotification> _byPost = {};
+  final Map<String, int> _idByPost = {};
   final Map<String, Set<String>> _byChannel = {};
 
   Future<void> start() async {
     if (!Platform.isMacOS || _ready) return;
-    await localNotifier.setup(appName: 'Parley');
+    await _plugin.initialize(
+      settings: const InitializationSettings(
+        macOS: DarwinInitializationSettings(
+          requestAlertPermission: true,
+          requestBadgePermission: true,
+          requestSoundPermission: true,
+        ),
+      ),
+      onDidReceiveNotificationResponse: _onResponse,
+    );
+    await _plugin
+        .resolvePlatformSpecificImplementation<
+          MacOSFlutterLocalNotificationsPlugin
+        >()
+        ?.requestPermissions(alert: true, badge: true, sound: true);
     _ready = true;
+  }
+
+  void _onResponse(NotificationResponse response) {
+    final payload = response.payload;
+    if (payload == null || payload.isEmpty) {
+      onShow();
+      return;
+    }
+    final parts = payload.split('\t');
+    final channelId = parts.first;
+    final rootId = parts.length > 1 ? parts[1] : '';
+    onOpenPost(channelId, rootId.isEmpty ? null : rootId);
+    onShow();
   }
 
   Future<void> setUnread(int mentions) async {
@@ -36,43 +64,45 @@ class DesktopServices {
     required bool mention,
   }) async {
     if (!_ready) return;
-    final notification = LocalNotification(
+    final id = post.id.hashCode & 0x7fffffff;
+    _idByPost[post.id] = id;
+    _byChannel.putIfAbsent(post.channelId, () => {}).add(post.id);
+    await _plugin.show(
+      id: id,
       title: mention
           ? '${author.displayName} mentioned you'
           : author.displayName,
       body: '${channel.isDirect ? '' : '#${channel.name} · '}${post.message}',
-      identifier: post.id,
+      notificationDetails: NotificationDetails(
+        macOS: DarwinNotificationDetails(
+          presentAlert: true,
+          presentBanner: true,
+          presentSound: true,
+          threadIdentifier: post.channelId,
+        ),
+      ),
+      payload: '${post.channelId}\t${post.rootId}',
     );
-    notification.onClick = () {
-      onOpenPost(post.channelId, post.rootId.isEmpty ? null : post.rootId);
-      onShow();
-    };
-    _byPost[post.id] = notification;
-    _byChannel.putIfAbsent(post.channelId, () => {}).add(post.id);
-    await notification.show();
   }
 
   Future<void> clearChannel(String channelId) async {
     final ids = _byChannel.remove(channelId);
     if (ids == null) return;
-    for (final id in ids) {
-      await _close(_byPost.remove(id));
+    for (final postId in ids) {
+      final id = _idByPost.remove(postId);
+      if (id != null) {
+        try {
+          await _plugin.cancel(id: id);
+        } catch (_) {}
+      }
     }
   }
 
   Future<void> clearAll() async {
-    final pending = List<LocalNotification>.from(_byPost.values);
-    _byPost.clear();
+    _idByPost.clear();
     _byChannel.clear();
-    for (final notification in pending) {
-      await _close(notification);
-    }
-  }
-
-  Future<void> _close(LocalNotification? notification) async {
-    if (notification == null) return;
     try {
-      await notification.close();
+      await _plugin.cancelAll();
     } catch (_) {}
   }
 

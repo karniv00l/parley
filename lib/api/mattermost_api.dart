@@ -149,6 +149,27 @@ class MattermostApi {
     return MmChannel.fromJson(await _get('/api/v4/channels/$id'));
   }
 
+  Future<MmChannel> createDirect(String userIdA, String userIdB) async {
+    return MmChannel.fromJson(
+      await _post('/api/v4/channels/direct', [userIdA, userIdB]),
+    );
+  }
+
+  Future<void> addChannelMember({
+    required String channelId,
+    required String userId,
+  }) async {
+    await _post('/api/v4/channels/$channelId/members', {'user_id': userId});
+  }
+
+  Future<int> userLastActivity(String userId) async {
+    final data = await _get('/api/v4/users/$userId/status');
+    final raw = data['last_activity_at'];
+    if (raw is int) return raw;
+    if (raw is num) return raw.toInt();
+    return int.tryParse('$raw') ?? 0;
+  }
+
   Future<ChannelStats> channelStats(String id) async {
     return ChannelStats.fromJson(await _get('/api/v4/channels/$id/stats'));
   }
@@ -296,6 +317,36 @@ class MattermostApi {
     } on DioException catch (error) {
       throw _wrap(error);
     }
+  }
+
+  Future<MmUserThreadList> userThreads({
+    required String userId,
+    required String teamId,
+    bool unread = false,
+  }) async {
+    return MmUserThreadList.fromJson(
+      await _get(
+        '/api/v4/users/$userId/teams/$teamId/threads',
+        query: {
+          'pageSize': 40,
+          'extended': true,
+          'deleted': false,
+          if (unread) 'unread': true,
+        },
+      ),
+    );
+  }
+
+  Future<void> markThreadRead({
+    required String userId,
+    required String teamId,
+    required String threadId,
+    required int timestamp,
+  }) async {
+    await _put(
+      '/api/v4/users/$userId/teams/$teamId/threads/$threadId/read/$timestamp',
+      const {},
+    );
   }
 
   Future<List<MmChannelCategory>> channelCategories({

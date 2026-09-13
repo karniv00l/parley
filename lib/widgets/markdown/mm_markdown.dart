@@ -18,6 +18,9 @@ class MmMarkdown extends StatelessWidget {
     this.highlight,
     this.compact = false,
     this.onSurface = false,
+    this.maxLines,
+    this.overflow,
+    this.selectable = true,
   });
 
   final String data;
@@ -27,6 +30,9 @@ class MmMarkdown extends StatelessWidget {
   final String? highlight;
   final bool compact;
   final bool onSurface;
+  final int? maxLines;
+  final TextOverflow? overflow;
+  final bool selectable;
 
   @override
   Widget build(BuildContext context) {
@@ -37,32 +43,34 @@ class MmMarkdown extends StatelessWidget {
       extensionSet: md.ExtensionSet.gitHubFlavored,
     );
     final nodes = document.parse(prepared);
-    return SelectionArea(
-      child: Text.rich(
-        TextSpan(
-          children: [
-            for (var i = 0; i < nodes.length; i++)
-              ..._block(
-                context,
-                colors,
-                nodes[i],
-                trailingBreak: i != nodes.length - 1,
-              ),
-          ],
-        ),
-        textAlign: TextAlign.left,
-        textHeightBehavior: const TextHeightBehavior(
-          applyHeightToFirstAscent: false,
-          applyHeightToLastDescent: false,
-        ),
-        style: TextStyle(
-          fontFamily: colors.typography.ui,
-          fontSize: compact ? 14 : 14,
-          height: 1.55,
-          color: onSurface ? colors.text : colors.textSecondary,
-        ),
+    final rich = Text.rich(
+      TextSpan(
+        children: [
+          for (var i = 0; i < nodes.length; i++)
+            ..._block(
+              context,
+              colors,
+              nodes[i],
+              trailingBreak: maxLines == null && i != nodes.length - 1,
+            ),
+        ],
+      ),
+      textAlign: TextAlign.left,
+      maxLines: maxLines,
+      overflow: overflow ?? TextOverflow.clip,
+      textHeightBehavior: const TextHeightBehavior(
+        applyHeightToFirstAscent: false,
+        applyHeightToLastDescent: false,
+      ),
+      style: TextStyle(
+        fontFamily: colors.typography.ui,
+        fontSize: compact ? 12.5 : 14,
+        height: compact ? 1.35 : 1.55,
+        color: onSurface ? colors.text : colors.textSecondary,
       ),
     );
+    if (!selectable) return rich;
+    return SelectionArea(child: rich);
   }
 
   List<InlineSpan> _block(

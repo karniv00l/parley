@@ -12,6 +12,7 @@ import '../../state/providers.dart';
 import '../../state/workspace_controller.dart';
 import '../../widgets/auth_image.dart';
 import '../../widgets/avatar.dart';
+import '../profile/user_profile_popover.dart';
 import '../../widgets/emoji.dart';
 import '../../widgets/hover.dart';
 import '../../widgets/markdown/mm_markdown.dart';
@@ -98,7 +99,7 @@ class MessageRow extends ConsumerWidget {
                     : post.overrideIconUrl,
               )
             else
-              InitialsAvatar(
+              ProfileAvatar(
                 user: author,
                 size: avatarSize,
                 radius: compact ? 9 : 11,
@@ -657,12 +658,7 @@ class _ThreadFoot extends ConsumerWidget {
                     hoverStep: 23,
                     children: [
                       for (final user in people)
-                        InitialsAvatar(
-                          user: user,
-                          size: 19,
-                          radius: 10,
-                          hoverLift: false,
-                        ),
+                        ProfileAvatar(user: user, size: 19, radius: 10),
                     ],
                   ),
                 ),

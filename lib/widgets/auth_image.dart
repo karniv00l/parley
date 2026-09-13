@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -71,22 +73,17 @@ class AuthImage extends ConsumerWidget {
                 ),
                 child: Hero(
                   tag: url,
-                  child: CachedNetworkImage(
-                    imageUrl: url,
-                    cacheKey: url,
-                    cacheManager: ParleyImageCache.manager,
-                    httpHeaders: headers,
-                    alignment: Alignment.topLeft,
+                  child: ParleyCachedImage(
+                    url: url,
+                    headers: headers,
                     fit: fit,
-                    fadeInDuration: Duration.zero,
-                    fadeOutDuration: Duration.zero,
-                    placeholderFadeInDuration: Duration.zero,
-                    placeholder: (_, _) => ParleyBone(
+                    pending: const SizedBox.shrink(),
+                    placeholder: ParleyBone(
                       width: width ?? 220,
                       height: height ?? 140,
                       radius: radius,
                     ),
-                    errorWidget: (_, _, _) => Container(
+                    error: Container(
                       width: width ?? 180,
                       height: 72,
                       alignment: Alignment.center,
@@ -104,6 +101,90 @@ class AuthImage extends ConsumerWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class ParleyCachedImage extends StatefulWidget {
+  const ParleyCachedImage({
+    super.key,
+    required this.url,
+    required this.placeholder,
+    required this.error,
+    this.pending,
+    this.headers,
+    this.fit = BoxFit.cover,
+    this.alignment = Alignment.topLeft,
+  });
+
+  final String url;
+  final BoxFit fit;
+  final Alignment alignment;
+  final Widget placeholder;
+  final Widget? pending;
+  final Widget error;
+  final Map<String, String>? headers;
+
+  @override
+  State<ParleyCachedImage> createState() => _ParleyCachedImageState();
+}
+
+class _ParleyCachedImageState extends State<ParleyCachedImage> {
+  File? _cached;
+  var _checked = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _probe();
+  }
+
+  @override
+  void didUpdateWidget(ParleyCachedImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.url != widget.url) {
+      _cached = null;
+      _checked = false;
+      _probe();
+    }
+  }
+
+  Future<void> _probe() async {
+    try {
+      final info = await ParleyImageCache.manager.getFileFromCache(widget.url);
+      if (!mounted) return;
+      setState(() {
+        _cached = info?.file;
+        _checked = true;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _checked = true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_cached != null) {
+      return Image.file(
+        _cached!,
+        fit: widget.fit,
+        alignment: widget.alignment,
+        gaplessPlayback: true,
+      );
+    }
+    if (!_checked) return widget.pending ?? widget.placeholder;
+    return CachedNetworkImage(
+      imageUrl: widget.url,
+      cacheKey: widget.url,
+      cacheManager: ParleyImageCache.manager,
+      httpHeaders: widget.headers,
+      alignment: widget.alignment,
+      fit: widget.fit,
+      fadeInDuration: Duration.zero,
+      fadeOutDuration: Duration.zero,
+      placeholderFadeInDuration: Duration.zero,
+      placeholder: (_, _) => widget.placeholder,
+      errorWidget: (_, _, _) => widget.error,
     );
   }
 }
