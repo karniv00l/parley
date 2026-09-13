@@ -40,6 +40,24 @@ List<String> dmPeerIds(String channelName, String? myId) {
   return raw;
 }
 
+MmChannel? findDirectChannel(
+  Iterable<MmChannel> channels,
+  String myId,
+  String userId,
+) {
+  for (final channel in channels) {
+    if (!channel.isDm) continue;
+    final ids = channel.name.split('__').where((id) => id.isNotEmpty).toList();
+    if (ids.isEmpty) continue;
+    if (userId == myId) {
+      if (ids.every((id) => id == myId)) return channel;
+    } else if (ids.contains(myId) && ids.contains(userId)) {
+      return channel;
+    }
+  }
+  return null;
+}
+
 MmUser? dmPeer(
   MmChannel? channel,
   Map<String, MmUser> users,

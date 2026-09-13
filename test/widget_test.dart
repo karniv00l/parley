@@ -33,8 +33,36 @@ void main() {
     expect(find.text('eng-platform'), findsWidgets);
     expect(find.text('Jump to…'), findsOneWidget);
     expect(find.text('Threads'), findsOneWidget);
-    expect(find.text('Drafts'), findsOneWidget);
+    expect(find.text('Drafts'), findsNothing);
     expect(find.textContaining('Message'), findsWidgets);
+  });
+
+  testWidgets('threads shortcut opens the followed inbox', (tester) async {
+    tester.view.physicalSize = const Size(2480, 1600);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authControllerProvider.overrideWith(_Auth.new),
+          workspaceControllerProvider.overrideWith(_Workspace.new),
+        ],
+        child: MaterialApp(
+          theme: buildParleyTheme(ParleyPaletteId.graphiteWarm),
+          home: const AppShell(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Threads'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Followed threads'), findsOneWidget);
+    expect(find.text('Unreads'), findsOneWidget);
+    expect(find.text('Select a thread to read it'), findsOneWidget);
+    expect(find.textContaining('roll back to the 08:50 build'), findsOneWidget);
   });
 }
 

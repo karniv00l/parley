@@ -6,7 +6,7 @@ import '../../core/theme/parley_palette.dart';
 import '../../models/models.dart';
 import '../../state/providers.dart';
 import '../../state/workspace_controller.dart';
-import '../../widgets/avatar.dart';
+import '../profile/user_profile_popover.dart';
 import '../../widgets/channel_glyph.dart';
 import '../../widgets/parley_icon.dart';
 import '../../widgets/popover.dart';
@@ -14,17 +14,51 @@ import '../../widgets/skeleton.dart';
 import '../../widgets/typing_dots.dart';
 import '../../widgets/unread_badge.dart';
 
-class ChannelSidebar extends ConsumerWidget {
+class ChannelSidebar extends ConsumerStatefulWidget {
   const ChannelSidebar({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ChannelSidebar> createState() => _ChannelSidebarState();
+}
+
+class _ChannelSidebarState extends ConsumerState<ChannelSidebar> {
+  final _selectedKey = GlobalKey();
+  String? _alignedSig;
+
+  void _alignToSelected(WorkspaceState workspace) {
+    final id = workspace.selectedChannelId;
+    if (id == null || workspace.channels.isEmpty) return;
+    final sig =
+        '$id:${workspace.categories.length}:${workspace.channels.length}:${workspace.unread.length}';
+    if (sig == _alignedSig) return;
+    _alignedSig = sig;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final ctx = _selectedKey.currentContext;
+      if (ctx == null) {
+        _alignedSig = null;
+        return;
+      }
+      Scrollable.ensureVisible(ctx, alignment: 0.35, duration: Duration.zero);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final colors = context.colors;
     final workspace = ref.watch(workspaceControllerProvider);
     final rail = workspace.rail;
     final unread = workspace.unread;
     final dms = workspace.dms;
     final channels = workspace.publicChannels;
+    _alignToSelected(workspace);
+    var keyed = false;
+    Widget channelRow(MmChannel channel) {
+      final selected = channel.id == workspace.selectedChannelId;
+      final key = selected && !keyed ? _selectedKey : null;
+      if (selected) keyed = true;
+      return _ChannelRow(key: key, channel: channel);
+    }
 
     return Container(
       width: ParleySpacing.sidebar,
@@ -103,47 +137,39 @@ class ChannelSidebar extends ConsumerWidget {
                         selected: rail == RailSection.threads,
                         onTap: () => ref
                             .read(workspaceControllerProvider.notifier)
-                            .setRail(
-                              rail == RailSection.threads
-                                  ? RailSection.channels
-                                  : RailSection.threads,
-                            ),
+                            .setRail(RailSection.threads),
                       ),
-                      _ShortcutRow(
-                        icon: ParleyIconName.drafts,
-                        label: 'Drafts',
-                        count: workspace.draftCount,
-                        selected: rail == RailSection.drafts,
-                        onTap: () => ref
-                            .read(workspaceControllerProvider.notifier)
-                            .setRail(
-                              rail == RailSection.drafts
-                                  ? RailSection.channels
-                                  : RailSection.drafts,
-                            ),
-                      ),
-                      if (rail == RailSection.threads) ...[
-                        _label(colors, 'Threads'),
-                        if (workspace.threadRoots.isEmpty)
-                          _empty(colors, 'No open threads yet.')
-                        else
-                          for (final post in workspace.threadRoots)
-                            _ThreadRow(post: post),
-                      ] else if (rail == RailSection.drafts) ...[
+                      if (workspace.draftCount > 0)
+                        _ShortcutRow(
+                          icon: ParleyIconName.drafts,
+                          label: 'Drafts',
+                          count: workspace.draftCount,
+                          selected: rail == RailSection.drafts,
+                          onTap: () => ref
+                              .read(workspaceControllerProvider.notifier)
+                              .setRail(
+                                rail == RailSection.drafts
+                                    ? RailSection.channels
+                                    : RailSection.drafts,
+                              ),
+                        ),
+                      if (rail == RailSection.drafts &&
+                          workspace.draftCount > 0) ...[
                         _label(colors, 'Drafts'),
-                        if (workspace.drafts.isEmpty)
-                          _empty(colors, 'No drafts.')
-                        else
-                          for (final entry in workspace.drafts.entries)
-                            _DraftRow(draftKey: entry.key, text: entry.value),
+                        for (final entry in workspace.drafts.entries)
+                          _DraftRow(draftKey: entry.key, text: entry.value),
                       ] else ...[
                         if (unread.isNotEmpty) ...[
                           _label(colors, 'Unread'),
-                          for (final channel in unread)
-                            _ChannelRow(channel: channel),
+                          for (final channel in unread) channelRow(channel),
                         ],
                         if (workspace.categories.isNotEmpty)
-                          ..._categoryRows(colors, workspace, unread)
+                          ..._categoryRows(
+                            colors,
+                            workspace,
+                            unread,
+                            channelRow,
+                          )
                         else ...[
                           _label(
                             colors,
@@ -153,11 +179,10 @@ class ChannelSidebar extends ConsumerWidget {
                           for (final channel in channels.where(
                             (c) => !unread.contains(c),
                           ))
-                            _ChannelRow(channel: channel),
+                            channelRow(channel),
                           if (dms.isNotEmpty) ...[
                             _label(colors, 'Direct'),
-                            for (final channel in dms)
-                              _ChannelRow(channel: channel),
+                            for (final channel in dms) channelRow(channel),
                           ],
                         ],
                       ],
@@ -173,6 +198,7 @@ class ChannelSidebar extends ConsumerWidget {
     ParleyColors colors,
     WorkspaceState workspace,
     List<MmChannel> unread,
+    Widget Function(MmChannel channel) channelRow,
   ) {
     final unreadIds = {for (final channel in unread) channel.id};
     final byId = {
@@ -187,7 +213,7 @@ class ChannelSidebar extends ConsumerWidget {
       if (items.isEmpty) continue;
       rows.add(_label(colors, category.label, trailing: '${items.length}'));
       for (final channel in items) {
-        rows.add(_ChannelRow(channel: channel));
+        rows.add(channelRow(channel));
       }
     }
     return rows;
@@ -222,20 +248,6 @@ class ChannelSidebar extends ConsumerWidget {
             ),
           ],
         ],
-      ),
-    );
-  }
-
-  Widget _empty(ParleyColors colors, String text) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
-      child: Text(
-        text,
-        style: TextStyle(
-          fontFamily: colors.typography.ui,
-          fontSize: 12.5,
-          color: colors.textMuted,
-        ),
       ),
     );
   }
@@ -442,84 +454,6 @@ class _HoverTileState extends State<_HoverTile> {
   }
 }
 
-class _ThreadRow extends ConsumerWidget {
-  const _ThreadRow({required this.post});
-
-  final MmPost post;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final colors = context.colors;
-    final workspace = ref.watch(workspaceControllerProvider);
-    MmChannel? channel;
-    for (final item in workspace.channels) {
-      if (item.id == post.channelId) {
-        channel = item;
-        break;
-      }
-    }
-    final author = workspace.users[post.userId];
-    final selected = workspace.threadRootId == post.id;
-    final preview = post.message.replaceAll('\n', ' ').trim();
-    return _HoverTile(
-      selected: selected,
-      onTap: () => ref
-          .read(workspaceControllerProvider.notifier)
-          .openChannelThread(post.channelId, post.id),
-      child: Row(
-        children: [
-          if (author != null)
-            InitialsAvatar(
-              user: author,
-              size: 20,
-              radius: 10,
-              status: workspace.statuses[author.id],
-              presenceBorder: colors.sidebar,
-            )
-          else if (channel != null)
-            ChannelGlyph(channel: channel)
-          else
-            ParleyIcon(
-              ParleyIconName.threads,
-              size: 16,
-              color: colors.textMuted,
-            ),
-          const SizedBox(width: 9),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  preview.isEmpty ? 'Thread' : preview,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontFamily: colors.typography.ui,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w500,
-                    color: colors.text,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  '${channel == null ? '' : channel.title} · ${post.replyCount} ${post.replyCount == 1 ? 'reply' : 'replies'}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontFamily: colors.typography.ui,
-                    fontSize: 11,
-                    color: colors.textMuted,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _DraftRow extends ConsumerWidget {
   const _DraftRow({required this.draftKey, required this.text});
 
@@ -580,7 +514,7 @@ class _DraftRow extends ConsumerWidget {
 }
 
 class _ChannelRow extends ConsumerWidget {
-  const _ChannelRow({required this.channel});
+  const _ChannelRow({super.key, required this.channel});
 
   final MmChannel channel;
 
@@ -614,7 +548,7 @@ class _ChannelRow extends ConsumerWidget {
       child: Row(
         children: [
           if (channel.isDm && user != null)
-            InitialsAvatar(
+            ProfileAvatar(
               user: user,
               size: 20,
               radius: 10,

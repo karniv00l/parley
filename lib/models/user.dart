@@ -62,6 +62,17 @@ class MmUser {
 
   ColorSeed get colorSeed => ColorSeed(id);
 
+  bool get deactivated => deleteAt > 0;
+
+  String? get roleBadge {
+    final roles = this.roles.toLowerCase();
+    if (roles.contains('system_admin')) return 'SYSTEM ADMIN';
+    if (roles.contains('system_user_manager')) return 'USER MANAGER';
+    if (roles.contains('system_manager')) return 'SYSTEM MANAGER';
+    if (roles.contains('team_admin')) return 'TEAM ADMIN';
+    return null;
+  }
+
   factory MmUser.fromJson(Map<String, dynamic> json) {
     return MmUser(
       id: json['id'] as String? ?? '',

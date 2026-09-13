@@ -92,4 +92,26 @@ void main() {
       'custom',
     );
   });
+
+  test('findDirectChannel matches the other person or a self DM', () {
+    expect(
+      findDirectChannel(
+        DemoWorkspace.channels,
+        DemoWorkspace.me.id,
+        DemoWorkspace.jules.id,
+      )?.id,
+      DemoWorkspace.dmJules.id,
+    );
+    const self = MmChannel(
+      id: 'ch-self',
+      teamId: '',
+      type: 'D',
+      name: 'user-rosa__user-rosa',
+      displayName: '',
+    );
+    expect(
+      findDirectChannel([self], DemoWorkspace.me.id, DemoWorkspace.me.id)?.id,
+      'ch-self',
+    );
+  });
 }

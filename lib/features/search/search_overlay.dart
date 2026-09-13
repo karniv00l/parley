@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/parley_palette.dart';
 import '../../models/models.dart';
 import '../../state/providers.dart';
-import '../../widgets/avatar.dart';
+import '../profile/user_profile_popover.dart';
 import '../../widgets/markdown/mm_markdown.dart';
 import '../../widgets/parley_icon.dart';
 import '../../widgets/skeleton.dart';
@@ -135,7 +135,7 @@ class _SearchOverlayState extends ConsumerState<SearchOverlay> {
                               if (_tab == SearchTab.people)
                                 for (final user in _people)
                                   ListTile(
-                                    leading: InitialsAvatar(
+                                    leading: ProfileAvatar(
                                       user: user,
                                       size: 28,
                                     ),
@@ -157,7 +157,7 @@ class _SearchOverlayState extends ConsumerState<SearchOverlay> {
   Widget _hit(ParleyColors colors, SearchHit hit) {
     final user = ref.watch(workspaceControllerProvider).users[hit.post.userId];
     return ListTile(
-      leading: user == null ? null : InitialsAvatar(user: user, size: 28),
+      leading: user == null ? null : ProfileAvatar(user: user, size: 28),
       title: MmMarkdown(
         data: hit.post.message,
         compact: true,

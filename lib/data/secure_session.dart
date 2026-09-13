@@ -12,6 +12,7 @@ class SecureSessionStore {
     : _storage = storage ?? _createStorage();
 
   static const _sessionKey = 'parley.session';
+  static const _tokenKey = 'parley.token';
   static const _themeKey = 'parley.theme';
   static const _draftPrefix = 'parley.draft.';
   static const _lastUrlKey = 'parley.lastBaseUrl';
@@ -27,10 +28,11 @@ class SecureSessionStore {
 
   static FlutterSecureStorage _createStorage() {
     return const FlutterSecureStorage(
-      iOptions: IOSOptions(accountName: 'Parley'),
+      iOptions: IOSOptions(accountName: 'app.parley.desktop'),
       mOptions: MacOsOptions(
-        accountName: 'Parley',
+        accountName: 'app.parley.desktop',
         usesDataProtectionKeychain: false,
+        accessibility: KeychainAccessibility.first_unlock,
       ),
       aOptions: AndroidOptions(
         storageNamespace: 'parley',
@@ -55,36 +57,44 @@ class SecureSessionStore {
         trustBadCertificates: session.trustBadCertificates,
       );
     }
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      _sessionKey,
+      jsonEncode(session.toJson(includeToken: false)),
+    );
     try {
-      await _storage.write(
-        key: _sessionKey,
-        value: jsonEncode(session.toJson()),
-      );
-      await _forgetPlaintextSession();
+      await _storage.write(key: _tokenKey, value: session.token);
     } on PlatformException {
-      // Stay signed in for this process; last server is still remembered.
+      // Stay signed in for this process; never persist the token in prefs.
     }
   }
 
   Future<ParleySession?> read() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_sessionKey);
+    if (raw == null || raw.isEmpty) return null;
     try {
-      final raw = await _storage.read(key: _sessionKey);
-      if (raw == null || raw.isEmpty) return null;
-      await _forgetPlaintextSession();
-      return ParleySession.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+      final json = Map<String, dynamic>.from(jsonDecode(raw) as Map);
+      json.remove('token');
+      final token = await _storage.read(key: _tokenKey);
+      if (token == null || token.isEmpty) return null;
+      json['token'] = token;
+      return ParleySession.fromJson(json);
     } on PlatformException {
       return null;
     } catch (_) {
+      await prefs.remove(_sessionKey);
       return null;
     }
   }
 
   Future<void> clear() async {
-    await _forgetPlaintextSession();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_sessionKey);
     try {
-      await _storage.delete(key: _sessionKey);
+      await _storage.delete(key: _tokenKey);
     } on PlatformException {
-      // Token may already be gone; last server is kept.
+      // Last server is kept.
     }
   }
 
@@ -107,11 +117,6 @@ class SecureSessionStore {
       loginId: prefs.getString(_lastLoginKey) ?? '',
       trust: prefs.getBool(_lastTrustKey) ?? false,
     );
-  }
-
-  Future<void> _forgetPlaintextSession() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_sessionKey);
   }
 
   Future<void> saveTheme(ParleyPaletteId id) async {

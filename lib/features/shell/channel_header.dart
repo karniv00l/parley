@@ -5,7 +5,7 @@ import '../../core/channel_label.dart';
 import '../../core/theme/parley_palette.dart';
 import '../../models/models.dart';
 import '../../state/providers.dart';
-import '../../widgets/avatar.dart';
+import '../profile/user_profile_popover.dart';
 import '../../widgets/channel_glyph.dart';
 import '../../widgets/hover.dart';
 import '../../widgets/parley_icon.dart';
@@ -56,13 +56,12 @@ class ChannelHeader extends ConsumerWidget {
                   .toggleStar(channel.id),
             ),
           if (peer != null) ...[
-            InitialsAvatar(
+            ProfileAvatar(
               user: peer,
               size: 26,
               radius: 9,
               status: workspace.statuses[peer.id],
               presenceBorder: colors.bg,
-              hoverLift: false,
             ),
             const SizedBox(width: 9),
           ] else if (channel != null && !channel.isDirect) ...[
@@ -268,12 +267,7 @@ class _MemberStack extends StatelessWidget {
               shape: BoxShape.circle,
               border: Border.all(color: colors.bg, width: 2),
             ),
-            child: InitialsAvatar(
-              user: user,
-              size: 24,
-              radius: 12,
-              hoverLift: false,
-            ),
+            child: ProfileAvatar(user: user, size: 24, radius: 12),
           ),
         if (extra > 0)
           Container(

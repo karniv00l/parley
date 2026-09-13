@@ -11,6 +11,13 @@ class MmReaction {
   final String emojiName;
   final int createAt;
 
+  Map<String, dynamic> toJson() => {
+    'user_id': userId,
+    'post_id': postId,
+    'emoji_name': emojiName,
+    'create_at': createAt,
+  };
+
   factory MmReaction.fromJson(Map<String, dynamic> json) {
     return MmReaction(
       userId: json['user_id'] as String? ?? '',

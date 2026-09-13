@@ -182,6 +182,36 @@ class MmPost {
     );
   }
 
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'channel_id': channelId,
+    'user_id': userId,
+    'message': message,
+    'create_at': createAt,
+    'update_at': updateAt,
+    'delete_at': deleteAt,
+    'edit_at': editAt,
+    'root_id': rootId,
+    'parent_id': parentId,
+    'original_id': originalId,
+    'type': type,
+    'props': props,
+    'hashtags': hashtags,
+    'pending_post_id': pendingPostId,
+    'reply_count': replyCount,
+    'last_reply_at': lastReplyAt,
+    'participants': [
+      if (participantUsers.isNotEmpty)
+        for (final user in participantUsers) user.toJson()
+      else
+        ...participants,
+    ],
+    'file_ids': fileIds,
+    if (metadata != null) 'metadata': metadata!.toJson(),
+    'is_following': isFollowing,
+    'is_pinned': isPinned,
+  };
+
   factory MmPost.fromJson(Map<String, dynamic> json) {
     final metadataJson = json['metadata'];
     final fileIds = <String>[];
@@ -251,14 +281,23 @@ class MmPostMetadata {
   MmPostMetadata copyWith({
     List<MmReaction>? reactions,
     List<MmFileInfo>? files,
+    List<MmAttachment>? attachments,
+    List<MmEmbed>? embeds,
   }) {
     return MmPostMetadata(
       reactions: reactions ?? this.reactions,
       files: files ?? this.files,
-      attachments: attachments,
-      embeds: embeds,
+      attachments: attachments ?? this.attachments,
+      embeds: embeds ?? this.embeds,
     );
   }
+
+  Map<String, dynamic> toJson() => {
+    'reactions': [for (final reaction in reactions) reaction.toJson()],
+    'files': [for (final file in files) file.toJson()],
+    'attachments': [for (final item in attachments) item.toJson()],
+    'embeds': [for (final embed in embeds) embed.toJson()],
+  };
 
   factory MmPostMetadata.fromJson(Map<String, dynamic> json) {
     return MmPostMetadata(
@@ -288,6 +327,17 @@ class MmEmbed {
   final String type;
   final String url;
   final String imageUrl;
+
+  Map<String, dynamic> toJson() => {
+    'type': type,
+    'url': url,
+    if (imageUrl.isNotEmpty)
+      'data': {
+        'images': [
+          {'url': imageUrl, 'secure_url': imageUrl},
+        ],
+      },
+  };
 
   factory MmEmbed.fromJson(Map<String, dynamic> json) {
     var imageUrl = '';

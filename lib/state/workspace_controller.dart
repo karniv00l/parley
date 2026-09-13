@@ -60,6 +60,10 @@ class WorkspaceState {
     this.desktopNotify = true,
     this.scrollToPostId,
     this.scrollEpoch = 0,
+    this.userThreads = const [],
+    this.threadsUnreadOnly = false,
+    this.threadsLoading = false,
+    this.unreadThreadTotal = 0,
   });
 
   final List<MmTeam> teams;
@@ -106,6 +110,10 @@ class WorkspaceState {
   final bool desktopNotify;
   final String? scrollToPostId;
   final int scrollEpoch;
+  final List<MmUserThread> userThreads;
+  final bool threadsUnreadOnly;
+  final bool threadsLoading;
+  final int unreadThreadTotal;
 
   bool get canGoBack => historyIndex > 0;
   bool get canGoForward =>
@@ -143,7 +151,17 @@ class WorkspaceState {
     }).toList();
   }
 
-  int get threadCount => threadRoots.length;
+  int get threadCount => unreadThreadTotal > 0
+      ? unreadThreadTotal
+      : userThreads.where((thread) => thread.unread).length;
+
+  List<MmUserThread> get inboxThreads {
+    if (!threadsUnreadOnly) return userThreads;
+    return [
+      for (final thread in userThreads)
+        if (thread.unread) thread,
+    ];
+  }
 
   List<MmPost> get threadRoots {
     final out = <MmPost>[];
@@ -279,6 +297,10 @@ class WorkspaceState {
     bool? desktopNotify,
     String? scrollToPostId,
     int? scrollEpoch,
+    List<MmUserThread>? userThreads,
+    bool? threadsUnreadOnly,
+    bool? threadsLoading,
+    int? unreadThreadTotal,
     bool clearThread = false,
     bool clearSelected = false,
     bool clearEditing = false,
@@ -335,6 +357,10 @@ class WorkspaceState {
           ? null
           : (scrollToPostId ?? this.scrollToPostId),
       scrollEpoch: scrollEpoch ?? this.scrollEpoch,
+      userThreads: userThreads ?? this.userThreads,
+      threadsUnreadOnly: threadsUnreadOnly ?? this.threadsUnreadOnly,
+      threadsLoading: threadsLoading ?? this.threadsLoading,
+      unreadThreadTotal: unreadThreadTotal ?? this.unreadThreadTotal,
     );
   }
 }
@@ -367,6 +393,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
   int _lastSince = 0;
   int _loadGen = 0;
   String? _prevChannelId;
+  bool _restoredThread = false;
   final Map<String, Timer> _typingPrune = {};
 
   @override
@@ -381,6 +408,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     _lastSince = 0;
     _loadGen++;
     _prevChannelId = null;
+    _restoredThread = false;
     unawaited(ref.read(sessionStoreProvider).clearWorkspaceNav());
     state = const WorkspaceState();
   }
@@ -410,17 +438,43 @@ class WorkspaceController extends Notifier<WorkspaceState> {
   Future<void> _hydrateCache() async {
     try {
       final cache = CacheStore(ref.read(databaseProvider));
+      final teams = await cache.teams();
       final channels = await cache.channels();
       final users = await cache.users();
       if (channels.isEmpty) return;
       final location = await ref.read(sessionStoreProvider).readLastLocation();
-      state = state.copyWith(channels: channels, users: users);
-      final prefetch = location.channelId;
-      if (prefetch == null || prefetch.isEmpty) return;
-      final posts = await cache.postsFor(prefetch);
-      if (posts.isNotEmpty) {
-        state = state.copyWith(posts: {prefetch: posts});
+      MmTeam? team;
+      if (location.teamId != null) {
+        for (final item in teams) {
+          if (item.id == location.teamId) {
+            team = item;
+            break;
+          }
+        }
       }
+      team ??= teams.isEmpty ? null : teams.first;
+      String? selected;
+      if (location.channelId != null) {
+        for (final channel in channels) {
+          if (channel.id == location.channelId) {
+            selected = channel.id;
+            break;
+          }
+        }
+      }
+      selected ??= channels.first.id;
+      final posts = <String, List<MmPost>>{};
+      final cached = await cache.postsFor(selected);
+      if (cached.isNotEmpty) posts[selected] = cached;
+      state = state.copyWith(
+        teams: teams,
+        team: team,
+        channels: channels,
+        users: users,
+        selectedChannelId: selected,
+        posts: posts,
+        loading: false,
+      );
     } catch (_) {}
   }
 
@@ -476,7 +530,10 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     final api = _api;
     final session = ref.read(authControllerProvider).session;
     if (api == null || session == null) return;
-    state = state.copyWith(loading: true, clearError: true);
+    state = state.copyWith(
+      loading: state.channels.isEmpty && state.timeline.isEmpty,
+      clearError: true,
+    );
     try {
       final teams = await api.myTeams();
       final location = await ref.read(sessionStoreProvider).readLastLocation();
@@ -603,10 +660,12 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         unawaited(_loadChannelStats(selected));
         if (state.focused) unawaited(_markViewed(selected));
       }
-      if (firstLoad &&
-          location.threadRootId != null &&
-          location.threadRootId!.isNotEmpty) {
-        unawaited(openThread(location.threadRootId!));
+      if (!_restoredThread) {
+        _restoredThread = true;
+        if (location.threadRootId != null &&
+            location.threadRootId!.isNotEmpty) {
+          unawaited(openThread(location.threadRootId!));
+        }
       }
       if (team != null) {
         unawaited(_loadCategories(session.user.id, team.id));
@@ -639,6 +698,8 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     String channelId, {
     bool keepThread = false,
     bool fromHistory = false,
+    bool keepRail = false,
+    bool markViewed = true,
   }) async {
     _prevChannelId = state.selectedChannelId;
     final gen = ++_loadGen;
@@ -659,14 +720,23 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       }
     }
     final cutoff = opened != null && opened.unread ? opened.lastViewedAt : 0;
-    final existing = state.posts[channelId] ?? const <MmPost>[];
-    var hasPosts = existing.isNotEmpty;
+    var existing = state.posts[channelId] ?? const <MmPost>[];
+    if (existing.isEmpty && !ref.read(authControllerProvider).isDemo) {
+      try {
+        existing = await CacheStore(ref.read(databaseProvider))
+            .postsFor(channelId);
+      } catch (_) {}
+      if (gen != _loadGen) return;
+    }
     final switching = state.selectedChannelId != channelId;
     state = state.copyWith(
       selectedChannelId: channelId,
       focusedChannelId: channelId,
-      rail: RailSection.channels,
-      loading: !hasPosts,
+      rail: keepRail ? state.rail : RailSection.channels,
+      posts: existing.isNotEmpty
+          ? {...state.posts, channelId: existing}
+          : state.posts,
+      loading: existing.isEmpty,
       hasMore: true,
       pendingFiles: const [],
       pendingThreadFiles: keepThread ? null : const [],
@@ -683,25 +753,63 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       state = state.copyWith(loading: false);
       return;
     }
-    if (!hasPosts) {
-      try {
-        final cached = await CacheStore(ref.read(databaseProvider))
-            .postsFor(channelId);
-        if (gen != _loadGen) return;
-        if (cached.isNotEmpty) {
-          hasPosts = true;
-          state = state.copyWith(
-            posts: {...state.posts, channelId: cached},
-            loading: false,
-          );
-        }
-      } catch (_) {}
-    }
     unawaited(_loadPosts(channelId, gen: gen));
-    unawaited(_markViewed(channelId));
+    if (markViewed) unawaited(_markViewed(channelId));
     unawaited(_loadChannelMembers(channelId));
     unawaited(_loadChannelStats(channelId));
     unawaited(_persistLocation());
+  }
+
+  Future<int> userLastActivity(String userId) async {
+    final api = _api;
+    if (api == null || ref.read(authControllerProvider).isDemo) return 0;
+    try {
+      return await api.userLastActivity(userId);
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  Future<void> openDirect(String userId) async {
+    final me = ref.read(authControllerProvider).session?.user.id;
+    if (me == null || userId.isEmpty) return;
+    final existing = findDirectChannel(state.channels, me, userId);
+    if (existing != null) {
+      await openChannel(existing.id);
+      return;
+    }
+    final api = _api;
+    if (api == null || ref.read(authControllerProvider).isDemo) return;
+    try {
+      final channel = await api.createDirect(me, userId);
+      final channels = [
+        for (final item in state.channels)
+          if (item.id != channel.id) item,
+        channel,
+      ];
+      state = state.copyWith(channels: channels);
+      await openChannel(channel.id);
+    } catch (error) {
+      logger.w('openDirect failed: $error');
+    }
+  }
+
+  Future<void> addUserToChannel({
+    required String channelId,
+    required String userId,
+  }) async {
+    final api = _api;
+    if (api == null || ref.read(authControllerProvider).isDemo) return;
+    try {
+      await api.addChannelMember(channelId: channelId, userId: userId);
+      final existing = state.channelMembers[channelId] ?? const <String>[];
+      final members = [...existing, if (!existing.contains(userId)) userId];
+      state = state.copyWith(
+        channelMembers: {...state.channelMembers, channelId: members},
+      );
+    } catch (error) {
+      logger.w('addUserToChannel failed: $error');
+    }
   }
 
   Future<void> _loadChannelStats(String channelId) async {
@@ -741,7 +849,12 @@ class WorkspaceController extends Notifier<WorkspaceState> {
   Future<void> refreshDrafts() async {
     try {
       final drafts = await ref.read(sessionStoreProvider).readDrafts();
-      state = state.copyWith(drafts: drafts);
+      state = state.copyWith(
+        drafts: drafts,
+        rail: drafts.isEmpty && state.rail == RailSection.drafts
+            ? RailSection.channels
+            : state.rail,
+      );
     } catch (_) {}
   }
 
@@ -814,15 +927,12 @@ class WorkspaceController extends Notifier<WorkspaceState> {
           ...merged.expand((p) => p.participants),
         ]),
       );
-      unawaited(() async {
-        try {
-          await CacheStore(ref.read(databaseProvider)).putPosts(merged);
-        } catch (_) {}
-      }());
+      unawaited(_rememberPosts(merged));
       merged = await _hydrateFiles(merged);
       if (gen != null && gen != _loadGen) return;
       _applyHydratedFiles(channelId, merged);
       _mergeFollowing(merged);
+      unawaited(_rememberPosts(merged));
     } catch (error) {
       if (gen != null && gen != _loadGen) return;
       state = state.copyWith(
@@ -893,6 +1003,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     }
     if (!changed) return;
     state = state.copyWith(posts: {...state.posts, channelId: next});
+    unawaited(_rememberPosts(next));
   }
 
   Future<void> loadOlder() async {
@@ -1189,6 +1300,22 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     await openThread(rootId);
   }
 
+  Future<void> openInboxThread(MmUserThread thread) async {
+    await openChannel(
+      thread.post.channelId,
+      keepThread: true,
+      keepRail: true,
+      markViewed: false,
+    );
+    await openThread(thread.id);
+    unawaited(_markThreadRead(thread.id));
+  }
+
+  void setThreadsUnreadOnly(bool unreadOnly) {
+    state = state.copyWith(threadsUnreadOnly: unreadOnly, clearThread: true);
+    unawaited(loadUserThreads());
+  }
+
   Future<void> toggleStar(String channelId) async {
     final next = {...state.starredChannelIds};
     final starred = !next.remove(channelId);
@@ -1263,6 +1390,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         );
       }
     } catch (_) {}
+    if (state.rail == RailSection.threads) unawaited(loadUserThreads());
   }
 
   void setAlsoSend(bool value) {
@@ -1430,10 +1558,96 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       rail: rail,
       searchOpen: rail == RailSection.search,
       settingsOpen: rail == RailSection.profile,
+      clearThread: rail == RailSection.threads,
     );
     if (rail == RailSection.search) {
       state = state.copyWith(searchOpen: true);
     }
+    if (rail == RailSection.threads) {
+      unawaited(loadUserThreads());
+    }
+  }
+
+  Future<void> loadUserThreads() async {
+    final session = ref.read(authControllerProvider).session;
+    final team = state.team;
+    if (session == null || team == null) return;
+    if (session.demo) {
+      state = state.copyWith(
+        userThreads: [
+          for (final post in state.threadRoots)
+            MmUserThread.fromPost(post, following: true, unreadReplies: 1),
+        ],
+        unreadThreadTotal: state.threadRoots.isEmpty ? 0 : 1,
+        threadsLoading: false,
+      );
+      return;
+    }
+    final api = _api;
+    if (api == null) return;
+    state = state.copyWith(threadsLoading: true);
+    try {
+      final list = await api.userThreads(
+        userId: session.user.id,
+        teamId: team.id,
+        unread: state.threadsUnreadOnly,
+      );
+      final following = {...state.followingThreadIds};
+      for (final thread in list.threads) {
+        if (thread.isFollowing) following.add(thread.id);
+      }
+      state = state.copyWith(
+        userThreads: list.threads,
+        unreadThreadTotal: list.totalUnreadThreads,
+        followingThreadIds: following,
+        threadsLoading: false,
+      );
+      unawaited(
+        _ensureUsers([
+          for (final thread in list.threads) ...[
+            thread.post.userId,
+            ...thread.participants.map((user) => user.id),
+          ],
+        ]),
+      );
+    } catch (_) {
+      state = state.copyWith(
+        userThreads: [
+          for (final post in state.threadRoots)
+            MmUserThread.fromPost(post, following: state.isFollowing(post.id)),
+        ],
+        threadsLoading: false,
+      );
+    }
+  }
+
+  Future<void> _markThreadRead(String threadId) async {
+    final wasUnread = state.userThreads.any(
+      (thread) => thread.id == threadId && thread.unread,
+    );
+    final next = [
+      for (final thread in state.userThreads)
+        if (thread.id == threadId)
+          thread.copyWith(unreadReplies: 0, unreadMentions: 0)
+        else
+          thread,
+    ];
+    final unreadTotal = wasUnread
+        ? (state.unreadThreadTotal - 1).clamp(0, state.unreadThreadTotal)
+        : state.unreadThreadTotal;
+    state = state.copyWith(userThreads: next, unreadThreadTotal: unreadTotal);
+    final session = ref.read(authControllerProvider).session;
+    final team = state.team;
+    final api = _api;
+    if (session == null || session.demo || api == null || team == null) return;
+    try {
+      await api.markThreadRead(
+        userId: session.user.id,
+        teamId: team.id,
+        threadId: threadId,
+        timestamp: DateTime.now().millisecondsSinceEpoch,
+      );
+    } catch (_) {}
   }
 
   void setSearchOpen(bool open) {
@@ -1734,6 +1948,10 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         if (userId.isNotEmpty) {
           state = state.copyWith(statuses: {...state.statuses, userId: status});
         }
+      case 'thread_updated':
+      case 'thread_follow_changed':
+      case 'thread_read_changed':
+        if (state.rail == RailSection.threads) unawaited(loadUserThreads());
       case 'channel_created':
       case 'channel_updated':
       case 'direct_added':
@@ -1881,6 +2099,14 @@ class WorkspaceController extends Notifier<WorkspaceState> {
         ...incoming.expand((p) => p.participants),
       ]),
     );
+    unawaited(_rememberPosts(incoming));
+  }
+
+  Future<void> _rememberPosts(Iterable<MmPost> posts) async {
+    if (posts.isEmpty) return;
+    try {
+      await CacheStore(ref.read(databaseProvider)).putPosts(posts);
+    } catch (_) {}
   }
 
   void _markDelivery(String pendingId, PostDelivery delivery) {
@@ -1983,9 +2209,25 @@ class WorkspaceController extends Notifier<WorkspaceState> {
               participants: post.participants.isNotEmpty
                   ? post.participants
                   : current!.participants,
+              metadata: _mergeMetadata(current!.metadata, post.metadata),
             );
     }
     return _oldestFirst(map.values);
+  }
+
+  MmPostMetadata? _mergeMetadata(
+    MmPostMetadata? cached,
+    MmPostMetadata? incoming,
+  ) {
+    if (incoming == null) return cached;
+    if (cached == null) return incoming;
+    return incoming.copyWith(
+      files: incoming.files.isNotEmpty ? incoming.files : cached.files,
+      attachments: incoming.attachments.isNotEmpty
+          ? incoming.attachments
+          : cached.attachments,
+      embeds: incoming.embeds.isNotEmpty ? incoming.embeds : cached.embeds,
+    );
   }
 
   List<MmPost> _oldestFirst(Iterable<MmPost> posts) {

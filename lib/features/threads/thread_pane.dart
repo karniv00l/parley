@@ -15,7 +15,9 @@ import '../../widgets/parley_icon.dart';
 import '../../widgets/skeleton.dart';
 
 class ThreadPane extends ConsumerStatefulWidget {
-  const ThreadPane({super.key});
+  const ThreadPane({super.key, this.expand = false});
+
+  final bool expand;
 
   @override
   ConsumerState<ThreadPane> createState() => _ThreadPaneState();
@@ -197,10 +199,12 @@ class _ThreadPaneState extends ConsumerState<ThreadPane> {
     });
 
     return Container(
-      width: ParleySpacing.thread,
+      width: widget.expand ? null : ParleySpacing.thread,
       decoration: BoxDecoration(
-        color: colors.sidebar,
-        border: Border(left: BorderSide(color: colors.hairline)),
+        color: widget.expand ? colors.bg : colors.sidebar,
+        border: widget.expand
+            ? null
+            : Border(left: BorderSide(color: colors.hairline)),
       ),
       child: Column(
         children: [

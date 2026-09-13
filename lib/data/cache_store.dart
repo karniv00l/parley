@@ -95,26 +95,18 @@ class CacheStore {
             updateAt: Value(post.updateAt),
             deleteAt: Value(post.deleteAt),
             replyCount: Value(post.replyCount),
-            json: jsonEncode({
-              'id': post.id,
-              'channel_id': post.channelId,
-              'user_id': post.userId,
-              'message': post.message,
-              'create_at': post.createAt,
-              'update_at': post.updateAt,
-              'delete_at': post.deleteAt,
-              'edit_at': post.editAt,
-              'root_id': post.rootId,
-              'parent_id': post.parentId,
-              'type': post.type,
-              'reply_count': post.replyCount,
-              'last_reply_at': post.lastReplyAt,
-              'participants': post.participants,
-              'file_ids': post.fileIds,
-            }),
+            json: jsonEncode(post.toJson()),
           ),
       ]);
     });
+  }
+
+  Future<List<MmTeam>> teams() async {
+    final rows = await db.select(db.cachedTeams).get();
+    return [
+      for (final row in rows)
+        MmTeam.fromJson(jsonDecode(row.json) as Map<String, dynamic>),
+    ];
   }
 
   Future<List<MmChannel>> channels() async {

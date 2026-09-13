@@ -35,6 +35,20 @@ class MmFileInfo {
     return '${(size / (1024 * 1024)).toStringAsFixed(1)} MB';
   }
 
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'extension': extension,
+    'size': size,
+    'mime_type': mimeType,
+    'width': width,
+    'height': height,
+    'has_preview_image': hasPreviewImage,
+    'mini_preview': miniPreview,
+    'user_id': userId,
+    'post_id': postId,
+  };
+
   factory MmFileInfo.fromJson(Map<String, dynamic> json) {
     return MmFileInfo(
       id: json['id'] as String? ?? '',
