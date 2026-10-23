@@ -2898,12 +2898,24 @@ class WorkspaceCoordinator {
     }
   }
 
+  /// Files shared in a channel, via the same scoped file
+  /// search Mattermost's "Channel files" view uses.
   Future<List<MmFileInfo>> loadChannelFiles(String channelId) async {
-    try {
-      return await _api?.channelFiles(channelId) ?? const [];
-    } catch (_) {
-      return const [];
-    }
+    final api = _api;
+    final team = _session.team;
+    final channel = _session.channels
+        .where((c) => c.id == channelId)
+        .firstOrNull;
+    if (api == null || team == null || channel == null) return const [];
+    final me = ref.read(authControllerProvider).session?.user.id;
+    final peer = channel.isDm
+        ? dmPeer(channel, _session.users, me)?.username
+        : null;
+    final results = await api.searchFiles(
+      teamId: team.id,
+      terms: peer != null ? 'in:@$peer' : 'in:${channel.name}',
+    );
+    return results.files;
   }
 
   Future<void> loadBookmarks(String channelId) async {

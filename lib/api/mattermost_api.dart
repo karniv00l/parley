@@ -777,29 +777,6 @@ class MattermostApi {
     }
   }
 
-  Future<List<MmFileInfo>> channelFiles(String channelId) async {
-    try {
-      final data = await _get(
-        '/api/v4/channels/$channelId/files',
-        query: {'page': 0, 'per_page': 60},
-      );
-      final infos = data['file_infos'] ?? data['files'];
-      if (infos is Map) {
-        return infos.values
-            .whereType<Map>()
-            .map((e) => MmFileInfo.fromJson(Map<String, dynamic>.from(e)))
-            .toList();
-      }
-      if (infos is List) {
-        return infos
-            .whereType<Map>()
-            .map((e) => MmFileInfo.fromJson(Map<String, dynamic>.from(e)))
-            .toList();
-      }
-    } catch (_) {}
-    return const [];
-  }
-
   Future<List<MmChannelBookmark>> channelBookmarks(String channelId) async {
     try {
       final data = await _getList('/api/v4/channels/$channelId/bookmarks');
