@@ -179,7 +179,15 @@ class _MmMarkdownState extends State<MmMarkdown> {
       return _selectable(
         Text(
           jumbo,
-          style: TextStyle(fontSize: widget.compact ? 24 : 32, height: 1.25),
+          // Pin the line to the glyph size; the emoji font's own metrics
+          // leave a tall empty band under the row otherwise.
+          strutStyle: StrutStyle(
+            fontSize: widget.compact ? 24 : 32,
+            height: 1.1,
+            leadingDistribution: TextLeadingDistribution.even,
+            forceStrutHeight: true,
+          ),
+          style: TextStyle(fontSize: widget.compact ? 24 : 32),
         ),
       );
     }
