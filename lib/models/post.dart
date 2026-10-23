@@ -350,6 +350,8 @@ class MmEmbed {
     this.title = '',
     this.description = '',
     this.siteName = '',
+    this.quoted,
+    this.quotedChannel = '',
   });
 
   final String type;
@@ -359,7 +361,12 @@ class MmEmbed {
   final String description;
   final String siteName;
 
+  /// For `permalink` embeds: the linked post and its channel's display name.
+  final MmPost? quoted;
+  final String quotedChannel;
+
   bool get isOpenGraph => type == 'opengraph';
+  bool get isPermalink => type == 'permalink' && quoted != null;
   bool get hasPreview => title.isNotEmpty || description.isNotEmpty;
 
   Map<String, dynamic> toJson() => {
@@ -373,6 +380,11 @@ class MmEmbed {
         'images': [
           {'url': imageUrl, 'secure_url': imageUrl},
         ],
+      if (quoted != null) ...{
+        'post_id': quoted!.id,
+        'post': quoted!.toJson(),
+        'channel_display_name': quotedChannel,
+      },
     },
   };
 
@@ -395,6 +407,10 @@ class MmEmbed {
       title: data['title'] as String? ?? '',
       description: data['description'] as String? ?? '',
       siteName: data['site_name'] as String? ?? '',
+      quoted: data['post'] is Map
+          ? MmPost.fromJson(Map<String, dynamic>.from(data['post'] as Map))
+          : null,
+      quotedChannel: data['channel_display_name'] as String? ?? '',
     );
   }
 }

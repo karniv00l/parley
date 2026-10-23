@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 /// How ⌘+Enter interacts with sending (Mattermost "Send Messages on ⌘+ENTER").
 enum CtrlEnterMode {
   /// Enter sends; ⌘+Enter also sends.
@@ -33,6 +35,7 @@ class UserPrefs {
     this.scrollToNewest = false,
     this.syncDrafts = true,
     this.emailInterval = 30,
+    this.recentEmoji = const [],
   });
 
   final bool clock24;
@@ -55,6 +58,65 @@ class UserPrefs {
 
   /// Email batching in seconds: 30 = immediately, 900, 3600.
   final int emailInterval;
+
+  /// Mattermost's `recent_emojis` preference: (name, usage count), oldest
+  /// use first. Saved separately because its preference name is the user id.
+  final List<(String, int)> recentEmoji;
+
+  /// Recently used emoji names, most used first; ties favour the latest.
+  List<String> get topEmoji {
+    final indexed = recentEmoji.indexed.toList()
+      ..sort((a, b) {
+        final byCount = b.$2.$2.compareTo(a.$2.$2);
+        return byCount != 0 ? byCount : b.$1.compareTo(a.$1);
+      });
+    return [for (final (_, (name, _)) in indexed) name];
+  }
+
+  /// Counts one more use of [name], moving it to the most recent end.
+  UserPrefs withEmojiUse(String name) {
+    final count = recentEmoji
+        .where((e) => e.$1 == name)
+        .map((e) => e.$2)
+        .firstOrNull;
+    final next = [
+      for (final entry in recentEmoji)
+        if (entry.$1 != name) entry,
+      (name, (count ?? 0) + 1),
+    ];
+    return copyWith(
+      recentEmoji: next.length > _maxRecentEmoji
+          ? next.sublist(next.length - _maxRecentEmoji)
+          : next,
+    );
+  }
+
+  static const _maxRecentEmoji = 27;
+
+  String get recentEmojiValue => jsonEncode([
+    for (final (name, count) in recentEmoji)
+      {'name': name, 'usageCount': count},
+  ]);
+
+  static List<(String, int)> _parseRecent(String? raw) {
+    if (raw == null || raw.isEmpty) return const [];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return const [];
+      return [
+        for (final entry in decoded)
+          if (entry is Map && entry['name'] is String)
+            (
+              entry['name'] as String,
+              (entry['usageCount'] as num?)?.toInt() ?? 1,
+            )
+          else if (entry is String)
+            (entry, 1),
+      ];
+    } on FormatException {
+      return const [];
+    }
+  }
 
   /// Builds prefs from `category/name → value` pairs, falling back to
   /// Mattermost's defaults for anything unset.
@@ -102,6 +164,12 @@ class UserPrefs {
       syncDrafts: flag('advanced_settings/sync_drafts', true),
       emailInterval:
           int.tryParse(values['notifications/email_interval'] ?? '') ?? 30,
+      recentEmoji: _parseRecent(
+        values.entries
+            .where((e) => e.key.startsWith('recent_emojis/'))
+            .map((e) => e.value)
+            .firstOrNull,
+      ),
     );
   }
 
@@ -163,6 +231,7 @@ class UserPrefs {
     bool? scrollToNewest,
     bool? syncDrafts,
     int? emailInterval,
+    List<(String, int)>? recentEmoji,
   }) {
     return UserPrefs(
       clock24: clock24 ?? this.clock24,
@@ -183,6 +252,7 @@ class UserPrefs {
       scrollToNewest: scrollToNewest ?? this.scrollToNewest,
       syncDrafts: syncDrafts ?? this.syncDrafts,
       emailInterval: emailInterval ?? this.emailInterval,
+      recentEmoji: recentEmoji ?? this.recentEmoji,
     );
   }
 }

@@ -1188,6 +1188,7 @@ class WorkspaceCoordinator {
           ),
         ),
       );
+      useEmoji(emoji);
       if (!session.demo) {
         await _api?.addReaction(
           userId: session.user.id,
@@ -3306,11 +3307,17 @@ class WorkspaceCoordinator {
       _setSession((s) => s.copyWith(users: {...s.users}));
     }
     final old = before.toPreferences().toSet();
+    final me = ref.read(authControllerProvider).session?.user.id;
     final changed = [
       for (final pref in next.toPreferences())
         if (!old.contains(pref)) pref,
+      if (me != null && !identical(next.recentEmoji, before.recentEmoji))
+        (
+          'recent_emojis',
+          me,
+          next.recentEmoji.isEmpty ? '[]' : next.recentEmojiValue,
+        ),
     ];
-    final me = ref.read(authControllerProvider).session?.user.id;
     final api = _api;
     if (me == null || api == null || changed.isEmpty) return;
     unawaited(
@@ -3321,6 +3328,10 @@ class WorkspaceCoordinator {
       }),
     );
   }
+
+  /// Records an emoji use for quick reactions and the picker's Recent tab,
+  /// synced with Mattermost's `recent_emojis` preference.
+  void useEmoji(String name) => updatePrefs((p) => p.withEmojiUse(name));
 
   /// Patches the user's Mattermost notification settings (`notify_props`).
   Future<void> updateNotifyProps(Map<String, String> changes) async {

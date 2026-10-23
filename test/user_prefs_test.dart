@@ -53,4 +53,26 @@ void main() {
       CtrlEnterMode.off,
     );
   });
+
+  test('recent emoji parse from Mattermost and rank by use', () {
+    final prefs = UserPrefs.fromValues({
+      'recent_emojis/u1':
+          '[{"name":"tada","usageCount":2},{"name":"+1","usageCount":5},'
+          '{"name":"eyes","usageCount":2}]',
+    }, nameFormat: 'username');
+    expect(prefs.topEmoji, ['+1', 'eyes', 'tada']);
+  });
+
+  test('using an emoji bumps it to the most recent end', () {
+    final prefs = const UserPrefs(recentEmoji: [('tada', 1), ('eyes', 1)])
+        .withEmojiUse('tada');
+    expect(prefs.recentEmoji, [('eyes', 1), ('tada', 2)]);
+    expect(prefs.topEmoji.first, 'tada');
+    expect(
+      UserPrefs.fromValues({
+        'recent_emojis/u1': prefs.recentEmojiValue,
+      }, nameFormat: 'username').recentEmoji,
+      prefs.recentEmoji,
+    );
+  });
 }

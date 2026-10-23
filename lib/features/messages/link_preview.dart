@@ -5,7 +5,10 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/theme/parley_palette.dart';
 import '../../models/models.dart';
 import '../../state/providers.dart';
+import '../../core/local_time.dart';
 import '../../widgets/auth_image.dart';
+import '../../widgets/avatar.dart';
+import '../../widgets/markdown/mm_markdown.dart';
 
 /// OpenGraph card under a message, like Mattermost's link preview.
 class LinkPreviewCard extends ConsumerStatefulWidget {
@@ -134,6 +137,114 @@ class _LinkPreviewCardState extends ConsumerState<LinkPreviewCard> {
               ),
             ],
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Quoted message under a Mattermost permalink (e.g. a forwarded post).
+class PermalinkCard extends ConsumerWidget {
+  const PermalinkCard({super.key, required this.embed});
+
+  final MmEmbed embed;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.colors;
+    final quoted = embed.quoted!;
+    final users = ref.watch(sessionControllerProvider.select((s) => s.users));
+    final session = ref.watch(authControllerProvider).session;
+    final clock24 = ref.watch(
+      chromeControllerProvider.select((s) => s.prefs.clock24),
+    );
+    final author =
+        users[quoted.userId] ??
+        MmUser(id: quoted.userId, username: 'someone', email: '');
+    final imageUrl = session == null || session.demo
+        ? null
+        : session.avatarUrl(
+            author.id,
+            lastPictureUpdate: author.lastPictureUpdate,
+          );
+    final day = dayLabel(quoted.createdAt);
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          onTap: () =>
+              ref.read(workspaceCoordinatorProvider).openPermalink(embed.url),
+          child: Container(
+            constraints: const BoxConstraints(maxWidth: 560),
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+            decoration: BoxDecoration(
+              color: colors.wash,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: colors.hairline),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    InitialsAvatar(
+                      user: author,
+                      size: 20,
+                      radius: 6,
+                      imageUrl: imageUrl,
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        quoted.authorName(author),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: colors.typography.ui,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: colors.text,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      '${day == 'Today' ? '' : '$day, '}'
+                      '${clockTime(quoted.createdAt, clock24: clock24)}',
+                      style: TextStyle(
+                        fontFamily: colors.typography.ui,
+                        fontSize: 11.5,
+                        color: colors.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+                if (quoted.message.trim().isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  MmMarkdown(
+                    data: quoted.message,
+                    compact: true,
+                    onSurface: true,
+                    maxLines: 6,
+                    overflow: TextOverflow.ellipsis,
+                    selectable: false,
+                  ),
+                ],
+                if (embed.quotedChannel.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    'Originally posted in ~${embed.quotedChannel}',
+                    style: TextStyle(
+                      fontFamily: colors.typography.ui,
+                      fontSize: 11.5,
+                      color: colors.textMuted,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
         ),
       ),
     );

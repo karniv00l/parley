@@ -216,12 +216,33 @@ class _EmojiPickerSheetState extends ConsumerState<EmojiPickerSheet> {
         .uploadCustomEmoji(trimmed, path);
   }
 
+  /// Your recently used emoji (synced with Mattermost), then the defaults.
+  List<EmojiChoice> get _frequent {
+    final custom = {for (final emoji in widget.custom) emoji.name: emoji};
+    final recent = [
+      for (final name in ref.watch(chromeControllerProvider).prefs.topEmoji)
+        if (custom[name] case final emoji?)
+          emoji
+        else if (kEmoji.containsKey(name))
+          EmojiChoice(name: name, glyph: emojiGlyph(name)),
+    ];
+    final seen = {for (final emoji in recent) emoji.name};
+    return [
+      ...recent,
+      for (final emoji in kFrequentEmoji)
+        if (!seen.contains(emoji.name)) emoji,
+    ];
+  }
+
+  bool get _hasRecent =>
+      ref.watch(chromeControllerProvider).prefs.recentEmoji.isNotEmpty;
+
   List<EmojiChoice> get _visible {
     final term = _query.text.trim();
     if (term.isNotEmpty) {
       return emojiChoicesFor(term, extra: widget.custom).take(48).toList();
     }
-    if (_category == 'Frequent') return kFrequentEmoji;
+    if (_category == 'Frequent') return _frequent;
     if (_category == 'Custom') return widget.custom;
     return kEmojiCategories[_category] ?? kFrequentEmoji;
   }
@@ -274,7 +295,9 @@ class _EmojiPickerSheetState extends ConsumerState<EmojiPickerSheet> {
           const SizedBox(height: 10),
           if (_query.text.trim().isEmpty) ...[
             Text(
-              _category == 'Frequent' ? 'Frequently used' : _category,
+              _category == 'Frequent'
+                  ? (_hasRecent ? 'Recently used' : 'Frequently used')
+                  : _category,
               style: TextStyle(
                 fontFamily: colors.typography.ui,
                 fontSize: 10.5,

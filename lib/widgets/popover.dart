@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../core/theme/parley_palette.dart';
 import 'parley_icon.dart';
@@ -12,6 +13,7 @@ class ParleyMenuItem {
     this.subtitle,
     this.danger = false,
     this.onTap,
+    this.shortcut,
   });
 
   final String label;
@@ -23,6 +25,19 @@ class ParleyMenuItem {
   final String? subtitle;
   final bool danger;
   final VoidCallback? onTap;
+
+  /// Key that triggers this row while its menu is open (shown as a hint).
+  final SingleActivator? shortcut;
+
+  String? get shortcutLabel {
+    final key = shortcut;
+    if (key == null) return null;
+    final name = switch (key.trigger) {
+      LogicalKeyboardKey.delete || LogicalKeyboardKey.backspace => '⌫',
+      final other => other.keyLabel.toUpperCase(),
+    };
+    return '${key.shift ? '⇧' : ''}$name';
+  }
 }
 
 class ParleyPopover extends StatelessWidget {
@@ -141,6 +156,19 @@ class _ParleyMenuRowState extends State<ParleyMenuRow> {
                   ],
                 ),
               ),
+              if (widget.item.shortcutLabel case final hint?)
+                Padding(
+                  padding: const EdgeInsets.only(left: 12, top: 1),
+                  child: Text(
+                    hint,
+                    style: TextStyle(
+                      fontFamily: colors.typography.ui,
+                      fontSize: 11.5,
+                      height: 1.25,
+                      color: colors.textFaint,
+                    ),
+                  ),
+                ),
               if (widget.item.trailing != null)
                 Padding(
                   padding: const EdgeInsets.only(left: 8, top: 1),
@@ -208,13 +236,31 @@ Future<void> showParleyMenu({
   required List<Widget> children,
   double width = ParleySpacing.popover,
 }) {
+  final keyed = [
+    for (final child in children)
+      if (child is ParleyMenuRow && child.item.shortcut != null) child.item,
+  ];
   return showParleyPopover(
     context: context,
     position: position,
     width: width,
-    child: Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5),
-      child: Column(mainAxisSize: MainAxisSize.min, children: children),
+    child: Focus(
+      autofocus: true,
+      // Single-key shortcuts like Mattermost's message menu (R, S, P, …).
+      onKeyEvent: (node, event) {
+        if (event is! KeyDownEvent) return KeyEventResult.ignored;
+        for (final item in keyed) {
+          if (item.shortcut!.accepts(event, HardwareKeyboard.instance)) {
+            item.onTap?.call();
+            return KeyEventResult.handled;
+          }
+        }
+        return KeyEventResult.ignored;
+      },
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 5),
+        child: Column(mainAxisSize: MainAxisSize.min, children: children),
+      ),
     ),
   );
 }

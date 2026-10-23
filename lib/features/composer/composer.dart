@@ -435,7 +435,9 @@ class _ComposerState extends ConsumerState<Composer> {
         EmojiChoice(name: emoji.name, glyph: ':${emoji.name}:'),
     ];
     final choice = await showEmojiPicker(context: anchor, custom: custom);
-    if (choice != null) _insertEmoji(choice);
+    if (choice == null) return;
+    _insertEmoji(choice);
+    ref.read(workspaceCoordinatorProvider).useEmoji(choice.name);
   }
 
   Future<void> _schedule() async {

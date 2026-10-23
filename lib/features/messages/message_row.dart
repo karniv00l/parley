@@ -5,6 +5,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 
 import '../../core/channel_label.dart';
 import '../../core/local_time.dart';
@@ -301,7 +302,9 @@ class MessageRow extends ConsumerWidget {
                         padTop: post.message.trim().isNotEmpty,
                       ),
                       for (final embed in post.embeds)
-                        if (embed.isOpenGraph) ...[
+                        if (embed.isPermalink)
+                          PermalinkCard(embed: embed)
+                        else if (embed.isOpenGraph) ...[
                           if (prefs.linkPreviews) LinkPreviewCard(embed: embed),
                         ] else if (embed.type == 'image' &&
                             embed.imageUrl.isNotEmpty)
@@ -645,9 +648,8 @@ class _MessageActions extends ConsumerWidget {
     final flagged = ref.watch(
       chromeControllerProvider.select((s) => s.isFlagged(post.id)),
     );
-    final quickReactions = ref.watch(
-      chromeControllerProvider.select((s) => s.prefs.quickReactions),
-    );
+    final prefs = ref.watch(chromeControllerProvider.select((s) => s.prefs));
+    final quick = prefs.quickReactions ? _quickEmoji(prefs) : const <String>[];
     final me = ref.watch(authControllerProvider).session?.user.id;
     return Material(
       color: colors.bgRaised,
@@ -670,10 +672,8 @@ class _MessageActions extends ConsumerWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (quickReactions) ...[
-              _QuickEmoji(label: '👍', name: '+1', post: post),
-              _QuickEmoji(label: '✅', name: 'white_check_mark', post: post),
-            ],
+            for (final name in quick)
+              _QuickEmoji(label: emojiGlyph(name), name: name, post: post),
             HoverIcon(
               icon: ParleyIconName.react,
               tooltip: 'Add reaction',
@@ -751,6 +751,20 @@ RelativeRect _rectAt(BuildContext context, Offset? global) {
   );
 }
 
+/// Mattermost's one-click reactions: your three most used emoji, topped up
+/// with its defaults. Custom emoji are skipped (no glyph to show).
+List<String> _quickEmoji(UserPrefs prefs) {
+  final picks = [
+    for (final name in prefs.topEmoji)
+      if (kEmoji.containsKey(name)) name,
+  ].take(3).toList();
+  for (final name in const ['+1', 'smile', 'white_check_mark']) {
+    if (picks.length >= 3) break;
+    if (!picks.contains(name)) picks.add(name);
+  }
+  return picks;
+}
+
 Future<void> showPostMenu(
   BuildContext context,
   WidgetRef ref,
@@ -772,12 +786,15 @@ Future<void> showPostMenu(
     String label,
     VoidCallback onTap, {
     bool danger = false,
+    LogicalKeyboardKey? key,
+    bool shift = false,
   }) {
     return ParleyMenuRow(
       item: ParleyMenuItem(
         icon: icon,
         label: label,
         danger: danger,
+        shortcut: key == null ? null : SingleActivator(key, shift: shift),
         onTap: () {
           navigator.pop();
           onTap();
@@ -790,7 +807,12 @@ Future<void> showPostMenu(
     context: host,
     position: position,
     children: [
-      row(ParleyIconName.reply, 'Reply', () => workspace.openThread(rootId)),
+      row(
+        ParleyIconName.reply,
+        'Reply',
+        () => workspace.openThread(rootId),
+        key: LogicalKeyboardKey.keyR,
+      ),
       row(
         ParleyIconName.react,
         'Add reaction',
@@ -803,11 +825,13 @@ Future<void> showPostMenu(
             ? 'Unfollow thread'
             : 'Follow thread',
         () => workspace.toggleFollowing(rootId),
+        key: LogicalKeyboardKey.keyF,
       ),
       row(
         ParleyIconName.mail,
         'Mark as unread',
         () => workspace.markPostUnread(post),
+        key: LogicalKeyboardKey.keyU,
       ),
       row(
         ParleyIconName.clock,
@@ -818,33 +842,47 @@ Future<void> showPostMenu(
         flagged ? ParleyIconName.bookmarkFilled : ParleyIconName.bookmark,
         flagged ? 'Remove from saved' : 'Save',
         () => workspace.toggleFlag(post.id),
+        key: LogicalKeyboardKey.keyS,
       ),
       row(
         ParleyIconName.pin,
         post.isPinned ? 'Unpin from channel' : 'Pin to channel',
         () => workspace.togglePin(post),
+        key: LogicalKeyboardKey.keyP,
       ),
-      row(ParleyIconName.send, 'Forward…', () => _forward(host, ref, post)),
+      row(
+        ParleyIconName.send,
+        'Forward…',
+        () => _forward(host, ref, post),
+        key: LogicalKeyboardKey.keyF,
+        shift: true,
+      ),
       const ParleyMenuDivider(),
       row(ParleyIconName.link, 'Copy link', () async {
         await Clipboard.setData(
           ClipboardData(text: workspace.permalinkFor(post)),
         );
         workspace.showNotice('Link copied');
-      }),
+      }, key: LogicalKeyboardKey.keyK),
       if (post.message.trim().isNotEmpty)
         row(ParleyIconName.copy, 'Copy text', () async {
           await Clipboard.setData(ClipboardData(text: post.message));
           workspace.showNotice('Text copied');
-        }),
+        }, key: LogicalKeyboardKey.keyC),
       if (_canEdit(me, post)) ...[
         const ParleyMenuDivider(),
-        row(ParleyIconName.edit, 'Edit', () => workspace.startEdit(post.id)),
+        row(
+          ParleyIconName.edit,
+          'Edit',
+          () => workspace.startEdit(post.id),
+          key: LogicalKeyboardKey.keyE,
+        ),
         row(
           ParleyIconName.trash,
           'Delete',
           () => confirmDeletePost(host, ref, post),
           danger: true,
+          key: LogicalKeyboardKey.backspace,
         ),
       ],
     ],
@@ -905,6 +943,17 @@ Future<void> _remindMenu(
     ('In 2 hours', now.add(const Duration(hours: 2))),
     ('Tomorrow at ${clockTime(tomorrow, clock24: clock24)}', tomorrow),
   ];
+  Future<void> remind(DateTime time) async {
+    final workspace = ref.read(workspaceCoordinatorProvider);
+    await workspace.remindAt(post, time);
+    final day = DateUtils.isSameDay(time, now)
+        ? ''
+        : '${DateFormat.MMMd().format(time)} ';
+    workspace.showNotice(
+      'Reminder set for $day${clockTime(time, clock24: clock24)}',
+    );
+  }
+
   return showParleyMenu(
     context: context,
     position: position,
@@ -914,40 +963,63 @@ Future<void> _remindMenu(
           item: ParleyMenuItem(
             icon: ParleyIconName.clock,
             label: label,
-            onTap: () async {
+            onTap: () {
               Navigator.of(context).pop();
-              final workspace = ref.read(workspaceCoordinatorProvider);
-              await workspace.remindAt(post, time);
-              workspace.showNotice(
-                'Reminder set for ${clockTime(time, clock24: clock24)}',
-              );
+              unawaited(remind(time));
             },
           ),
         ),
+      ParleyMenuRow(
+        item: ParleyMenuItem(
+          icon: ParleyIconName.clock,
+          label: 'Custom…',
+          onTap: () async {
+            Navigator.of(context).pop();
+            final date = await showDatePicker(
+              context: context,
+              firstDate: now,
+              lastDate: now.add(const Duration(days: 365)),
+              initialDate: tomorrow,
+            );
+            if (date == null || !context.mounted) return;
+            final time = await showTimePicker(
+              context: context,
+              initialTime: const TimeOfDay(hour: 9, minute: 0),
+            );
+            if (time == null) return;
+            final at = DateTime(
+              date.year,
+              date.month,
+              date.day,
+              time.hour,
+              time.minute,
+            );
+            if (at.isBefore(DateTime.now())) {
+              ref
+                  .read(workspaceCoordinatorProvider)
+                  .showNotice('Pick a time in the future');
+              return;
+            }
+            await remind(at);
+          },
+        ),
+      ),
     ],
   );
 }
 
 Future<void> _forward(BuildContext context, WidgetRef ref, MmPost post) async {
-  final channel = await showParleyDialog<MmChannel>(
+  final picked = await showParleyDialog<(MmChannel, String)>(
     context: context,
     title: 'Forward message',
     subtitle: 'Share a link to this message in another conversation.',
-    height: 460,
+    height: 520,
     child: const _ForwardList(),
-    actions: [
-      Builder(
-        builder: (context) => ParleyGhostButton(
-          label: 'Cancel',
-          onTap: () => Navigator.of(context).pop(),
-        ),
-      ),
-    ],
   );
-  if (channel != null) {
+  if (picked case (final channel, final comment)) {
     await ref
         .read(workspaceCoordinatorProvider)
-        .forwardPost(post, channel.id, '');
+        .forwardPost(post, channel.id, comment);
   }
 }
 
@@ -960,11 +1032,20 @@ class _ForwardList extends ConsumerStatefulWidget {
 
 class _ForwardListState extends ConsumerState<_ForwardList> {
   final _query = TextEditingController();
+  final _comment = TextEditingController();
+  MmChannel? _target;
 
   @override
   void dispose() {
     _query.dispose();
+    _comment.dispose();
     super.dispose();
+  }
+
+  void _send() {
+    final target = _target;
+    if (target == null) return;
+    Navigator.of(context).pop((target, _comment.text));
   }
 
   @override
@@ -1016,10 +1097,40 @@ class _ForwardListState extends ConsumerState<_ForwardList> {
                         label: entry.channel.isDirect
                             ? entry.label
                             : '~ ${entry.label}',
-                        onTap: () => Navigator.of(context).pop(entry.channel),
+                        selected: entry.channel.id == _target?.id,
+                        onTap: () => setState(() => _target = entry.channel),
                       ),
                   ],
                 ),
+        ),
+        const SizedBox(height: 10),
+        ParleyField(
+          controller: _comment,
+          label: 'Add a comment (optional)',
+          onSubmitted: (_) => _send(),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            if (_target == null)
+              Text(
+                'Pick where to forward it',
+                style: TextStyle(
+                  fontFamily: colors.typography.ui,
+                  fontSize: 12.5,
+                  color: colors.textMuted,
+                ),
+              ),
+            const Spacer(),
+            ParleyGhostButton(
+              label: 'Cancel',
+              onTap: () => Navigator.of(context).pop(),
+            ),
+            if (_target != null) ...[
+              const SizedBox(width: 8),
+              ParleyAccentButton(label: 'Forward', onTap: _send),
+            ],
+          ],
         ),
       ],
     );
