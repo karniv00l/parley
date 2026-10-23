@@ -4,10 +4,15 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/channel_label.dart';
 import '../../core/theme/parley_palette.dart';
 import '../../models/models.dart';
 import '../../state/providers.dart';
 import '../../widgets/auth_image.dart';
+import '../../widgets/avatar.dart';
+import '../../widgets/channel_glyph.dart';
+import '../../widgets/hover.dart';
+import '../../widgets/markdown/mm_markdown.dart';
 import '../../widgets/dialog.dart';
 import '../../widgets/parley_icon.dart';
 import '../../widgets/popover.dart';
@@ -300,11 +305,22 @@ Future<void> showMembers(
   MmChannel channel,
 ) async {
   final session = ref.read(sessionControllerProvider);
+  final me = ref.read(authControllerProvider).session?.user.id;
   final ids = session.channelMembers[channel.id] ?? const <String>[];
-  var people = [
-    for (final id in ids)
-      if (session.users[id] != null) session.users[id]!,
-  ];
+  var people =
+      [
+        for (final id in ids)
+          if (session.users[id] != null) session.users[id]!,
+      ]..sort((a, b) {
+        if (a.id == me) return -1;
+        if (b.id == me) return 1;
+        return a.displayName.toLowerCase().compareTo(
+          b.displayName.toLowerCase(),
+        );
+      });
+  // Mattermost never lets anyone be removed from DMs or the default channel;
+  // leaving yourself goes through "Leave channel".
+  final removable = !channel.isDirect && channel.name != 'town-square';
   await showParleyDialog<void>(
     context: context,
     title: '${people.length} members',
@@ -315,28 +331,57 @@ Future<void> showMembers(
         return ListView(
           children: [
             for (final user in people)
-              ParleyChoiceRow(
-                leading: ProfileAvatar(user: user, size: 28),
-                label: user.displayName,
-                subtitle: '@${user.username}',
-                trailing: ParleyGhostButton(
-                  label: 'Remove',
-                  danger: true,
-                  onTap: () async {
-                    final removed = await ref
-                        .read(workspaceCoordinatorProvider)
-                        .removeChannelMember(
-                          channelId: channel.id,
-                          userId: user.id,
-                        );
-                    if (!removed) return;
-                    setState(
-                      () => people = [
-                        for (final person in people)
-                          if (person.id != user.id) person,
-                      ],
-                    );
-                  },
+              Builder(
+                builder: (rowContext) => ParleyChoiceRow(
+                  leading: ProfileAvatar(
+                    user: user,
+                    size: 28,
+                    status: user.isBot ? null : session.statuses[user.id],
+                    presenceBorder: rowContext.colors.bgRaised,
+                  ),
+                  label: user.id == me
+                      ? '${user.displayName} (you)'
+                      : user.displayName,
+                  subtitle: [
+                    '@${user.username}',
+                    if (user.position.isNotEmpty) user.position,
+                  ].join(' · '),
+                  onTap: () => showUserProfile(
+                    context: rowContext,
+                    ref: ref,
+                    user: user,
+                  ),
+                  trailing: !removable || user.id == me
+                      ? null
+                      : ParleyGhostButton(
+                          label: 'Remove',
+                          danger: true,
+                          onTap: () async {
+                            final ok = await confirmDanger(
+                              context,
+                              title: 'Remove ${user.displayName}?',
+                              message:
+                                  '${user.displayName} will be removed from '
+                                  '${channel.title} and lose access to its '
+                                  'messages.',
+                              action: 'Remove',
+                            );
+                            if (!ok) return;
+                            final removed = await ref
+                                .read(workspaceCoordinatorProvider)
+                                .removeChannelMember(
+                                  channelId: channel.id,
+                                  userId: user.id,
+                                );
+                            if (!removed) return;
+                            setState(
+                              () => people = [
+                                for (final person in people)
+                                  if (person.id != user.id) person,
+                              ],
+                            );
+                          },
+                        ),
                 ),
               ),
           ],
@@ -590,90 +635,205 @@ class ChannelInfoPanel extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
+    final session = ref.watch(sessionControllerProvider);
+    final me = ref.watch(authControllerProvider).session?.user.id;
+    final workspace = ref.read(workspaceCoordinatorProvider);
     final bookmarks =
         ref.watch(chromeControllerProvider).bookmarks[channel.id] ?? const [];
+    final members = session.channelMembers[channel.id] ?? const <String>[];
+    final title = channelLabel(channel, session.users, me, memberIds: members);
+    final peer = dmPeer(channel, session.users, me, memberIds: members);
+    final stats = session.statsFor(channel.id);
+    final starred = session.isStarred(channel.id);
+    final kind = channel.isDm
+        ? (peer == null ? 'Direct message' : '@${peer.username}')
+        : channel.isGm
+        ? 'Group message'
+        : channel.isPrivate
+        ? 'Private channel'
+        : 'Public channel';
+    void close() => workspace.setChannelInfo(null);
+
+    Widget section(String label) => Padding(
+      padding: const EdgeInsets.fromLTRB(4, 20, 4, 6),
+      child: Text(
+        label.toUpperCase(),
+        style: TextStyle(
+          fontFamily: colors.typography.ui,
+          fontSize: 10.5,
+          fontWeight: FontWeight.w500,
+          letterSpacing: 0.84,
+          color: colors.textMuted,
+        ),
+      ),
+    );
+
+    Widget row(
+      ParleyIconName icon,
+      String label,
+      VoidCallback onTap, {
+      String? count,
+    }) => ParleyMenuRow(
+      item: ParleyMenuItem(
+        icon: icon,
+        label: count == null ? label : '$label  ·  $count',
+        onTap: onTap,
+      ),
+    );
+
     return Material(
       color: colors.shadow.withValues(alpha: 0.28),
-      child: Align(
-        alignment: Alignment.centerRight,
-        child: Material(
-          color: colors.sidebar,
-          child: SizedBox(
-            width: 340,
-            height: double.infinity,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(18, 28, 18, 18),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: close,
+        child: Align(
+          alignment: Alignment.centerRight,
+          child: GestureDetector(
+            onTap: () {},
+            child: Container(
+              width: 360,
+              height: double.infinity,
+              decoration: BoxDecoration(
+                color: colors.sidebar,
+                border: Border(left: BorderSide(color: colors.hairline)),
+              ),
               child: ListView(
+                padding: const EdgeInsets.fromLTRB(14, 22, 14, 18),
                 children: [
                   Row(
                     children: [
-                      Text(
-                        channel.title,
-                        style: TextStyle(
-                          fontFamily: colors.typography.display,
-                          fontSize: 20,
-                          color: colors.text,
+                      if (peer != null)
+                        InitialsAvatar(user: peer, size: 36, radius: 18)
+                      else
+                        Container(
+                          width: 36,
+                          height: 36,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: colors.wash,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: ChannelGlyph(channel: channel, size: 16),
+                        ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontFamily: colors.typography.display,
+                                fontSize: 17,
+                                fontWeight: FontWeight.w600,
+                                color: colors.text,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              kind,
+                              style: TextStyle(
+                                fontFamily: colors.typography.ui,
+                                fontSize: 12,
+                                color: colors.textMuted,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      const Spacer(),
-                      IconButton(
-                        onPressed: () => ref
-                            .read(workspaceCoordinatorProvider)
-                            .setChannelInfo(null),
-                        icon: Icon(Icons.close, color: colors.textMuted),
+                      HoverIcon(
+                        icon: ParleyIconName.close,
+                        tooltip: 'Close',
+                        size: 28,
+                        onTap: close,
                       ),
                     ],
                   ),
-                  const SizedBox(height: 8),
-                  Text(
-                    channel.purpose.isEmpty
-                        ? 'No purpose yet.'
-                        : channel.purpose,
-                    style: TextStyle(color: colors.textMuted, height: 1.4),
-                  ),
                   const SizedBox(height: 16),
-                  Text(
-                    channel.header.isEmpty ? 'No header yet.' : channel.header,
-                    style: TextStyle(color: colors.textSecondary, height: 1.4),
+                  Row(
+                    children: [
+                      _InfoAction(
+                        icon: starred
+                            ? ParleyIconName.starFilled
+                            : ParleyIconName.star,
+                        label: starred ? 'Favorited' : 'Favorite',
+                        active: starred,
+                        onTap: () => workspace.toggleStar(channel.id),
+                      ),
+                      const SizedBox(width: 8),
+                      _InfoAction(
+                        icon: ParleyIconName.mute,
+                        label: channel.muted ? 'Muted' : 'Mute',
+                        active: channel.muted,
+                        onTap: () => workspace.toggleMute(channel.id),
+                      ),
+                      const SizedBox(width: 8),
+                      _InfoAction(
+                        icon: ParleyIconName.copy,
+                        label: 'Copy link',
+                        onTap: () async {
+                          await copyChannelLink(ref, channel);
+                          workspace.showNotice('Link copied');
+                        },
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 20),
-                  Text(
-                    'BOOKMARKS',
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      letterSpacing: 0.8,
-                      color: colors.textMuted,
+                  if (!channel.isDirect) ...[
+                    section('About'),
+                    _InfoText(
+                      label: 'Purpose',
+                      text: channel.purpose,
+                      empty: 'No purpose set',
                     ),
+                    const SizedBox(height: 10),
+                    _InfoText(
+                      label: 'Header',
+                      text: channel.header,
+                      empty: 'No header set',
+                      onEdit: () => showEditHeader(context, ref, channel),
+                    ),
+                  ] else if (channel.header.trim().isNotEmpty) ...[
+                    section('Header'),
+                    _InfoText(label: '', text: channel.header, empty: ''),
+                  ],
+                  section(channel.isDirect ? 'Conversation' : 'Channel'),
+                  if (!channel.isDm)
+                    row(
+                      ParleyIconName.members,
+                      'Members',
+                      () => showMembers(context, ref, channel),
+                      count: '${stats?.memberCount ?? members.length}',
+                    ),
+                  row(
+                    ParleyIconName.pin,
+                    'Pinned messages',
+                    () => showPinned(context, ref, channel),
+                    count: stats == null ? null : '${stats.pinnedCount}',
                   ),
+                  row(
+                    ParleyIconName.file,
+                    'Files',
+                    () => showChannelFiles(context, ref, channel),
+                    count: stats == null ? null : '${stats.filesCount}',
+                  ),
+                  row(
+                    ParleyIconName.bell,
+                    'Notification preferences',
+                    () => showNotifyPrefs(context, ref, channel),
+                  ),
+                  section('Bookmarks'),
                   for (final bookmark in bookmarks)
-                    ListTile(
-                      dense: true,
-                      title: Text(bookmark.displayName),
-                      onTap: () {
-                        if (bookmark.linkUrl.isNotEmpty) {
-                          launchUrl(Uri.parse(bookmark.linkUrl));
-                        }
-                      },
-                    ),
-                  TextButton(
-                    onPressed: () => _addBookmark(context, ref, channel.id),
-                    child: const Text('Add bookmark'),
-                  ),
-                  TextButton(
-                    onPressed: () => showMembers(context, ref, channel),
-                    child: const Text('Members'),
-                  ),
-                  TextButton(
-                    onPressed: () => showPinned(context, ref, channel),
-                    child: const Text('Pinned'),
-                  ),
-                  TextButton(
-                    onPressed: () => showChannelFiles(context, ref, channel),
-                    child: const Text('Files'),
-                  ),
-                  TextButton(
-                    onPressed: () => showNotifyPrefs(context, ref, channel),
-                    child: const Text('Notifications'),
+                    row(ParleyIconName.link, bookmark.displayName, () {
+                      if (bookmark.linkUrl.isNotEmpty) {
+                        launchUrl(Uri.parse(bookmark.linkUrl));
+                      }
+                    }),
+                  row(
+                    ParleyIconName.plus,
+                    'Add a bookmark',
+                    () => _addBookmark(context, ref, channel.id),
                   ),
                 ],
               ),
@@ -721,6 +881,127 @@ class ChannelInfoPanel extends ConsumerWidget {
     );
     name.dispose();
     url.dispose();
+  }
+}
+
+class _InfoAction extends StatelessWidget {
+  const _InfoAction({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.active = false,
+  });
+
+  final ParleyIconName icon;
+  final String label;
+  final VoidCallback onTap;
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final tint = active ? colors.accent : colors.text;
+    return Expanded(
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            decoration: BoxDecoration(
+              color: active ? colors.accentMuted : colors.wash,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Column(
+              children: [
+                ParleyIcon(icon, size: 16, color: tint),
+                const SizedBox(height: 5),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontFamily: colors.typography.ui,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w500,
+                    color: tint,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _InfoText extends StatelessWidget {
+  const _InfoText({
+    required this.label,
+    required this.text,
+    required this.empty,
+    this.onEdit,
+  });
+
+  final String label;
+  final String text;
+  final String empty;
+  final VoidCallback? onEdit;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final blank = text.trim().isEmpty;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (label.isNotEmpty)
+            Row(
+              children: [
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontFamily: colors.typography.ui,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: colors.textSecondary,
+                  ),
+                ),
+                const Spacer(),
+                if (onEdit != null)
+                  MouseRegion(
+                    cursor: SystemMouseCursors.click,
+                    child: GestureDetector(
+                      onTap: onEdit,
+                      child: Text(
+                        'Edit',
+                        style: TextStyle(
+                          fontFamily: colors.typography.ui,
+                          fontSize: 12,
+                          color: colors.accent,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          const SizedBox(height: 4),
+          if (blank)
+            Text(
+              empty,
+              style: TextStyle(
+                fontFamily: colors.typography.ui,
+                fontSize: 13,
+                fontStyle: FontStyle.italic,
+                color: colors.textMuted,
+              ),
+            )
+          else
+            MmMarkdown(data: text, compact: true),
+        ],
+      ),
+    );
   }
 }
 
