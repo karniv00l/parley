@@ -750,6 +750,22 @@ class MattermostApi {
     );
   }
 
+  /// Updates several categories in one request, so a channel moving between
+  /// categories never lands in both or neither.
+  Future<void> updateCategories({
+    required String userId,
+    required String teamId,
+    required List<MmChannelCategory> categories,
+  }) async {
+    await dio.put(
+      '/api/v4/users/$userId/teams/$teamId/channels/categories',
+      data: [
+        for (final category in categories)
+          {...category.toJson(), 'user_id': userId, 'team_id': teamId},
+      ],
+    );
+  }
+
   Future<void> deleteCategory({
     required String userId,
     required String teamId,

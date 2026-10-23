@@ -2820,6 +2820,63 @@ class WorkspaceCoordinator {
     await _updateCategory(categoryId, (c) => c.copyWith(muted: !c.muted));
   }
 
+  /// Drag-and-drop in the sidebar: puts [channelId] into [categoryId] just
+  /// above [beforeId] (or first when null). Like Mattermost, reordering
+  /// switches the category to manual sorting.
+  Future<void> dropChannel(
+    String channelId,
+    String categoryId, {
+    String? beforeId,
+  }) async {
+    final me = ref.read(authControllerProvider).session?.user.id;
+    final team = _session.team;
+    final api = _api;
+    final target = _session.categories
+        .where((c) => c.id == categoryId)
+        .firstOrNull;
+    final channel = _session.channels
+        .where((c) => c.id == channelId)
+        .firstOrNull;
+    if (me == null || team == null || target == null || channel == null) {
+      return;
+    }
+    if (!categoryAccepts(target, channel)) return;
+    final order = categoryOrder(target, _session, me: me)..remove(channelId);
+    final at = beforeId == null ? 0 : order.indexOf(beforeId);
+    order.insert(at < 0 ? order.length : at, channelId);
+    final changed = <MmChannelCategory>[];
+    final next = [
+      for (final category in _session.categories)
+        if (category.id == categoryId)
+          category.copyWith(channelIds: order, sorting: 'manual')
+        else if (category.channelIds.contains(channelId))
+          category.copyWith(
+            channelIds: [
+              for (final id in category.channelIds)
+                if (id != channelId) id,
+            ],
+          )
+        else
+          category,
+    ];
+    for (var i = 0; i < next.length; i++) {
+      if (!identical(next[i], _session.categories[i])) changed.add(next[i]);
+    }
+    final before = _session.categories;
+    _setSession((s) => s.copyWith(categories: next));
+    if (api == null || ref.read(authControllerProvider).isDemo) return;
+    try {
+      await api.updateCategories(
+        userId: me,
+        teamId: team.id,
+        categories: changed,
+      );
+    } catch (error) {
+      _setSession((s) => s.copyWith(categories: before));
+      _setChrome((s) => s.copyWith(error: '$error'));
+    }
+  }
+
   Future<void> sortCategory(String categoryId, String sorting) async {
     await _updateCategory(categoryId, (c) => c.copyWith(sorting: sorting));
   }

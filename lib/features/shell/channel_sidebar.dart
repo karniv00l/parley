@@ -263,12 +263,20 @@ class _ChannelSidebarState extends ConsumerState<ChannelSidebar> {
     );
     return [
       for (final section in sections) ...[
-        _CategoryHeader(
+        _CategoryDrop(
           category: section.category,
-          count: section.count,
-          collapsed: section.category.collapsed,
+          child: _CategoryHeader(
+            category: section.category,
+            count: section.count,
+            collapsed: section.category.collapsed,
+          ),
         ),
-        for (final channel in section.channels) channelRow(channel),
+        for (final channel in section.channels)
+          _DraggableChannel(
+            channel: channel,
+            category: section.category,
+            child: channelRow(channel),
+          ),
       ],
     ];
   }
@@ -302,6 +310,155 @@ class _ChannelSidebarState extends ConsumerState<ChannelSidebar> {
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// A sidebar row that can be dragged to reorder or move between categories;
+/// dropping another row on it inserts that one just above.
+class _DraggableChannel extends ConsumerWidget {
+  const _DraggableChannel({
+    required this.channel,
+    required this.category,
+    required this.child,
+  });
+
+  final MmChannel channel;
+  final MmChannelCategory category;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.colors;
+    return DragTarget<MmChannel>(
+      onWillAcceptWithDetails: (details) =>
+          details.data.id != channel.id &&
+          categoryAccepts(category, details.data),
+      onAcceptWithDetails: (details) => ref
+          .read(workspaceCoordinatorProvider)
+          .dropChannel(details.data.id, category.id, beforeId: channel.id),
+      builder: (context, candidates, _) => Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Draggable<MmChannel>(
+            data: channel,
+            dragAnchorStrategy: pointerDragAnchorStrategy,
+            feedback: _DragFeedback(channel: channel),
+            childWhenDragging: Opacity(opacity: 0.35, child: child),
+            child: child,
+          ),
+          if (candidates.isNotEmpty)
+            Positioned(
+              left: 8,
+              right: 8,
+              top: -1,
+              height: 2,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: colors.accent,
+                  borderRadius: BorderRadius.circular(1),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Dropping on a category header moves the channel to the top of it.
+class _CategoryDrop extends ConsumerWidget {
+  const _CategoryDrop({required this.category, required this.child});
+
+  final MmChannelCategory category;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.colors;
+    return DragTarget<MmChannel>(
+      onWillAcceptWithDetails: (details) =>
+          categoryAccepts(category, details.data),
+      onAcceptWithDetails: (details) => ref
+          .read(workspaceCoordinatorProvider)
+          .dropChannel(details.data.id, category.id),
+      builder: (context, candidates, _) => AnimatedContainer(
+        duration: ParleyMotion.wash,
+        decoration: BoxDecoration(
+          color: candidates.isNotEmpty
+              ? colors.accent.withValues(alpha: 0.12)
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: child,
+      ),
+    );
+  }
+}
+
+class _DragFeedback extends ConsumerWidget {
+  const _DragFeedback({required this.channel});
+
+  final MmChannel channel;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.colors;
+    final session = ref.read(sessionControllerProvider);
+    final me = ref.read(authControllerProvider).session?.user.id;
+    final label = channelLabel(
+      channel,
+      session.users,
+      me,
+      memberIds: session.channelMembers[channel.id] ?? const [],
+    );
+    return Transform.translate(
+      offset: const Offset(-24, -15),
+      child: Material(
+        color: Colors.transparent,
+        child: Container(
+          width: ParleySpacing.sidebar - 30,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          decoration: BoxDecoration(
+            color: colors.bgRaised,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: colors.hairline),
+            boxShadow: [
+              BoxShadow(
+                color: colors.shadow.withValues(alpha: 0.35),
+                blurRadius: 16,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          child: Row(
+            children: [
+              ParleyIcon(
+                channel.isDirect
+                    ? ParleyIconName.members
+                    : channel.isPrivate
+                    ? ParleyIconName.lock
+                    : ParleyIconName.globe,
+                size: 14,
+                color: colors.textMuted,
+              ),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: colors.typography.ui,
+                    fontSize: 13.5,
+                    color: colors.text,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

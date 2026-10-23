@@ -112,6 +112,35 @@ List<MmChannel> limitedDms(
   return kept;
 }
 
+/// A category's channel ids in the order the sidebar shows them, followed by
+/// any ids not loaded locally. Used as the base for manual reordering.
+List<String> categoryOrder(
+  MmChannelCategory category,
+  SessionState session, {
+  required String? me,
+}) {
+  final byId = {for (final channel in session.channels) channel.id: channel};
+  final loaded = [
+    for (final id in category.channelIds)
+      ?byId[id],
+  ];
+  return [
+    for (final channel in _sorted(category, loaded, session, me)) channel.id,
+    for (final id in category.channelIds)
+      if (!byId.containsKey(id)) id,
+  ];
+}
+
+/// Mattermost keeps channels out of Direct Messages and DMs out of Channels;
+/// Favorites and custom categories take both.
+bool categoryAccepts(MmChannelCategory category, MmChannel channel) {
+  return switch (category.type) {
+    'direct_messages' => channel.isDirect,
+    'channels' => !channel.isDirect,
+    _ => true,
+  };
+}
+
 List<MmChannel> _sorted(
   MmChannelCategory category,
   List<MmChannel> channels,
