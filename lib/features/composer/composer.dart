@@ -15,6 +15,7 @@ import '../../widgets/auth_image.dart';
 import '../../widgets/emoji_picker.dart';
 import '../../widgets/hover.dart';
 import '../../widgets/parley_icon.dart';
+import '../../widgets/parley_switch.dart';
 import 'attach.dart';
 import 'suggest.dart';
 
@@ -844,7 +845,8 @@ class _ComposerState extends ConsumerState<Composer> {
           const SizedBox(height: 9),
           Row(
             children: [
-              _MiniSwitch(
+              ParleySwitch(
+                small: true,
                 value: composer.alsoSendToChannel,
                 onChanged: (v) =>
                     ref.read(workspaceCoordinatorProvider).setAlsoSend(v),
@@ -1113,51 +1115,6 @@ class _EditingBanner extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _MiniSwitch extends StatelessWidget {
-  const _MiniSwitch({required this.value, required this.onChanged});
-
-  final bool value;
-  final ValueChanged<bool> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return GestureDetector(
-      onTap: () => onChanged(!value),
-      child: SizedBox(
-        width: 26,
-        height: 14,
-        child: Stack(
-          children: [
-            Container(
-              decoration: BoxDecoration(
-                color: value ? colors.accentMuted : colors.wash,
-                borderRadius: BorderRadius.circular(8),
-              ),
-            ),
-            AnimatedAlign(
-              duration: const Duration(milliseconds: 90),
-              curve: Curves.easeOut,
-              alignment: value ? Alignment.centerRight : Alignment.centerLeft,
-              child: Padding(
-                padding: const EdgeInsets.all(2),
-                child: Container(
-                  width: 10,
-                  height: 10,
-                  decoration: BoxDecoration(
-                    color: value ? colors.accent : colors.textMuted,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:window_manager/window_manager.dart';
 
@@ -67,8 +68,17 @@ class _ParleyAppState extends ConsumerState<ParleyApp> with WindowListener {
         },
       );
       await _desktop!.start();
+      _menu.setMethodCallHandler((call) async {
+        if (call.method == 'openSettings' &&
+            ref.read(authControllerProvider).signedIn) {
+          ref.read(workspaceCoordinatorProvider).setSettingsOpen(true);
+        }
+      });
     }
   }
+
+  /// Native menu bar actions (Parley › Settings… ⌘,).
+  static const _menu = MethodChannel('parley/menu');
 
   @override
   void onWindowFocus() {
@@ -83,6 +93,7 @@ class _ParleyAppState extends ConsumerState<ParleyApp> with WindowListener {
   @override
   void dispose() {
     windowManager.removeListener(this);
+    _menu.setMethodCallHandler(null);
     _desktop?.dispose();
     super.dispose();
   }

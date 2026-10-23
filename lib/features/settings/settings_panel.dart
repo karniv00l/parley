@@ -10,6 +10,7 @@ import '../../widgets/channel_glyph.dart';
 import '../../widgets/dialog.dart';
 import '../../widgets/hover.dart';
 import '../../widgets/parley_icon.dart';
+import '../../widgets/parley_switch.dart';
 import '../../widgets/popover.dart';
 
 enum _Tab { profile, notifications, display, sidebar, advanced }
@@ -260,7 +261,7 @@ class _SettingsPanelState extends ConsumerState<SettingsPanel> {
       _SettingRow(
         title: 'Thread replies',
         description: 'Notify me about replies to threads I\u2019m following.',
-        control: _Switch(
+        control: ParleySwitch(
           value: '${notify['desktop_threads'] ?? 'all'}' == 'all',
           onChanged: (on) =>
               _setNotify({'desktop_threads': on ? 'all' : 'mention'}),
@@ -269,7 +270,7 @@ class _SettingsPanelState extends ConsumerState<SettingsPanel> {
       _SettingRow(
         title: 'Notification sound',
         description: 'Play a sound with desktop notifications.',
-        control: _Switch(
+        control: ParleySwitch(
           value: '${notify['desktop_sound'] ?? 'true'}' != 'false',
           onChanged: (on) => _setNotify({'desktop_sound': '$on'}),
         ),
@@ -294,7 +295,7 @@ class _SettingsPanelState extends ConsumerState<SettingsPanel> {
       _SettingRow(
         title: 'Auto-follow threads on channel-wide mentions',
         description: 'Follow threads where @channel, @here or @all is used.',
-        control: _Switch(
+        control: ParleySwitch(
           value: '${notify['channel_auto_follow_threads'] ?? 'off'}' == 'on',
           onChanged: (on) =>
               _setNotify({'channel_auto_follow_threads': on ? 'on' : 'off'}),
@@ -306,7 +307,7 @@ class _SettingsPanelState extends ConsumerState<SettingsPanel> {
         description: me == null || me.firstName.isEmpty
             ? 'Set a first name in your profile to use this.'
             : '\u201c${me.firstName}\u201d counts as a mention.',
-        control: _Switch(
+        control: ParleySwitch(
           value: '${notify['first_name'] ?? 'false'}' == 'true',
           onChanged: (on) => _setNotify({'first_name': '$on'}),
         ),
@@ -314,7 +315,7 @@ class _SettingsPanelState extends ConsumerState<SettingsPanel> {
       _SettingRow(
         title: 'Channel-wide mentions',
         description: '@channel, @all and @here notify you.',
-        control: _Switch(
+        control: ParleySwitch(
           value: '${notify['channel'] ?? 'true'}' != 'false',
           onChanged: (on) => _setNotify({'channel': '$on'}),
         ),
@@ -383,7 +384,7 @@ class _SettingsPanelState extends ConsumerState<SettingsPanel> {
       ),
       _SettingRow(
         title: 'Show online availability on profile images',
-        control: _Switch(
+        control: ParleySwitch(
           value: prefs.showAvailability,
           onChanged: (on) => _update((p) => p.copyWith(showAvailability: on)),
         ),
@@ -391,7 +392,7 @@ class _SettingsPanelState extends ConsumerState<SettingsPanel> {
       _SettingRow(
         title: 'Website link previews',
         description: 'Show a preview of the first link in a message.',
-        control: _Switch(
+        control: ParleySwitch(
           value: prefs.linkPreviews,
           onChanged: (on) => _update((p) => p.copyWith(linkPreviews: on)),
         ),
@@ -416,7 +417,7 @@ class _SettingsPanelState extends ConsumerState<SettingsPanel> {
       _SettingRow(
         title: 'Click to open threads',
         description: 'Clicking anywhere on a message opens its thread.',
-        control: _Switch(
+        control: ParleySwitch(
           value: prefs.clickToReply,
           onChanged: (on) => _update((p) => p.copyWith(clickToReply: on)),
         ),
@@ -435,7 +436,7 @@ class _SettingsPanelState extends ConsumerState<SettingsPanel> {
       _SettingRow(
         title: 'Quick reactions on messages',
         description: 'Show one-click reactions when hovering a message.',
-        control: _Switch(
+        control: ParleySwitch(
           value: prefs.quickReactions,
           onChanged: (on) => _update((p) => p.copyWith(quickReactions: on)),
         ),
@@ -443,7 +444,7 @@ class _SettingsPanelState extends ConsumerState<SettingsPanel> {
       _SettingRow(
         title: 'Render emoticons as emojis',
         description: 'Turn :) and <3 into emoji.',
-        control: _Switch(
+        control: ParleySwitch(
           value: prefs.renderEmoticons,
           onChanged: (on) => _update((p) => p.copyWith(renderEmoticons: on)),
         ),
@@ -457,7 +458,7 @@ class _SettingsPanelState extends ConsumerState<SettingsPanel> {
       const _Heading('Sidebar'),
       _SettingRow(
         title: 'Group unread channels separately',
-        control: _Switch(
+        control: ParleySwitch(
           value: prefs.groupUnreads,
           onChanged: (on) => _update((p) => p.copyWith(groupUnreads: on)),
         ),
@@ -501,7 +502,7 @@ class _SettingsPanelState extends ConsumerState<SettingsPanel> {
       _SettingRow(
         title: 'Enable post formatting',
         description: 'Render markdown, links and emoji in messages.',
-        control: _Switch(
+        control: ParleySwitch(
           value: prefs.formatting,
           onChanged: (on) => _update((p) => p.copyWith(formatting: on)),
         ),
@@ -509,7 +510,7 @@ class _SettingsPanelState extends ConsumerState<SettingsPanel> {
       _SettingRow(
         title: 'Enable join/leave messages',
         description: 'Show when people join or leave channels.',
-        control: _Switch(
+        control: ParleySwitch(
           value: prefs.joinLeave,
           onChanged: (on) => _update((p) => p.copyWith(joinLeave: on)),
         ),
@@ -529,7 +530,7 @@ class _SettingsPanelState extends ConsumerState<SettingsPanel> {
       _SettingRow(
         title: 'Allow message drafts to sync with the server',
         description: 'Pick up unsent drafts on your other devices.',
-        control: _Switch(
+        control: ParleySwitch(
           value: prefs.syncDrafts,
           onChanged: (on) => _update((p) => p.copyWith(syncDrafts: on)),
         ),
@@ -709,24 +710,6 @@ class _SettingRow extends StatelessWidget {
                 control,
               ],
             ),
-    );
-  }
-}
-
-class _Switch extends StatelessWidget {
-  const _Switch({required this.value, required this.onChanged});
-
-  final bool value;
-  final ValueChanged<bool> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return Switch.adaptive(
-      value: value,
-      onChanged: onChanged,
-      activeTrackColor: colors.accent,
-      activeThumbColor: colors.accentOn,
     );
   }
 }

@@ -104,6 +104,8 @@ class AppShell extends ConsumerWidget {
             const HistoryIntent(forward: true),
         const SingleActivator(LogicalKeyboardKey.keyA, meta: true, shift: true):
             const OpenSettingsIntent(),
+        const SingleActivator(LogicalKeyboardKey.comma, meta: true):
+            const OpenSettingsIntent(),
         const SingleActivator(LogicalKeyboardKey.keyM, meta: true, shift: true):
             const OpenMentionsIntent(),
         const SingleActivator(LogicalKeyboardKey.keyK, meta: true, shift: true):
