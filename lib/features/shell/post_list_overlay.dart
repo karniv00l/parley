@@ -140,6 +140,7 @@ class _PostHitState extends ConsumerState<_PostHit> {
             memberIds: session.channelMembers[channel.id] ?? const [],
           );
     return MouseRegion(
+      cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
       child: GestureDetector(

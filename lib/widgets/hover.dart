@@ -207,6 +207,7 @@ class _HoverIconState extends State<HoverIcon> {
       message: widget.tooltip,
       waitDuration: const Duration(milliseconds: 400),
       child: MouseRegion(
+        cursor: SystemMouseCursors.click,
         onEnter: (_) => setState(() => _hover = true),
         onExit: (_) => setState(() => _hover = false),
         child: GestureDetector(

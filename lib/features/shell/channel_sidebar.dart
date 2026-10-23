@@ -585,6 +585,7 @@ class _WashButtonState extends State<_WashButton> {
   Widget build(BuildContext context) {
     final colors = context.colors;
     return MouseRegion(
+      cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
       child: GestureDetector(
@@ -621,6 +622,7 @@ class _JumpFieldState extends State<_JumpField> {
   Widget build(BuildContext context) {
     final colors = context.colors;
     return MouseRegion(
+      cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
       child: GestureDetector(
@@ -887,6 +889,7 @@ class _ChannelRowState extends ConsumerState<_ChannelRow> {
     final label = channelLabel(channel, sess.users, me, memberIds: members);
     final dimmed = channel.muted && !selected && !mention;
     return MouseRegion(
+      cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
       child: GestureDetector(

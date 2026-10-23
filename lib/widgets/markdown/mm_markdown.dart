@@ -43,6 +43,8 @@ class MmMarkdown extends StatefulWidget {
     this.selectable = true,
     this.formatting = true,
     this.emoticons = false,
+    this.fill = false,
+    this.onTap,
   });
 
   final String data;
@@ -65,6 +67,14 @@ class MmMarkdown extends StatefulWidget {
 
   /// Converts text emoticons like `:)` and `<3` into emoji.
   final bool emoticons;
+
+  /// Stretches the selectable area to the full width, so a drag can start
+  /// in the blank space beside short (e.g. link-only) messages.
+  final bool fill;
+
+  /// A plain click that isn't on a link and doesn't end a selection. The
+  /// selection area otherwise swallows clicks before ancestors see them.
+  final VoidCallback? onTap;
 
   /// The markdown block currently holding a non-empty text selection.
   static State<MmMarkdown>? _selectionOwner;
@@ -125,7 +135,17 @@ class _MmMarkdownState extends State<MmMarkdown> {
           selectableRegionState: state,
         );
       },
-      child: child,
+      child: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onTap: widget.onTap == null
+            ? null
+            : () {
+                if (!MmMarkdown.hasSelection) widget.onTap!();
+              },
+        child: widget.fill
+            ? SizedBox(width: double.infinity, child: child)
+            : child,
+      ),
     );
   }
 
@@ -820,6 +840,7 @@ class _CopyButtonState extends State<_CopyButton> {
   @override
   Widget build(BuildContext context) {
     return MouseRegion(
+      cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
       child: GestureDetector(

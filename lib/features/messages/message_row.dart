@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -241,51 +243,55 @@ class MessageRow extends ConsumerWidget {
                       if (post.message.trim().isNotEmpty)
                         _MessageBody(
                           post: post,
-                          child: MmMarkdown(
-                            data: post.message,
-                            myUsername: session?.user.username,
-                            compact: compact,
-                            onSurface: !compact,
-                            formatting: prefs.formatting,
-                            emoticons: prefs.renderEmoticons,
-                            highlight:
-                                highlight ??
-                                (findQuery.trim().isEmpty ? null : findQuery),
-                            resolveImageUrl: (src) {
-                              if (src.startsWith('http')) return src;
-                              final base = session?.normalizedUrl ?? '';
-                              if (src.startsWith('/')) return '$base$src';
-                              return src;
-                            },
-                            onMention: (name) {
-                              final match = users.values.where(
-                                (u) => u.username == name,
-                              );
-                              if (match.isNotEmpty) {
-                                showUserProfile(
-                                  context: context,
-                                  ref: ref,
-                                  user: match.first,
+                          child: Builder(
+                            builder: (context) => MmMarkdown(
+                              fill: true,
+                              onTap: _PostHover.openThreadOf(context),
+                              data: post.message,
+                              myUsername: session?.user.username,
+                              compact: compact,
+                              onSurface: !compact,
+                              formatting: prefs.formatting,
+                              emoticons: prefs.renderEmoticons,
+                              highlight:
+                                  highlight ??
+                                  (findQuery.trim().isEmpty ? null : findQuery),
+                              resolveImageUrl: (src) {
+                                if (src.startsWith('http')) return src;
+                                final base = session?.normalizedUrl ?? '';
+                                if (src.startsWith('/')) return '$base$src';
+                                return src;
+                              },
+                              onMention: (name) {
+                                final match = users.values.where(
+                                  (u) => u.username == name,
                                 );
-                              }
-                            },
-                            onChannel: (name) {
-                              final match = channels.where(
-                                (c) => c.name == name,
-                              );
-                              if (match.isNotEmpty) {
-                                ref
-                                    .read(workspaceCoordinatorProvider)
-                                    .openChannel(match.first.id);
-                              } else {
-                                ref
-                                    .read(workspaceCoordinatorProvider)
-                                    .searchHashtag(name);
-                              }
-                            },
-                            onLink: (href) => ref
-                                .read(workspaceCoordinatorProvider)
-                                .openPermalink(href),
+                                if (match.isNotEmpty) {
+                                  showUserProfile(
+                                    context: context,
+                                    ref: ref,
+                                    user: match.first,
+                                  );
+                                }
+                              },
+                              onChannel: (name) {
+                                final match = channels.where(
+                                  (c) => c.name == name,
+                                );
+                                if (match.isNotEmpty) {
+                                  ref
+                                      .read(workspaceCoordinatorProvider)
+                                      .openChannel(match.first.id);
+                                } else {
+                                  ref
+                                      .read(workspaceCoordinatorProvider)
+                                      .searchHashtag(name);
+                                }
+                              },
+                              onLink: (href) => ref
+                                  .read(workspaceCoordinatorProvider)
+                                  .openPermalink(href),
+                            ),
                           ),
                         ),
                       for (final attachment in post.attachments)
@@ -481,7 +487,48 @@ class _HoverPost extends ConsumerStatefulWidget {
 }
 
 class _HoverPostState extends ConsumerState<_HoverPost> {
-  bool _hover = false;
+  bool _rowHover = false;
+  bool _toolbarHover = false;
+  Timer? _leave;
+  final _link = LayerLink();
+  final _toolbar = OverlayPortalController();
+
+  bool get _hover => _rowHover || _toolbarHover;
+
+  @override
+  void dispose() {
+    _leave?.cancel();
+    super.dispose();
+  }
+
+  /// Moving from the row onto the floating toolbar exits one region before
+  /// entering the other, so leaving is debounced by a beat.
+  void _setHover({bool? row, bool? toolbar}) {
+    _leave?.cancel();
+    final next = (row ?? _rowHover) || (toolbar ?? _toolbarHover);
+    if (!next) {
+      _leave = Timer(const Duration(milliseconds: 60), () {
+        if (!mounted) return;
+        setState(() {
+          _rowHover = row ?? _rowHover;
+          _toolbarHover = toolbar ?? _toolbarHover;
+        });
+        _syncToolbar();
+      });
+      return;
+    }
+    setState(() {
+      _rowHover = row ?? _rowHover;
+      _toolbarHover = toolbar ?? _toolbarHover;
+    });
+    _syncToolbar();
+  }
+
+  void _syncToolbar() {
+    final show = _hover && !widget.post.isFailed && !widget.post.isDeleted;
+    if (show && !_toolbar.isShowing) _toolbar.show();
+    if (!show && _toolbar.isShowing) _toolbar.hide();
+  }
 
   bool get _canOpenThread {
     if (widget.compact || widget.post.isFailed || widget.post.isDeleted) {
@@ -505,8 +552,8 @@ class _HoverPostState extends ConsumerState<_HoverPost> {
     return Padding(
       padding: EdgeInsets.only(top: widget.gap),
       child: MouseRegion(
-        onEnter: (_) => setState(() => _hover = true),
-        onExit: (_) => setState(() => _hover = false),
+        onEnter: (_) => _setHover(row: true),
+        onExit: (_) => _setHover(row: false),
         child: GestureDetector(
           behavior: HitTestBehavior.translucent,
           onTap: _canOpenThread ? _openThread : null,
@@ -523,6 +570,7 @@ class _HoverPostState extends ConsumerState<_HoverPost> {
             },
             child: _PostHover(
               hover: _hover,
+              openThread: _canOpenThread ? _openThread : null,
               child: Container(
                 padding: widget.padding,
                 decoration: BoxDecoration(
@@ -534,19 +582,28 @@ class _HoverPostState extends ConsumerState<_HoverPost> {
                         )
                       : Colors.transparent,
                 ),
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    widget.child,
-                    if (!widget.post.isFailed &&
-                        !widget.post.isDeleted &&
-                        _hover)
-                      Positioned(
-                        top: widget.compact ? 0 : 2,
-                        right: 0,
-                        child: _MessageActions(post: widget.post),
+                // Like Mattermost, the toolbar floats across the post's top
+                // edge instead of covering its text.
+                child: CompositedTransformTarget(
+                  link: _link,
+                  child: OverlayPortal(
+                    controller: _toolbar,
+                    overlayChildBuilder: (context) => Align(
+                      alignment: Alignment.topLeft,
+                      child: CompositedTransformFollower(
+                        link: _link,
+                        targetAnchor: Alignment.topRight,
+                        followerAnchor: Alignment.bottomRight,
+                        offset: Offset(-widget.padding.right, 4),
+                        child: MouseRegion(
+                          onEnter: (_) => _setHover(toolbar: true),
+                          onExit: (_) => _setHover(toolbar: false),
+                          child: _MessageActions(post: widget.post),
+                        ),
                       ),
-                  ],
+                    ),
+                    child: widget.child,
+                  ),
                 ),
               ),
             ),
@@ -558,15 +615,27 @@ class _HoverPostState extends ConsumerState<_HoverPost> {
 }
 
 class _PostHover extends InheritedWidget {
-  const _PostHover({required this.hover, required super.child});
+  const _PostHover({
+    required this.hover,
+    required this.openThread,
+    required super.child,
+  });
 
   final bool hover;
+
+  /// Click-to-open-thread, or null when this post doesn't open one.
+  final VoidCallback? openThread;
 
   static bool of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<_PostHover>()?.hover ?? true;
 
+  static VoidCallback? openThreadOf(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<_PostHover>()?.openThread;
+
   @override
-  bool updateShouldNotify(_PostHover oldWidget) => hover != oldWidget.hover;
+  bool updateShouldNotify(_PostHover oldWidget) =>
+      hover != oldWidget.hover ||
+      (openThread == null) != (oldWidget.openThread == null);
 }
 
 class _MessageActions extends ConsumerWidget {
@@ -982,6 +1051,7 @@ class _QuickEmojiState extends ConsumerState<_QuickEmoji> {
   @override
   Widget build(BuildContext context) {
     return MouseRegion(
+      cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
       child: GestureDetector(

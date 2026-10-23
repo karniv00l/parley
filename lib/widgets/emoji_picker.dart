@@ -371,6 +371,7 @@ class _EmojiCellState extends State<_EmojiCell> {
   Widget build(BuildContext context) {
     final colors = context.colors;
     return MouseRegion(
+      cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
       child: GestureDetector(

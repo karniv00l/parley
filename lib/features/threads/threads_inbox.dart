@@ -174,6 +174,7 @@ class _ThreadCardState extends ConsumerState<_ThreadCard> {
     return Padding(
       padding: const EdgeInsets.only(bottom: 2),
       child: MouseRegion(
+        cursor: SystemMouseCursors.click,
         onEnter: (_) => setState(() => _hover = true),
         onExit: (_) => setState(() => _hover = false),
         child: GestureDetector(

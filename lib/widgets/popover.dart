@@ -81,6 +81,7 @@ class _ParleyMenuRowState extends State<ParleyMenuRow> {
     final tint = widget.item.danger ? colors.alert : colors.text;
     final iconTint = widget.item.danger ? colors.alert : colors.textMuted;
     return MouseRegion(
+      cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
       child: GestureDetector(
