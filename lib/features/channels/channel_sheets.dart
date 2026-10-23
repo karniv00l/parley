@@ -4,7 +4,6 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/channel_label.dart';
 import '../../core/local_time.dart';
@@ -21,6 +20,7 @@ import '../../widgets/parley_icon.dart';
 import '../../widgets/popover.dart';
 import '../profile/user_profile_popover.dart';
 import '../shell/post_list_overlay.dart';
+import '../../core/links.dart';
 
 Future<void> showCreateChannel(BuildContext context, WidgetRef ref) async {
   final name = TextEditingController();
@@ -1042,10 +1042,9 @@ Future<void> openCallsInBrowser(WidgetRef ref, MmChannel channel) async {
   final session = ref.read(authControllerProvider).session;
   final team = ref.read(sessionControllerProvider).team;
   if (session == null || team == null) return;
-  final uri = Uri.parse(
+  await openExternalLink(
     '${session.normalizedUrl}/${team.name}/channels/${channel.name}',
   );
-  await launchUrl(uri);
 }
 
 class ChannelInfoPanel extends ConsumerWidget {
@@ -1238,7 +1237,7 @@ class ChannelInfoPanel extends ConsumerWidget {
         for (final bookmark in bookmarks)
           row(ParleyIconName.link, bookmark.displayName, () {
             if (bookmark.linkUrl.isNotEmpty) {
-              launchUrl(Uri.parse(bookmark.linkUrl));
+              openExternalLink(bookmark.linkUrl);
             }
           }),
         row(

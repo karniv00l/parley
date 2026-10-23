@@ -51,6 +51,11 @@ class MattermostApi {
     return out;
   }
 
+  /// Revokes this session on the server.
+  Future<void> logout() async {
+    await dio.post<void>('/api/v4/users/logout');
+  }
+
   MattermostApi copyWithToken(String nextToken) {
     return MattermostApi(
       baseUrl: baseUrl,

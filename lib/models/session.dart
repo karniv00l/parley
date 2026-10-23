@@ -21,6 +21,17 @@ class ParleySession {
     return url;
   }
 
+  /// True only when [url] is on this server (same scheme, host and port), so
+  /// the session token is never attached to look-alike or third-party hosts.
+  bool isServerUrl(String url) {
+    final target = Uri.tryParse(url);
+    final server = Uri.tryParse(normalizedUrl);
+    if (target == null || server == null || !target.hasAuthority) return false;
+    return target.scheme == server.scheme &&
+        target.host.toLowerCase() == server.host.toLowerCase() &&
+        target.port == server.port;
+  }
+
   String fileUrl(String fileId) => '$normalizedUrl/api/v4/files/$fileId';
 
   String filePreviewUrl(String fileId) =>

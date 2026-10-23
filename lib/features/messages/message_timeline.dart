@@ -4,7 +4,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:super_sliver_list/super_sliver_list.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/channel_label.dart';
 import '../../core/local_time.dart';
@@ -16,6 +15,7 @@ import '../../widgets/markdown/mm_markdown.dart';
 import '../../widgets/skeleton.dart';
 import '../../widgets/typing_dots.dart';
 import 'message_row.dart';
+import '../../core/links.dart';
 
 class MessageTimeline extends ConsumerStatefulWidget {
   const MessageTimeline({super.key});
@@ -711,8 +711,7 @@ class _AttachmentTitle extends StatelessWidget {
       cursor: SystemMouseCursors.click,
       child: GestureDetector(
         onTap: () {
-          final uri = Uri.tryParse(link);
-          if (uri != null) launchUrl(uri);
+          openExternalLink(link);
         },
         child: text,
       ),

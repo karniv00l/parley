@@ -61,7 +61,7 @@ class AuthImage extends ConsumerWidget {
     if (session == null || session.demo || url.isEmpty) {
       return const SizedBox.shrink();
     }
-    final headers = url.startsWith(session.normalizedUrl)
+    final headers = session.isServerUrl(url)
         ? {'Authorization': 'Bearer ${session.token}'}
         : null;
     return Align(

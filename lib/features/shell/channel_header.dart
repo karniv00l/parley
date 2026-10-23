@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/channel_label.dart';
 import '../../core/theme/parley_palette.dart';
@@ -12,6 +11,7 @@ import '../../widgets/hover.dart';
 import '../../widgets/parley_icon.dart';
 import '../channels/channel_menu.dart';
 import '../channels/channel_sheets.dart';
+import '../../core/links.dart';
 
 class ChannelHeader extends ConsumerWidget {
   const ChannelHeader({super.key});
@@ -428,7 +428,7 @@ class _BookmarksBar extends StatelessWidget {
               onPressed: () {
                 if (bookmark.linkUrl.isNotEmpty) {
                   // ignore: discarded_futures
-                  launchUrl(Uri.parse(bookmark.linkUrl));
+                  openExternalLink(bookmark.linkUrl);
                 }
               },
             ),

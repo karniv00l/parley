@@ -226,6 +226,18 @@ class AuthController extends Notifier<AuthState> {
   }
 
   Future<void> logout() async {
+    // Revoke the token server-side so a copied token stops working, like the
+    // official client; local sign-out proceeds even if the server is away.
+    final session = state.session;
+    if (session != null && !session.demo) {
+      try {
+        await MattermostApi(
+          baseUrl: session.baseUrl,
+          token: session.token,
+          trustBadCertificates: session.trustBadCertificates,
+        ).logout().timeout(const Duration(seconds: 5));
+      } catch (_) {}
+    }
     await ref.read(sessionStoreProvider).clear();
     try {
       await ref.read(databaseProvider).clearAll();

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/theme/parley_palette.dart';
 import '../../models/models.dart';
@@ -9,6 +8,7 @@ import '../../core/local_time.dart';
 import '../../widgets/auth_image.dart';
 import '../../widgets/avatar.dart';
 import '../../widgets/markdown/mm_markdown.dart';
+import '../../core/links.dart';
 
 /// OpenGraph card under a message, like Mattermost's link preview.
 class LinkPreviewCard extends ConsumerStatefulWidget {
@@ -63,8 +63,7 @@ class _LinkPreviewCardState extends ConsumerState<LinkPreviewCard> {
   Widget _card(BuildContext context, MmEmbed embed) {
     final colors = context.colors;
     void open() {
-      final uri = Uri.tryParse(embed.url);
-      if (uri != null) launchUrl(uri);
+      openExternalLink(embed.url);
     }
 
     final host = Uri.tryParse(embed.url)?.host ?? '';

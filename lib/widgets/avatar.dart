@@ -90,7 +90,10 @@ class InitialsAvatar extends ConsumerWidget {
             url: resolvedUrl,
             fit: BoxFit.cover,
             alignment: Alignment.center,
-            headers: session != null && !session.demo
+            headers:
+                session != null &&
+                    !session.demo &&
+                    session.isServerUrl(resolvedUrl)
                 ? {'Authorization': 'Bearer ${session.token}'}
                 : null,
             pending: initials,
@@ -176,10 +179,7 @@ class IntegrationAvatar extends ConsumerWidget {
           url: url,
           fit: BoxFit.cover,
           alignment: Alignment.center,
-          headers:
-              session != null &&
-                  !session.demo &&
-                  url.startsWith(session.normalizedUrl)
+          headers: session != null && !session.demo && session.isServerUrl(url)
               ? {'Authorization': 'Bearer ${session.token}'}
               : null,
           pending: face,

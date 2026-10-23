@@ -3,12 +3,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:markdown/markdown.dart' as md;
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/theme/parley_palette.dart';
 import '../auth_image.dart';
 import '../emoji.dart';
 import '../parley_icon.dart';
+import '../../core/links.dart';
 
 const _blockTags = {
   'p',
@@ -517,8 +517,7 @@ class _MmMarkdownState extends State<MmMarkdown> {
           widget.onLink!(href);
           return;
         }
-        final uri = Uri.tryParse(href);
-        if (uri != null) launchUrl(uri);
+        openExternalLink(href);
       };
     _recognizers.add(recognizer);
     return TextSpan(
