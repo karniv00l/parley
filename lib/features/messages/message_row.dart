@@ -489,11 +489,13 @@ class _HoverPost extends ConsumerStatefulWidget {
 class _HoverPostState extends ConsumerState<_HoverPost> {
   bool _rowHover = false;
   bool _toolbarHover = false;
+
+  /// What's drawn (highlight + toolbar). Lags [_rowHover]/[_toolbarHover]
+  /// by one event turn on the way out only.
+  bool _hover = false;
   Timer? _leave;
   final _link = LayerLink();
   final _toolbar = OverlayPortalController();
-
-  bool get _hover => _rowHover || _toolbarHover;
 
   @override
   void dispose() {
@@ -501,33 +503,27 @@ class _HoverPostState extends ConsumerState<_HoverPost> {
     super.dispose();
   }
 
-  /// Moving from the row onto the floating toolbar exits one region before
-  /// entering the other, so leaving is debounced by a beat.
+  /// Moving from the row onto its floating toolbar exits one region just
+  /// before entering the other, so hiding waits until both events are in.
+  /// The flags themselves always update immediately.
   void _setHover({bool? row, bool? toolbar}) {
+    _rowHover = row ?? _rowHover;
+    _toolbarHover = toolbar ?? _toolbarHover;
     _leave?.cancel();
-    final next = (row ?? _rowHover) || (toolbar ?? _toolbarHover);
-    if (!next) {
-      _leave = Timer(const Duration(milliseconds: 60), () {
-        if (!mounted) return;
-        setState(() {
-          _rowHover = row ?? _rowHover;
-          _toolbarHover = toolbar ?? _toolbarHover;
-        });
-        _syncToolbar();
+    if (_rowHover || _toolbarHover) {
+      _show(true);
+    } else {
+      _leave = Timer(Duration.zero, () {
+        if (mounted && !_rowHover && !_toolbarHover) _show(false);
       });
-      return;
     }
-    setState(() {
-      _rowHover = row ?? _rowHover;
-      _toolbarHover = toolbar ?? _toolbarHover;
-    });
-    _syncToolbar();
   }
 
-  void _syncToolbar() {
-    final show = _hover && !widget.post.isFailed && !widget.post.isDeleted;
-    if (show && !_toolbar.isShowing) _toolbar.show();
-    if (!show && _toolbar.isShowing) _toolbar.hide();
+  void _show(bool hover) {
+    if (_hover != hover) setState(() => _hover = hover);
+    final toolbar = hover && !widget.post.isFailed && !widget.post.isDeleted;
+    if (toolbar && !_toolbar.isShowing) _toolbar.show();
+    if (!toolbar && _toolbar.isShowing) _toolbar.hide();
   }
 
   bool get _canOpenThread {
