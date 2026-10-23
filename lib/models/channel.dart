@@ -160,6 +160,17 @@ class MmChannelCategory {
     );
   }
 
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'display_name': displayName,
+    'type': type,
+    'channel_ids': channelIds,
+    'sort_order': sortOrder,
+    'collapsed': collapsed,
+    'muted': muted,
+    'sorting': sorting,
+  };
+
   factory MmChannelCategory.fromJson(Map<String, dynamic> json) {
     return MmChannelCategory(
       id: json['id'] as String? ?? '',

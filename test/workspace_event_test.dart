@@ -83,4 +83,28 @@ void main() {
     typing = applyTyping(typing, channelId: 'c1', userId: 'u1', present: false);
     expect(typing, isEmpty);
   });
+
+  test('parses read, preference and category sync events', () {
+    WorkspaceEvent? parse(String event, Map<String, dynamic> data) =>
+        parseWorkspaceEvent(MmWsEvent.fromJson({'event': event, 'data': data}));
+
+    final viewed = parse('channel_viewed', {'channel_id': 'c1'});
+    expect((viewed as ChannelsViewedEvent).channelIds, ['c1']);
+
+    final many = parse('multiple_channels_viewed', {
+      'channel_times': {'c1': 1, 'c2': 2},
+    });
+    expect((many as ChannelsViewedEvent).channelIds, ['c1', 'c2']);
+
+    expect(parse('preferences_changed', {}), isA<PreferencesChangedEvent>());
+    expect(
+      parse('sidebar_category_updated', {}),
+      isA<CategoriesChangedEvent>(),
+    );
+    expect(parse('post_unread', {}), isA<UnreadsChangedEvent>());
+    final user = parse('user_updated', {
+      'user': {'id': 'u1', 'username': 'kon'},
+    });
+    expect((user as UserUpdatedEvent).user.username, 'kon');
+  });
 }

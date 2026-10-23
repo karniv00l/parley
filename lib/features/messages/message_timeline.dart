@@ -23,11 +23,9 @@ class MessageTimeline extends ConsumerStatefulWidget {
   ConsumerState<MessageTimeline> createState() => _MessageTimelineState();
 }
 
-class _MessageTimelineState extends ConsumerState<MessageTimeline>
-    with WidgetsBindingObserver {
+class _MessageTimelineState extends ConsumerState<MessageTimeline> {
   final _controller = ScrollController();
   final _listController = ListController();
-  Timer? _anchorWrite;
   int _arrivalCount = 0;
   bool _arrivalMention = false;
   String? _channelId;
@@ -45,28 +43,14 @@ class _MessageTimelineState extends ConsumerState<MessageTimeline>
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
     _controller.addListener(_onScroll);
   }
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    _anchorWrite?.cancel();
-    _flushAnchor(_channelId);
     _controller.dispose();
     _listController.dispose();
     super.dispose();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.inactive ||
-        state == AppLifecycleState.paused ||
-        state == AppLifecycleState.detached ||
-        state == AppLifecycleState.hidden) {
-      _flushAnchor(_channelId);
-    }
   }
 
   void _onScroll() {
@@ -90,46 +74,6 @@ class _MessageTimelineState extends ConsumerState<MessageTimeline>
       }
     }
     _wasPinned = pinned;
-    _scheduleAnchor();
-  }
-
-  void _scheduleAnchor() {
-    if (_restoring) return;
-    _anchorWrite?.cancel();
-    _anchorWrite = Timer(const Duration(milliseconds: 280), () {
-      _flushAnchor(_channelId);
-    });
-  }
-
-  void _flushAnchor(String? channelId) {
-    if (channelId == null || _restoring) return;
-    if (!mounted || !_controller.hasClients) return;
-    _anchorWrite?.cancel();
-    final pinned = _controller.offset <= 80;
-    final postId = pinned ? null : _visiblePostId();
-    if (!pinned && (postId == null || postId.isEmpty)) return;
-    unawaited(
-      ref
-          .read(workspaceCoordinatorProvider)
-          .persistScrollAnchor(
-            channelId: channelId,
-            pinned: pinned,
-            postId: postId,
-          ),
-    );
-  }
-
-  String? _visiblePostId() {
-    if (!_listController.isAttached) return null;
-    final range = _listController.unobstructedVisibleRange;
-    if (range == null) return null;
-    // reverse:true — $1 is the newest row (visual bottom), $2 the oldest
-    // (visual top). Persist the topmost message so a later 0.35 jump
-    // keeps the same reading position.
-    var index = range.$2;
-    if (index >= _orderedIds.length) index = _orderedIds.length - 1;
-    if (index < 0) return null;
-    return _orderedIds[index];
   }
 
   bool _jumpToPost(
@@ -236,19 +180,8 @@ class _MessageTimelineState extends ConsumerState<MessageTimeline>
       return;
     }
 
-    final anchor = await ref
-        .read(workspaceCoordinatorProvider)
-        .readScrollAnchor(channelId);
-    if (!mounted ||
-        ref.read(sessionControllerProvider).selectedChannelId != channelId) {
-      _restoring = false;
-      return;
-    }
-    if (anchor.pinned || anchor.postId == null) {
-      _jumpLatest(animate: false);
-    } else {
-      _jumpToPost(anchor.postId!, animate: false);
-    }
+    // Like Mattermost: without a "new messages" line, open at the newest.
+    _jumpLatest(animate: false);
     _needsRestore = false;
     _restoreQueued = false;
     _restoring = false;
@@ -278,7 +211,6 @@ class _MessageTimelineState extends ConsumerState<MessageTimeline>
         .map((id) => users[id]?.displayName ?? 'Someone')
         .toList();
     if (channelId != _channelId) {
-      _flushAnchor(_channelId);
       _channelId = channelId;
       _arrivalCount = 0;
       _arrivalMention = false;

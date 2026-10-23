@@ -693,18 +693,7 @@ class MattermostApi {
     return MmChannelCategory.fromJson(
       await _put(
         '/api/v4/users/$userId/teams/$teamId/channels/categories/${category.id}',
-        {
-          'id': category.id,
-          'user_id': userId,
-          'team_id': teamId,
-          'display_name': category.displayName,
-          'type': category.type,
-          'channel_ids': category.channelIds,
-          'sort_order': category.sortOrder,
-          'collapsed': category.collapsed,
-          'muted': category.muted,
-          'sorting': category.sorting,
-        },
+        {...category.toJson(), 'user_id': userId, 'team_id': teamId},
       ),
     );
   }

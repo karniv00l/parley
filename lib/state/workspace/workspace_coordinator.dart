@@ -123,6 +123,10 @@ class WorkspaceCoordinator {
       final posts = <String, List<MmPost>>{};
       final cached = await cache.postsFor(selected);
       if (cached.isNotEmpty) posts[selected] = cached;
+      final store = ref.read(sessionStoreProvider);
+      final categories = team == null
+          ? const <MmChannelCategory>[]
+          : await store.readCategories(team.id);
       _setSession(
         (s) => s.copyWith(
           teams: teams,
@@ -130,8 +134,11 @@ class WorkspaceCoordinator {
           channels: channels,
           users: users,
           selectedChannelId: selected,
+          categories: categories,
         ),
       );
+      final prefs = await store.readPreferences();
+      if (prefs != null) _applyPreferences(prefs);
       _setTimeline((s) => s.copyWith(posts: posts, loading: false));
     } catch (_) {}
   }
@@ -505,61 +512,72 @@ class WorkspaceCoordinator {
     try {
       final config = await api.clientConfig();
       final prefs = await api.preferences(userId);
-      final starred = <String>{};
-      final flagged = <String>{};
-      final hidden = <String>{};
-      final values = <String, String>{};
-      for (final pref in prefs) {
-        final category = pref['category'] as String? ?? '';
-        final name = pref['name'] as String? ?? '';
-        final value = pref['value'] as String? ?? '';
-        if (name.isEmpty) continue;
-        values['$category/$name'] = value;
-        if ((category == 'direct_channel_show' ||
-                category == 'group_channel_show') &&
-            value == 'false') {
-          hidden.add(name);
-        }
-        if (value != 'true') continue;
-        if (category == 'favorite') starred.add(name);
-        if (category == 'flagged_post') flagged.add(name);
-      }
-      var nameFormat = config.teammateNameDisplay;
-      if (!config.lockTeammateNameDisplay) {
-        nameFormat = values['display_settings/name_format'] ?? nameFormat;
-      }
-      final hiddenDms = {
-        for (final id in hidden)
-          if (_session.channels.any((c) => c.id == id && c.isDirect)) id,
+      final snapshot = {
+        'name_display': config.teammateNameDisplay,
+        'lock_name_display': config.lockTeammateNameDisplay,
+        'preferences': prefs,
       };
-      MmUser.nameFormat = nameFormat;
-      _setSession(
-        (s) => s.copyWith(
-          starredChannelIds: starred,
-          hiddenDmIds: hiddenDms,
-          users: {...s.users},
-        ),
-      );
-      _setChrome(
-        (s) => s.copyWith(
-          flaggedPostIds: flagged,
-          nameDisplay: nameFormat,
-          clock24: values['display_settings/use_military_time'] == 'true',
-          compact: values['display_settings/message_display'] == 'compact',
-          sendOnCtrlEnter:
-              values['advanced_settings/send_on_ctrl_enter'] == 'true',
-          groupUnreads:
-              values['sidebar_settings/show_unread_section'] == 'true',
-          dmLimit:
-              int.tryParse(values['sidebar_settings/limit_dcs'] ?? '') ?? 40,
-          desktopSound:
-              values['notifications/desktop_notification_sound'] != 'false',
-          firstNameMention: values['notifications/first_name'] != 'false',
-          channelWideMentions: values['notifications/channel'] != 'false',
-          mentionKeywords: values['notifications/custom'],
-        ),
-      );
+      _applyPreferences(snapshot);
+      unawaited(ref.read(sessionStoreProvider).savePreferences(snapshot));
     } catch (_) {}
+  }
+
+  /// Applies a `{name_display, lock_name_display, preferences}` snapshot, from
+  /// the server or from the launch cache.
+  void _applyPreferences(Map<String, dynamic> snapshot) {
+    final starred = <String>{};
+    final flagged = <String>{};
+    final hidden = <String>{};
+    final values = <String, String>{};
+    for (final pref in snapshot['preferences'] as List? ?? const []) {
+      if (pref is! Map) continue;
+      final category = pref['category'] as String? ?? '';
+      final name = pref['name'] as String? ?? '';
+      final value = pref['value'] as String? ?? '';
+      if (name.isEmpty) continue;
+      values['$category/$name'] = value;
+      if ((category == 'direct_channel_show' ||
+              category == 'group_channel_show') &&
+          value == 'false') {
+        hidden.add(name);
+      }
+      if (value != 'true') continue;
+      if (category == 'favorite') starred.add(name);
+      if (category == 'flagged_post') flagged.add(name);
+    }
+    var nameFormat = snapshot['name_display'] as String? ?? 'username';
+    if (snapshot['lock_name_display'] != true) {
+      nameFormat = values['display_settings/name_format'] ?? nameFormat;
+    }
+    final hiddenDms = {
+      for (final id in hidden)
+        if (_session.channels.any((c) => c.id == id && c.isDirect)) id,
+    };
+    MmUser.nameFormat = nameFormat;
+    _setSession(
+      (s) => s.copyWith(
+        starredChannelIds: starred,
+        hiddenDmIds: hiddenDms,
+        users: {...s.users},
+      ),
+    );
+    _setChrome(
+      (s) => s.copyWith(
+        flaggedPostIds: flagged,
+        nameDisplay: nameFormat,
+        clock24: values['display_settings/use_military_time'] == 'true',
+        compact: values['display_settings/message_display'] == 'compact',
+        sendOnCtrlEnter:
+            values['advanced_settings/send_on_ctrl_enter'] == 'true',
+        groupUnreads: values['sidebar_settings/show_unread_section'] == 'true',
+        dmLimit: int.tryParse(values['sidebar_settings/limit_dcs'] ?? '') ?? 40,
+        desktopSound:
+            values['notifications/desktop_notification_sound'] != 'false',
+        firstNameMention: values['notifications/first_name'] != 'false',
+        channelWideMentions: values['notifications/channel'] != 'false',
+        mentionKeywords: values['notifications/custom'],
+      ),
+    );
   }
 
   Future<void> refreshDrafts() async {
@@ -1576,22 +1594,6 @@ class WorkspaceCoordinator {
     await ref.read(sessionStoreProvider).saveDesktopNotify(enabled);
   }
 
-  Future<void> persistScrollAnchor({
-    required bool pinned,
-    String? postId,
-    String? channelId,
-  }) async {
-    final id = channelId ?? _session.selectedChannelId;
-    if (id == null) return;
-    await ref
-        .read(sessionStoreProvider)
-        .saveScrollAnchor(id, pinned: pinned, postId: postId);
-  }
-
-  Future<({bool pinned, String? postId})> readScrollAnchor(String channelId) {
-    return ref.read(sessionStoreProvider).readScrollAnchor(channelId);
-  }
-
   Future<void> _persistLocation() async {
     final teamId = _session.team?.id;
     final channelId = _session.selectedChannelId;
@@ -1615,6 +1617,9 @@ class WorkspaceCoordinator {
       );
       categories.sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
       _setSession((s) => s.copyWith(categories: categories));
+      unawaited(
+        ref.read(sessionStoreProvider).saveCategories(teamId, categories),
+      );
     } catch (_) {}
   }
 
@@ -1661,17 +1666,19 @@ class WorkspaceCoordinator {
         } catch (_) {}
       }
       _lastSince = DateTime.now().millisecondsSinceEpoch;
-      if (session != null) {
-        try {
-          final channels = _withoutViewedUnreads(
-            _withUnreads(
-              _session.channels,
-              await api.channelMembersUnreads(session.user.id),
-            ),
-          );
-          _setSession((s) => s.copyWith(channels: channels));
-        } catch (_) {}
-      }
+      if (session != null) await _refreshUnreads();
+    } catch (_) {}
+  }
+
+  Future<void> _refreshUnreads() async {
+    final api = _api;
+    final me = ref.read(authControllerProvider).session?.user.id;
+    if (api == null || me == null) return;
+    try {
+      final channels = _withoutViewedUnreads(
+        _withUnreads(_session.channels, await api.channelMembersUnreads(me)),
+      );
+      _setSession((s) => s.copyWith(channels: channels));
     } catch (_) {}
   }
 
@@ -1717,6 +1724,23 @@ class WorkspaceCoordinator {
         if (_chrome.rail == RailSection.threads) unawaited(loadUserThreads());
       case ChannelRosterChangedEvent():
         unawaited(refreshWorkspace());
+      case PreferencesChangedEvent():
+        final me = ref.read(authControllerProvider).session?.user.id;
+        if (me != null) unawaited(_loadPreferences(me));
+      case CategoriesChangedEvent():
+        final me = ref.read(authControllerProvider).session?.user.id;
+        final team = _session.team;
+        if (me != null && team != null) {
+          unawaited(_loadCategories(me, team.id));
+        }
+      case ChannelsViewedEvent(:final channelIds):
+        for (final id in channelIds) {
+          _clearLocalUnreads(id);
+        }
+      case UnreadsChangedEvent():
+        unawaited(_refreshUnreads());
+      case UserUpdatedEvent(:final user):
+        _setSession((s) => s.copyWith(users: {...s.users, user.id: user}));
       case null:
         break;
     }

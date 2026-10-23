@@ -45,6 +45,33 @@ class ChannelRosterChangedEvent extends WorkspaceEvent {
   const ChannelRosterChangedEvent();
 }
 
+/// Display settings, favorites, saved posts or closed DMs changed elsewhere.
+class PreferencesChangedEvent extends WorkspaceEvent {
+  const PreferencesChangedEvent();
+}
+
+class CategoriesChangedEvent extends WorkspaceEvent {
+  const CategoriesChangedEvent();
+}
+
+/// The current user read these channels on another client.
+class ChannelsViewedEvent extends WorkspaceEvent {
+  const ChannelsViewedEvent(this.channelIds);
+
+  final List<String> channelIds;
+}
+
+/// Unread state moved for reasons other than a new post (e.g. "mark unread").
+class UnreadsChangedEvent extends WorkspaceEvent {
+  const UnreadsChangedEvent();
+}
+
+class UserUpdatedEvent extends WorkspaceEvent {
+  const UserUpdatedEvent(this.user);
+
+  final MmUser user;
+}
+
 WorkspaceEvent? parseWorkspaceEvent(MmWsEvent event) {
   switch (event.event) {
     case 'posted':
@@ -82,9 +109,36 @@ WorkspaceEvent? parseWorkspaceEvent(MmWsEvent event) {
       return const ThreadChangedEvent();
     case 'channel_created':
     case 'channel_updated':
+    case 'channel_deleted':
+    case 'channel_restored':
+    case 'channel_member_updated':
     case 'direct_added':
+    case 'group_added':
     case 'user_added':
+    case 'user_removed':
       return const ChannelRosterChangedEvent();
+    case 'preferences_changed':
+    case 'preferences_deleted':
+      return const PreferencesChangedEvent();
+    case 'sidebar_category_created':
+    case 'sidebar_category_updated':
+    case 'sidebar_category_deleted':
+    case 'sidebar_category_order_updated':
+      return const CategoriesChangedEvent();
+    case 'channel_viewed':
+      final channelId = '${event.data['channel_id'] ?? ''}';
+      if (channelId.isEmpty) return null;
+      return ChannelsViewedEvent([channelId]);
+    case 'multiple_channels_viewed':
+      final times = event.data['channel_times'];
+      if (times is! Map || times.isEmpty) return null;
+      return ChannelsViewedEvent([for (final id in times.keys) '$id']);
+    case 'post_unread':
+      return const UnreadsChangedEvent();
+    case 'user_updated':
+      final user = event.data['user'];
+      if (user is! Map) return null;
+      return UserUpdatedEvent(MmUser.fromJson(asStringMap(user)));
     default:
       return null;
   }

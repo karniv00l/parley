@@ -5,6 +5,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/theme/parley_palette.dart';
+import '../models/channel.dart';
 import '../models/session.dart';
 
 class SecureSessionStore {
@@ -21,7 +22,8 @@ class SecureSessionStore {
   static const _lastTeamKey = 'parley.lastTeamId';
   static const _lastChannelKey = 'parley.lastChannelId';
   static const _lastThreadKey = 'parley.lastThreadId';
-  static const _anchorPrefix = 'parley.anchor.';
+  static const _categoriesPrefix = 'parley.categories.';
+  static const _prefsKey = 'parley.preferences';
   static const _notifyKey = 'parley.desktopNotify';
 
   final FlutterSecureStorage _storage;
@@ -192,32 +194,48 @@ class SecureSessionStore {
     );
   }
 
-  Future<void> saveScrollAnchor(
-    String channelId, {
-    required bool pinned,
-    String? postId,
-  }) async {
-    final prefs = await SharedPreferences.getInstance();
-    final key = '$_anchorPrefix$channelId';
-    if (pinned) {
-      await prefs.setString(key, 'pinned');
-      return;
-    }
-    if (postId == null || postId.isEmpty) {
-      await prefs.remove(key);
-      return;
-    }
-    await prefs.setString(key, postId);
-  }
-
-  Future<({bool pinned, String? postId})> readScrollAnchor(
-    String channelId,
+  /// Last known sidebar categories, so launch renders the real layout
+  /// before the server answers.
+  Future<void> saveCategories(
+    String teamId,
+    List<MmChannelCategory> categories,
   ) async {
     final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString('$_anchorPrefix$channelId');
-    if (raw == null || raw.isEmpty) return (pinned: true, postId: null);
-    if (raw == 'pinned') return (pinned: true, postId: null);
-    return (pinned: false, postId: raw);
+    await prefs.setString(
+      '$_categoriesPrefix$teamId',
+      jsonEncode([for (final category in categories) category.toJson()]),
+    );
+  }
+
+  Future<List<MmChannelCategory>> readCategories(String teamId) async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString('$_categoriesPrefix$teamId');
+    if (raw == null) return const [];
+    try {
+      return [
+        for (final item in jsonDecode(raw) as List)
+          MmChannelCategory.fromJson(Map<String, dynamic>.from(item as Map)),
+      ];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// Last known Mattermost preferences plus the server's name-format policy.
+  Future<void> savePreferences(Map<String, dynamic> snapshot) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_prefsKey, jsonEncode(snapshot));
+  }
+
+  Future<Map<String, dynamic>?> readPreferences() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_prefsKey);
+    if (raw == null) return null;
+    try {
+      return Map<String, dynamic>.from(jsonDecode(raw) as Map);
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<void> saveDesktopNotify(bool enabled) async {
@@ -235,8 +253,9 @@ class SecureSessionStore {
     await prefs.remove(_lastTeamKey);
     await prefs.remove(_lastChannelKey);
     await prefs.remove(_lastThreadKey);
+    await prefs.remove(_prefsKey);
     for (final key in prefs.getKeys().toList()) {
-      if (key.startsWith(_anchorPrefix)) await prefs.remove(key);
+      if (key.startsWith(_categoriesPrefix)) await prefs.remove(key);
     }
   }
 }
