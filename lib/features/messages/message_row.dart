@@ -32,7 +32,6 @@ class MessageRow extends ConsumerWidget {
     required this.post,
     this.compact = false,
     this.grouped = false,
-    this.sameAuthor = false,
     this.highlight,
     this.inset = 8,
   });
@@ -40,7 +39,6 @@ class MessageRow extends ConsumerWidget {
   final MmPost post;
   final bool compact;
   final bool grouped;
-  final bool sameAuthor;
   final String? highlight;
 
   /// Horizontal padding inside the hover highlight. The channel timeline runs
@@ -96,30 +94,18 @@ class MessageRow extends ConsumerWidget {
     final name = post.authorName(user);
 
     final avatarSize = compact ? 26.0 : 36.0;
-    // The gap between authors sits outside the hover highlight, and the
-    // highlight pads evenly above and below, like Mattermost.
-    final gap = grouped || sameAuthor ? 0.0 : (compact ? 2.0 : 8.0);
-    final vertical = grouped
-        ? 2.0
-        : sameAuthor
-        ? 3.0
-        : (compact ? 4.0 : 8.0);
-    // A bare jumbo-emoji line has no text descent below it, so the usual
-    // bottom padding reads as a gap; Mattermost keeps it tight.
-    final emojiOnly =
-        prefs.formatting &&
-        post.reactions.isEmpty &&
-        post.fileIds.isEmpty &&
-        post.embeds.isEmpty &&
-        post.attachments.isEmpty &&
-        MmMarkdown.isJumbo(post.message, emoticons: prefs.renderEmoticons);
-    final bottom = emojiOnly ? vertical / 2 : vertical;
+    // Like Mattermost: a post with a header gets its spacing above (part of
+    // it outside the hover highlight), every row keeps the same small inset
+    // below, and continuation lines sit tight under one another.
+    final gap = grouped ? 0.0 : (compact ? 4.0 : 10.0);
+    final top = grouped ? 1.0 : (compact ? 6.0 : 8.0);
+    final bottom = 2.0;
     return _HoverPost(
       post: post,
       compact: compact,
       highlighted: saved || editing,
       gap: gap,
-      padding: EdgeInsets.fromLTRB(inset, vertical, inset, bottom),
+      padding: EdgeInsets.fromLTRB(inset, top, inset, bottom),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -234,8 +220,7 @@ class MessageRow extends ConsumerWidget {
                       ],
                     ],
                   ),
-                if (!grouped && post.message.trim().isNotEmpty)
-                  const SizedBox(height: 5),
+                if (!grouped) const SizedBox(height: 5),
                 if (post.isDeleted)
                   Text(
                     '(message deleted)',
@@ -340,9 +325,12 @@ class MessageRow extends ConsumerWidget {
                 if (post.isFailed) _FailedSend(post: post),
                 if (groups.isNotEmpty && !post.isFailed && !post.isDeleted)
                   Padding(
-                    padding: const EdgeInsets.only(top: 10),
+                    // Text lines carry descent below them; the chips don't,
+                    // so give them a little of their own.
+                    padding: const EdgeInsets.only(top: 8, bottom: 3),
                     child: Wrap(
                       spacing: 6,
+                      runSpacing: 6,
                       children: [
                         for (final group in groups)
                           _ReactionPill(
@@ -1219,7 +1207,7 @@ class _ThreadFoot extends ConsumerWidget {
       threadsControllerProvider.select((s) => s.isFollowing(post.id)),
     );
     return Padding(
-      padding: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.only(top: 8, bottom: 3),
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
         child: GestureDetector(

@@ -328,7 +328,7 @@ class _MessageTimelineState extends ConsumerState<MessageTimeline> {
           reverse: true,
           // Rows run edge to edge so the hover highlight spans the full
           // width; each row insets its own content.
-          padding: const EdgeInsets.fromLTRB(0, 14, 0, 6),
+          padding: const EdgeInsets.fromLTRB(0, 14, 0, 16),
           itemCount: newestFirst.length + (timeline.loadingMore ? 1 : 0),
           itemBuilder: (context, index) {
             if (timeline.loadingMore && index == newestFirst.length) {
@@ -363,7 +363,6 @@ class _MessageTimelineState extends ConsumerState<MessageTimeline> {
                 MessageRow(
                   post: post,
                   grouped: !showDate && !showNew && isContinuation(post, older),
-                  sameAuthor: !showNew && isSamePoster(post, older),
                   compact: compact,
                   inset: inset,
                 ),

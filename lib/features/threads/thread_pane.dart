@@ -296,11 +296,13 @@ class _ThreadPaneState extends ConsumerState<ThreadPane> {
                       SuperListView(
                         controller: _controller,
                         listController: _listController,
-                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+                        // Rows run edge to edge so the hover highlight spans
+                        // the pane; each row insets its own content.
+                        padding: const EdgeInsets.fromLTRB(0, 6, 0, 16),
                         children: [
-                          MessageRow(post: root!, compact: true),
+                          MessageRow(post: root!, compact: true, inset: 16),
                           Container(
-                            margin: const EdgeInsets.only(top: 13, bottom: 14),
+                            margin: const EdgeInsets.fromLTRB(16, 10, 16, 4),
                             height: 1,
                             color: colors.hairline,
                           ),
@@ -309,21 +311,21 @@ class _ThreadPaneState extends ConsumerState<ThreadPane> {
                               replies[i].createdAt,
                               (i == 0 ? root : replies[i - 1]).createdAt,
                             ))
-                              DateDivider(date: replies[i].createdAt),
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 14),
-                              child: MessageRow(
-                                post: replies[i],
-                                compact: true,
-                                grouped: isContinuation(
-                                  replies[i],
-                                  i == 0 ? root : replies[i - 1],
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
                                 ),
-                                sameAuthor: isSamePoster(
-                                  replies[i],
-                                  i == 0 ? root : replies[i - 1],
-                                ),
+                                child: DateDivider(date: replies[i].createdAt),
                               ),
+                            MessageRow(
+                              post: replies[i],
+                              compact: true,
+                              inset: 16,
+                              // The first reply always shows its author below
+                              // the divider, even right after the root.
+                              grouped:
+                                  i > 0 &&
+                                  isContinuation(replies[i], replies[i - 1]),
                             ),
                           ],
                         ],

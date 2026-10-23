@@ -226,6 +226,15 @@ class _MmMarkdownState extends State<MmMarkdown> {
         applyHeightToFirstAscent: false,
         applyHeightToLastDescent: false,
       ),
+      // Emoji typed as Unicode fall back to the emoji font, whose tall
+      // metrics would stretch their line; hold every line to the text's own
+      // line height instead.
+      strutStyle: StrutStyle(
+        fontFamily: style.fontFamily,
+        fontSize: style.fontSize,
+        height: style.height,
+        forceStrutHeight: true,
+      ),
       style: style,
     );
   }
@@ -618,7 +627,9 @@ class _MmMarkdownState extends State<MmMarkdown> {
   TextSpan _emojiSpan(String glyph) {
     return TextSpan(
       text: glyph,
-      style: TextStyle(fontSize: widget.compact ? 17 : 19.5, height: 1.15),
+      // height 1 keeps the emoji font's tall metrics from stretching the
+      // line, so lines with emoji sit like plain text.
+      style: TextStyle(fontSize: widget.compact ? 17 : 19.5, height: 1),
     );
   }
 
