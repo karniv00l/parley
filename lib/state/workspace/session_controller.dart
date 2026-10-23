@@ -13,7 +13,6 @@ class SessionState {
     this.statuses = const {},
     this.categories = const [],
     this.starredChannelIds = const {},
-    this.mentionTotal = 0,
     this.channelHistory = const [],
     this.historyIndex = -1,
     this.focusedChannelId,
@@ -33,7 +32,6 @@ class SessionState {
   final Map<String, String> statuses;
   final List<MmChannelCategory> categories;
   final Set<String> starredChannelIds;
-  final int mentionTotal;
   final List<String> channelHistory;
   final int historyIndex;
   final String? focusedChannelId;
@@ -103,6 +101,9 @@ class SessionState {
   int get unreadChannelCount =>
       channels.where((c) => c.unread || c.mentionCount > 0).length;
 
+  int get mentionTotal =>
+      channels.fold<int>(0, (n, channel) => n + channel.mentionCount);
+
   SessionState copyWith({
     List<MmTeam>? teams,
     MmTeam? team,
@@ -113,7 +114,6 @@ class SessionState {
     Map<String, String>? statuses,
     List<MmChannelCategory>? categories,
     Set<String>? starredChannelIds,
-    int? mentionTotal,
     List<String>? channelHistory,
     int? historyIndex,
     String? focusedChannelId,
@@ -136,7 +136,6 @@ class SessionState {
       statuses: statuses ?? this.statuses,
       categories: categories ?? this.categories,
       starredChannelIds: starredChannelIds ?? this.starredChannelIds,
-      mentionTotal: mentionTotal ?? this.mentionTotal,
       channelHistory: channelHistory ?? this.channelHistory,
       historyIndex: historyIndex ?? this.historyIndex,
       focusedChannelId: focusedChannelId ?? this.focusedChannelId,

@@ -34,4 +34,18 @@ void main() {
     expect(user.roleBadge, 'SYSTEM ADMIN');
     expect(const MmUser(id: 'u', username: 'a', email: '').roleBadge, isNull);
   });
+
+  test('dayLabel reads like Mattermost separators', () {
+    final now = DateTime(2026, 10, 23, 18);
+    expect(dayLabel(DateTime(2026, 10, 23, 8), now: now), 'Today');
+    expect(dayLabel(DateTime(2026, 10, 22, 23), now: now), 'Yesterday');
+    expect(dayLabel(DateTime(2026, 10, 20), now: now), 'Tue, Oct 20');
+    expect(dayLabel(DateTime(2025, 12, 31), now: now), 'Wed, Dec 31, 2025');
+  });
+
+  test('clockTime honours the 24-hour preference', () {
+    final time = DateTime(2026, 10, 22, 21, 22);
+    expect(clockTime(time, clock24: false), '9:22 PM');
+    expect(clockTime(time, clock24: true), '21:22');
+  });
 }

@@ -62,6 +62,9 @@ class MmPost {
   final PostDelivery delivery;
 
   bool get isSending => delivery == PostDelivery.sending;
+
+  /// Local placeholder for a message that hasn't been confirmed by the server.
+  bool get isOptimistic => pendingPostId.isNotEmpty && id == pendingPostId;
   bool get isFailed => delivery == PostDelivery.failed;
 
   bool get fromWebhook => asBool(props['from_webhook']);
@@ -72,6 +75,8 @@ class MmPost {
     final raw = props['override_username'];
     return raw == null ? '' : '$raw'.trim();
   }
+
+  bool get useUserIcon => asBool(props['use_user_icon']);
 
   String get overrideIconUrl {
     final raw = props['override_icon_url'];

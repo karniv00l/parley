@@ -100,6 +100,7 @@ class _ParleyAppState extends ConsumerState<ParleyApp> with WindowListener {
       if (next.phase == AuthPhase.signedOut) {
         _bootstrappedUser = null;
         _seenPostIds.clear();
+        unawaited(_desktop?.setUnread(0));
         unawaited(_desktop?.clearAll());
         unawaited(ref.read(workspaceCoordinatorProvider).reset());
       }

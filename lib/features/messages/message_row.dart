@@ -1,8 +1,8 @@
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 
 import '../../core/channel_label.dart';
 import '../../core/local_time.dart';
@@ -18,6 +18,7 @@ import '../../widgets/emoji_picker.dart';
 import '../../widgets/hover.dart';
 import '../../widgets/markdown/mm_markdown.dart';
 import '../../widgets/parley_icon.dart';
+import '../../widgets/popover.dart';
 import '../../widgets/skeleton.dart';
 import 'message_timeline.dart';
 
@@ -49,6 +50,9 @@ class MessageRow extends ConsumerWidget {
     );
     final findQuery = ref.watch(
       chromeControllerProvider.select((s) => s.findQuery),
+    );
+    final clock24 = ref.watch(
+      chromeControllerProvider.select((s) => s.clock24),
     );
     final session = ref.watch(authControllerProvider).session;
     final user = users[post.userId];
@@ -99,14 +103,21 @@ class MessageRow extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (grouped)
-              _GroupedGutter(time: post.createdAt, width: avatarSize)
-            else if (post.fromWebhook)
+              _GroupedGutter(
+                time: post.createdAt,
+                width: avatarSize,
+                clock24: clock24,
+              )
+            else if (post.fromWebhook && !post.useUserIcon)
               IntegrationAvatar(
                 size: avatarSize,
                 radius: compact ? 9 : 11,
-                iconUrl: post.overrideIconUrl.isEmpty
-                    ? null
-                    : post.overrideIconUrl,
+                iconUrl: _absoluteUrl(
+                  session,
+                  post.overrideIconUrl.isEmpty
+                      ? '/static/images/webhook_icon.jpg'
+                      : post.overrideIconUrl,
+                ),
               )
             else
               ProfileAvatar(
@@ -164,13 +175,20 @@ class MessageRow extends ConsumerWidget {
                           _BotBadge(compact: compact),
                         ],
                         const SizedBox(width: 8),
-                        Text(
-                          DateFormat('HH:mm').format(post.createdAt),
-                          style: TextStyle(
-                            fontFamily: colors.typography.mono,
-                            fontSize: 11,
-                            color: colors.textMuted,
-                            height: 1,
+                        Tooltip(
+                          message: fullTimestamp(
+                            post.createdAt,
+                            clock24: clock24,
+                          ),
+                          waitDuration: const Duration(milliseconds: 400),
+                          child: Text(
+                            clockTime(post.createdAt, clock24: clock24),
+                            style: TextStyle(
+                              fontFamily: colors.typography.mono,
+                              fontSize: 11,
+                              color: colors.textMuted,
+                              height: 1,
+                            ),
                           ),
                         ),
                         if (post.isUrgent) ...[
@@ -206,6 +224,7 @@ class MessageRow extends ConsumerWidget {
                           post: post,
                           child: MmMarkdown(
                             data: post.message,
+                            myUsername: session?.user.username,
                             compact: compact,
                             onSurface: !compact,
                             highlight:
@@ -266,18 +285,6 @@ class MessageRow extends ConsumerWidget {
                                   : embed.imageUrl,
                             ),
                           ),
-                      for (final match in RegExp(
-                        r'/pl/([a-z0-9]+)',
-                      ).allMatches(post.message))
-                        Padding(
-                          padding: const EdgeInsets.only(top: 8),
-                          child: ActionChip(
-                            label: const Text('Open permalink'),
-                            onPressed: () => ref
-                                .read(workspaceCoordinatorProvider)
-                                .openPermalink(match.group(0)!),
-                          ),
-                        ),
                     ],
                   ),
                   if (post.isFailed) _FailedSend(post: post),
@@ -427,34 +434,59 @@ class _HoverPostState extends ConsumerState<_HoverPost> {
       child: GestureDetector(
         behavior: HitTestBehavior.translucent,
         onTap: _canOpenThread ? _openThread : null,
-        child: Container(
-          padding: EdgeInsets.fromLTRB(
-            8,
-            widget.tight ? 1 : 4,
-            8,
-            widget.tight ? 1 : 4,
-          ),
-          decoration: BoxDecoration(
-            color: _hover
-                ? colors.text.withValues(alpha: colors.id.isDark ? 0.045 : 0.04)
-                : Colors.transparent,
-          ),
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              widget.child,
-              if (!widget.post.isFailed && _hover)
-                Positioned(
-                  top: widget.compact ? 0 : 2,
-                  right: 0,
-                  child: _MessageActions(post: widget.post),
-                ),
-            ],
+        child: Listener(
+          onPointerDown: (event) {
+            if (event.buttons != kSecondaryMouseButton) return;
+            if (widget.post.isFailed || MmMarkdown.hasSelection) return;
+            MmMarkdown.claimContextMenu();
+            showPostMenu(context, ref, widget.post, at: event.position);
+          },
+          child: _PostHover(
+            hover: _hover,
+            child: Container(
+              padding: EdgeInsets.fromLTRB(
+                8,
+                widget.tight ? 1 : 4,
+                8,
+                widget.tight ? 1 : 4,
+              ),
+              decoration: BoxDecoration(
+                color: _hover
+                    ? colors.text.withValues(
+                        alpha: colors.id.isDark ? 0.045 : 0.04,
+                      )
+                    : Colors.transparent,
+              ),
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  widget.child,
+                  if (!widget.post.isFailed && _hover)
+                    Positioned(
+                      top: widget.compact ? 0 : 2,
+                      right: 0,
+                      child: _MessageActions(post: widget.post),
+                    ),
+                ],
+              ),
+            ),
           ),
         ),
       ),
     );
   }
+}
+
+class _PostHover extends InheritedWidget {
+  const _PostHover({required this.hover, required super.child});
+
+  final bool hover;
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_PostHover>()?.hover ?? true;
+
+  @override
+  bool updateShouldNotify(_PostHover oldWidget) => hover != oldWidget.hover;
 }
 
 class _MessageActions extends ConsumerWidget {
@@ -496,22 +528,7 @@ class _MessageActions extends ConsumerWidget {
               icon: ParleyIconName.react,
               tooltip: 'Add reaction',
               size: 28,
-              onTap: () async {
-                final custom = [
-                  for (final emoji
-                      in ref.read(chromeControllerProvider).customEmoji)
-                    EmojiChoice(name: emoji.name, glyph: ':${emoji.name}:'),
-                ];
-                final choice = await showEmojiPicker(
-                  context: context,
-                  custom: custom,
-                );
-                if (choice != null) {
-                  await ref
-                      .read(workspaceCoordinatorProvider)
-                      .toggleReaction(post, choice.name);
-                }
-              },
+              onTap: () => _pickReaction(context, ref, post),
             ),
             Container(
               width: 1,
@@ -549,111 +566,299 @@ class _MessageActions extends ConsumerWidget {
               icon: ParleyIconName.more,
               tooltip: 'More',
               size: 28,
-              onTap: () => _more(context, ref, post),
+              onTap: () => showPostMenu(context, ref, post),
             ),
           ],
         ),
       ),
     );
   }
+}
 
-  bool _canEdit(String? me, MmPost post) {
-    return me != null &&
-        post.userId == me &&
-        !post.isSystem &&
-        !post.isFailed &&
-        !post.isDeleted;
+bool _canEdit(String? me, MmPost post) {
+  return me != null &&
+      post.userId == me &&
+      !post.isSystem &&
+      !post.isFailed &&
+      !post.isDeleted;
+}
+
+String? _absoluteUrl(ParleySession? session, String url) {
+  if (url.isEmpty || session == null || session.demo) return null;
+  if (url.startsWith('/')) return '${session.normalizedUrl}$url';
+  return url;
+}
+
+RelativeRect _rectAt(BuildContext context, Offset? global) {
+  final overlay = Overlay.of(context).context.findRenderObject() as RenderBox?;
+  if (global == null || overlay == null) return popoverRect(context);
+  final local = overlay.globalToLocal(global);
+  return RelativeRect.fromLTRB(
+    local.dx,
+    local.dy - 4,
+    overlay.size.width - local.dx,
+    overlay.size.height - local.dy,
+  );
+}
+
+Future<void> showPostMenu(
+  BuildContext context,
+  WidgetRef ref,
+  MmPost post, {
+  Offset? at,
+}) async {
+  final workspace = ref.read(workspaceCoordinatorProvider);
+  final me = ref.read(authControllerProvider).session?.user.id;
+  final flagged = ref.read(chromeControllerProvider).isFlagged(post.id);
+  final position = _rectAt(context, at);
+  final rootId = post.isRoot ? post.id : post.rootId;
+
+  ParleyMenuRow row(
+    ParleyIconName icon,
+    String label,
+    VoidCallback onTap, {
+    bool danger = false,
+  }) {
+    return ParleyMenuRow(
+      item: ParleyMenuItem(
+        icon: icon,
+        label: label,
+        danger: danger,
+        onTap: () {
+          Navigator.of(context).pop();
+          onTap();
+        },
+      ),
+    );
   }
 
-  Future<void> _more(BuildContext context, WidgetRef ref, MmPost post) async {
-    final box = context.findRenderObject() as RenderBox?;
-    final overlay =
-        Overlay.of(context).context.findRenderObject() as RenderBox?;
-    if (box == null || overlay == null) return;
-    final origin = box.localToGlobal(Offset.zero, ancestor: overlay);
-    final choice = await showMenu<String>(
-      context: context,
-      position: RelativeRect.fromLTRB(
-        origin.dx,
-        origin.dy + box.size.height,
-        overlay.size.width - origin.dx - box.size.width,
-        overlay.size.height - origin.dy,
+  await showParleyMenu(
+    context: context,
+    position: position,
+    children: [
+      row(ParleyIconName.reply, 'Reply', () => workspace.openThread(rootId)),
+      row(
+        ParleyIconName.react,
+        'Add reaction',
+        () => _pickReaction(context, ref, post),
       ),
-      items: [
-        const PopupMenuItem(value: 'copy', child: Text('Copy text')),
-        const PopupMenuItem(value: 'link', child: Text('Copy link')),
-        const PopupMenuItem(value: 'unread', child: Text('Mark as unread')),
-        const PopupMenuItem(value: 'pin', child: Text('Pin / unpin')),
-        const PopupMenuItem(value: 'forward', child: Text('Forward')),
-        const PopupMenuItem(value: 'remind', child: Text('Remind me')),
-        if (_canEdit(ref.read(authControllerProvider).session?.user.id, post))
-          const PopupMenuItem(value: 'edit', child: Text('Edit')),
-        if (_canEdit(ref.read(authControllerProvider).session?.user.id, post))
-          const PopupMenuItem(value: 'delete', child: Text('Delete')),
+      const ParleyMenuDivider(),
+      row(
+        ParleyIconName.threads,
+        ref.read(threadsControllerProvider).isFollowing(rootId)
+            ? 'Unfollow thread'
+            : 'Follow thread',
+        () => workspace.toggleFollowing(rootId),
+      ),
+      row(
+        ParleyIconName.mail,
+        'Mark as unread',
+        () => workspace.markPostUnread(post),
+      ),
+      row(
+        ParleyIconName.clock,
+        'Remind me…',
+        () => _remindMenu(context, ref, post, position),
+      ),
+      row(
+        flagged ? ParleyIconName.bookmarkFilled : ParleyIconName.bookmark,
+        flagged ? 'Remove from saved' : 'Save',
+        () => workspace.toggleFlag(post.id),
+      ),
+      row(
+        ParleyIconName.pin,
+        post.isPinned ? 'Unpin from channel' : 'Pin to channel',
+        () => workspace.togglePin(post),
+      ),
+      row(ParleyIconName.send, 'Forward…', () => _forward(context, ref, post)),
+      const ParleyMenuDivider(),
+      row(ParleyIconName.link, 'Copy link', () async {
+        await Clipboard.setData(
+          ClipboardData(text: workspace.permalinkFor(post)),
+        );
+        workspace.showNotice('Link copied');
+      }),
+      if (post.message.trim().isNotEmpty)
+        row(ParleyIconName.copy, 'Copy text', () async {
+          await Clipboard.setData(ClipboardData(text: post.message));
+          workspace.showNotice('Text copied');
+        }),
+      if (_canEdit(me, post)) ...[
+        const ParleyMenuDivider(),
+        row(ParleyIconName.edit, 'Edit', () => workspace.startEdit(post.id)),
+        row(
+          ParleyIconName.trash,
+          'Delete',
+          () => confirmDeletePost(context, ref, post),
+          danger: true,
+        ),
       ],
-    );
-    final workspace = ref.read(workspaceCoordinatorProvider);
-    if (choice == 'copy' && post.message.isNotEmpty) {
-      await Clipboard.setData(ClipboardData(text: post.message));
-    }
-    if (choice == 'link') {
-      await Clipboard.setData(
-        ClipboardData(text: workspace.permalinkFor(post)),
-      );
-    }
-    if (choice == 'unread') await workspace.markPostUnread(post);
-    if (choice == 'pin') await workspace.togglePin(post);
-    if (choice == 'edit') workspace.startEdit(post.id);
-    if (choice == 'delete') await workspace.deleteMessage(post);
-    if (choice == 'remind' && context.mounted) {
-      await workspace.remindAt(
-        post,
-        DateTime.now().add(const Duration(hours: 1)),
-      );
-    }
-    if (choice == 'forward' && context.mounted) {
-      final channel = await showParleyDialog<MmChannel>(
-        context: context,
-        title: 'Forward to',
-        subtitle: 'Pick a public channel.',
-        height: 420,
-        child: const _ForwardList(),
-        actions: [
-          ParleyGhostButton(
-            label: 'Cancel',
-            onTap: () => Navigator.pop(context),
-          ),
-        ],
-      );
-      if (channel != null) {
-        await workspace.forwardPost(post, channel.id, '');
-      }
-    }
+    ],
+  );
+}
+
+Future<void> confirmDeletePost(
+  BuildContext context,
+  WidgetRef ref,
+  MmPost post,
+) async {
+  final replies = post.isRoot && post.replyCount > 0
+      ? ' This will also delete its ${post.replyCount} '
+            '${post.replyCount == 1 ? 'reply' : 'replies'}.'
+      : '';
+  final ok = await confirmDanger(
+    context,
+    title: post.isRoot ? 'Delete message' : 'Delete reply',
+    message: 'Are you sure you want to delete this message?$replies',
+    action: 'Delete',
+  );
+  if (ok) await ref.read(workspaceCoordinatorProvider).deleteMessage(post);
+}
+
+Future<void> _pickReaction(
+  BuildContext context,
+  WidgetRef ref,
+  MmPost post,
+) async {
+  final custom = [
+    for (final emoji in ref.read(chromeControllerProvider).customEmoji)
+      EmojiChoice(name: emoji.name, glyph: ':${emoji.name}:'),
+  ];
+  final choice = await showEmojiPicker(context: context, custom: custom);
+  if (choice != null) {
+    await ref
+        .read(workspaceCoordinatorProvider)
+        .toggleReaction(post, choice.name);
   }
 }
 
-class _ForwardList extends ConsumerWidget {
+Future<void> _remindMenu(
+  BuildContext context,
+  WidgetRef ref,
+  MmPost post,
+  RelativeRect position,
+) {
+  final now = DateTime.now();
+  final tomorrow = DateTime(now.year, now.month, now.day + 1, 9);
+  final clock24 = ref.read(chromeControllerProvider).clock24;
+  final options = [
+    ('In 30 minutes', now.add(const Duration(minutes: 30))),
+    ('In 1 hour', now.add(const Duration(hours: 1))),
+    ('In 2 hours', now.add(const Duration(hours: 2))),
+    ('Tomorrow at ${clockTime(tomorrow, clock24: clock24)}', tomorrow),
+  ];
+  return showParleyMenu(
+    context: context,
+    position: position,
+    children: [
+      for (final (label, time) in options)
+        ParleyMenuRow(
+          item: ParleyMenuItem(
+            icon: ParleyIconName.clock,
+            label: label,
+            onTap: () async {
+              Navigator.of(context).pop();
+              final workspace = ref.read(workspaceCoordinatorProvider);
+              await workspace.remindAt(post, time);
+              workspace.showNotice(
+                'Reminder set for ${clockTime(time, clock24: clock24)}',
+              );
+            },
+          ),
+        ),
+    ],
+  );
+}
+
+Future<void> _forward(BuildContext context, WidgetRef ref, MmPost post) async {
+  final channel = await showParleyDialog<MmChannel>(
+    context: context,
+    title: 'Forward message',
+    subtitle: 'Share a link to this message in another conversation.',
+    height: 460,
+    child: const _ForwardList(),
+    actions: [
+      Builder(
+        builder: (context) => ParleyGhostButton(
+          label: 'Cancel',
+          onTap: () => Navigator.of(context).pop(),
+        ),
+      ),
+    ],
+  );
+  if (channel != null) {
+    await ref
+        .read(workspaceCoordinatorProvider)
+        .forwardPost(post, channel.id, '');
+  }
+}
+
+class _ForwardList extends ConsumerStatefulWidget {
   const _ForwardList();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final channels = ref.watch(sessionControllerProvider).publicChannels;
-    if (channels.isEmpty) {
-      return Text(
-        'No public channels.',
-        style: TextStyle(
-          fontFamily: context.colors.typography.ui,
-          color: context.colors.textMuted,
-        ),
-      );
-    }
-    return ListView(
-      children: [
-        for (final channel in channels.take(20))
-          ParleyChoiceRow(
-            label: '#${channel.name}',
-            onTap: () => Navigator.of(context).pop(channel),
+  ConsumerState<_ForwardList> createState() => _ForwardListState();
+}
+
+class _ForwardListState extends ConsumerState<_ForwardList> {
+  final _query = TextEditingController();
+
+  @override
+  void dispose() {
+    _query.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final session = ref.watch(sessionControllerProvider);
+    final me = ref.watch(authControllerProvider).session?.user.id;
+    final needle = _query.text.trim().toLowerCase();
+    final entries = [
+      for (final channel in session.sidebarChannels)
+        if (!channel.isDeleted)
+          (
+            channel: channel,
+            label: channelLabel(
+              channel,
+              session.users,
+              me,
+              memberIds: session.channelMembers[channel.id] ?? const [],
+            ),
           ),
+    ].where((e) => needle.isEmpty || e.label.toLowerCase().contains(needle));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ParleyField(
+          controller: _query,
+          label: 'Find a channel or person',
+          autofocus: true,
+          onChanged: (_) => setState(() {}),
+        ),
+        const SizedBox(height: 10),
+        Expanded(
+          child: entries.isEmpty
+              ? Text(
+                  'No matches.',
+                  style: TextStyle(
+                    fontFamily: colors.typography.ui,
+                    color: colors.textMuted,
+                  ),
+                )
+              : ListView(
+                  children: [
+                    for (final entry in entries)
+                      ParleyChoiceRow(
+                        label: entry.channel.isDirect
+                            ? entry.label
+                            : '~ ${entry.label}',
+                        onTap: () => Navigator.of(context).pop(entry.channel),
+                      ),
+                  ],
+                ),
+        ),
       ],
     );
   }
@@ -854,10 +1059,15 @@ class _FailedSend extends ConsumerWidget {
 }
 
 class _GroupedGutter extends StatefulWidget {
-  const _GroupedGutter({required this.time, required this.width});
+  const _GroupedGutter({
+    required this.time,
+    required this.width,
+    required this.clock24,
+  });
 
   final DateTime time;
   final double width;
+  final bool clock24;
 
   @override
   State<_GroupedGutter> createState() => _GroupedGutterState();
@@ -879,14 +1089,18 @@ class _GroupedGutterState extends State<_GroupedGutter> {
           child: AnimatedOpacity(
             opacity: _hover ? 1 : 0,
             duration: const Duration(milliseconds: 80),
-            child: Transform.translate(
-              offset: const Offset(-8, 0),
+            child: Tooltip(
+              message: fullTimestamp(widget.time, clock24: widget.clock24),
+              waitDuration: const Duration(milliseconds: 400),
               child: Text(
-                DateFormat('HH:mm').format(widget.time),
+                clockTime(widget.time, clock24: widget.clock24),
                 textAlign: TextAlign.right,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.visible,
                 style: TextStyle(
                   fontFamily: colors.typography.mono,
-                  fontSize: 10,
+                  fontSize: widget.clock24 ? 10 : 9,
                   color: colors.textMuted,
                 ),
               ),
@@ -1017,6 +1231,15 @@ class _AddReactionState extends ConsumerState<_AddReaction> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final visible = _PostHover.of(context);
+    return AnimatedOpacity(
+      opacity: visible ? 1 : 0,
+      duration: const Duration(milliseconds: 100),
+      child: IgnorePointer(ignoring: !visible, child: _button(colors)),
+    );
+  }
+
+  Widget _button(ParleyColors colors) {
     return Tooltip(
       message: 'Add reaction',
       waitDuration: const Duration(milliseconds: 350),
@@ -1025,22 +1248,7 @@ class _AddReactionState extends ConsumerState<_AddReaction> {
         onEnter: (_) => setState(() => _hover = true),
         onExit: (_) => setState(() => _hover = false),
         child: GestureDetector(
-          onTap: () async {
-            final custom = [
-              for (final emoji
-                  in ref.read(chromeControllerProvider).customEmoji)
-                EmojiChoice(name: emoji.name, glyph: ':${emoji.name}:'),
-            ];
-            final choice = await showEmojiPicker(
-              context: context,
-              custom: custom,
-            );
-            if (choice != null) {
-              await ref
-                  .read(workspaceCoordinatorProvider)
-                  .toggleReaction(widget.post, choice.name);
-            }
-          },
+          onTap: () => _pickReaction(context, ref, widget.post),
           child: Container(
             width: 26,
             height: 26,

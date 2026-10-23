@@ -86,7 +86,7 @@ Future<void> showBrowseChannels(BuildContext context, WidgetRef ref) async {
             children: [
               for (final channel in channels)
                 ParleyChoiceRow(
-                  label: '#${channel.name}',
+                  label: channel.title,
                   subtitle: channel.purpose.isEmpty
                       ? 'Public channel'
                       : channel.purpose,
@@ -212,17 +212,20 @@ Future<void> showEditHeader(
 Future<void> showMoveToCategory(
   BuildContext context,
   WidgetRef ref,
-  MmChannel channel,
-) async {
+  MmChannel channel, {
+  RelativeRect? position,
+}) async {
   final categories = ref.read(sessionControllerProvider).categories;
   await showParleyMenu(
     context: context,
-    position: popoverRect(context),
+    position: position ?? popoverRect(context),
     children: [
       for (final category in categories)
         ParleyMenuRow(
           item: ParleyMenuItem(
-            icon: ParleyIconName.folder,
+            icon: category.channelIds.contains(channel.id)
+                ? ParleyIconName.check
+                : ParleyIconName.folder,
             label: category.label,
             onTap: () {
               Navigator.of(context).pop();

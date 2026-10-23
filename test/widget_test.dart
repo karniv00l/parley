@@ -34,7 +34,7 @@ void main() {
     expect(find.text('Jump to…'), findsOneWidget);
     expect(find.text('Threads'), findsOneWidget);
     expect(find.text('Drafts'), findsNothing);
-    expect(find.textContaining('Message'), findsWidgets);
+    expect(find.textContaining('Write to'), findsWidgets);
   });
 
   testWidgets('threads shortcut opens the followed inbox', (tester) async {

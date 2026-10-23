@@ -19,4 +19,19 @@ void main() {
     expect(find.byType(MmMarkdown), findsOneWidget);
     expect(find.textContaining('jules', findRichText: true), findsWidgets);
   });
+
+  testWidgets('renders bulleted and numbered lists', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildParleyTheme(ParleyPaletteId.graphiteWarm),
+        home: const Scaffold(
+          body: MmMarkdown(data: '- one\n- two\n\n1. first\n2. second'),
+        ),
+      ),
+    );
+    expect(find.textContaining('one', findRichText: true), findsWidgets);
+    expect(find.textContaining('two', findRichText: true), findsWidgets);
+    expect(find.text('1.'), findsOneWidget);
+    expect(find.text('2.'), findsOneWidget);
+  });
 }

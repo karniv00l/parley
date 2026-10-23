@@ -262,7 +262,7 @@ class _ThreadCardState extends ConsumerState<_ThreadCard> {
                                               ?.user
                                               .id,
                                         )
-                                      : '#${channel.name}',
+                                      : channel.title,
                                 '$replies ${replies == 1 ? 'reply' : 'replies'}',
                               ].join(' · '),
                               maxLines: 1,

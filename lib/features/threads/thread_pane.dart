@@ -114,10 +114,20 @@ class _ThreadPaneState extends ConsumerState<ThreadPane> {
     final channel = session.selectedChannel;
     final replyCount =
         root?.replyCount ?? (posts.isEmpty ? 0 : posts.length - 1);
+    // Mirrors the list children below (root, rule, [date divider], reply…)
+    // so scroll-to-post indices line up.
     _orderedIds = [
       if (root != null) root.id,
       '',
-      for (final reply in replies) reply.id,
+      for (var i = 0; i < replies.length; i++) ...[
+        if (root != null &&
+            !_sameDay(
+              replies[i].createdAt,
+              (i == 0 ? root : replies[i - 1]).createdAt,
+            ))
+          '',
+        replies[i].id,
+      ],
     ];
     final following =
         threads.threadRootId != null &&
@@ -125,7 +135,7 @@ class _ThreadPaneState extends ConsumerState<ThreadPane> {
     final me = ref.watch(authControllerProvider).session?.user;
     final subtitle = channel == null
         ? '$replyCount ${replyCount == 1 ? 'reply' : 'replies'}'
-        : '${channel.isDirect ? channelLabel(channel, session.users, me?.id) : '#${channel.name}'} · $replyCount ${replyCount == 1 ? 'reply' : 'replies'}';
+        : '${channelLabel(channel, session.users, me?.id, memberIds: session.channelMembers[channel.id] ?? const [])} · $replyCount ${replyCount == 1 ? 'reply' : 'replies'}';
 
     if (threads.threadRootId != _rootId) {
       _rootId = threads.threadRootId;
@@ -292,7 +302,12 @@ class _ThreadPaneState extends ConsumerState<ThreadPane> {
                             height: 1,
                             color: colors.hairline,
                           ),
-                          for (var i = 0; i < replies.length; i++)
+                          for (var i = 0; i < replies.length; i++) ...[
+                            if (!_sameDay(
+                              replies[i].createdAt,
+                              (i == 0 ? root : replies[i - 1]).createdAt,
+                            ))
+                              DateDivider(date: replies[i].createdAt),
                             Padding(
                               padding: const EdgeInsets.only(bottom: 14),
                               child: MessageRow(
@@ -308,6 +323,7 @@ class _ThreadPaneState extends ConsumerState<ThreadPane> {
                                 ),
                               ),
                             ),
+                          ],
                         ],
                       ),
                       if (_arrivalCount > 0)
@@ -336,6 +352,9 @@ class _ThreadPaneState extends ConsumerState<ThreadPane> {
     );
   }
 }
+
+bool _sameDay(DateTime a, DateTime b) =>
+    a.year == b.year && a.month == b.month && a.day == b.day;
 
 class _FollowingChip extends StatefulWidget {
   const _FollowingChip({required this.following, required this.onTap});

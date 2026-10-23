@@ -5,33 +5,42 @@ import '../../models/models.dart';
 class ComposerState {
   const ComposerState({
     this.drafts = const {},
-    this.pendingFiles = const [],
-    this.pendingThreadFiles = const [],
+    this.pending = const {},
     this.alsoSendToChannel = false,
     this.editingPostId,
     this.priority,
     this.requestedAck = false,
     this.scheduledAt,
+    this.focusEpoch = 0,
   });
 
   final Map<String, String> drafts;
-  final List<MmFileInfo> pendingFiles;
-  final List<MmFileInfo> pendingThreadFiles;
+
+  /// Uploaded-but-unsent attachments, keyed like [drafts] so they survive
+  /// switching channels and threads.
+  final Map<String, List<MmFileInfo>> pending;
   final bool alsoSendToChannel;
   final String? editingPostId;
   final String? priority;
   final bool requestedAck;
   final int? scheduledAt;
 
+  /// Bumped to hand keyboard focus back to the channel composer.
+  final int focusEpoch;
+
   int get draftCount => drafts.length;
 
-  List<MmFileInfo> pendingFor(String? rootId) =>
-      rootId == null || rootId.isEmpty ? pendingFiles : pendingThreadFiles;
+  static String draftKey(String channelId, String? rootId) =>
+      rootId == null || rootId.isEmpty ? channelId : '$channelId:$rootId';
+
+  List<MmFileInfo> pendingFor(String? channelId, String? rootId) {
+    if (channelId == null) return const [];
+    return pending[draftKey(channelId, rootId)] ?? const [];
+  }
 
   ComposerState copyWith({
     Map<String, String>? drafts,
-    List<MmFileInfo>? pendingFiles,
-    List<MmFileInfo>? pendingThreadFiles,
+    Map<String, List<MmFileInfo>>? pending,
     bool? alsoSendToChannel,
     String? editingPostId,
     bool clearEditing = false,
@@ -40,11 +49,11 @@ class ComposerState {
     bool? requestedAck,
     int? scheduledAt,
     bool clearScheduled = false,
+    int? focusEpoch,
   }) {
     return ComposerState(
       drafts: drafts ?? this.drafts,
-      pendingFiles: pendingFiles ?? this.pendingFiles,
-      pendingThreadFiles: pendingThreadFiles ?? this.pendingThreadFiles,
+      pending: pending ?? this.pending,
       alsoSendToChannel: alsoSendToChannel ?? this.alsoSendToChannel,
       editingPostId: clearEditing
           ? null
@@ -52,6 +61,7 @@ class ComposerState {
       priority: clearPriority ? null : (priority ?? this.priority),
       requestedAck: requestedAck ?? this.requestedAck,
       scheduledAt: clearScheduled ? null : (scheduledAt ?? this.scheduledAt),
+      focusEpoch: focusEpoch ?? this.focusEpoch,
     );
   }
 }

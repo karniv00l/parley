@@ -12,21 +12,28 @@ String channelLabel(
       ...memberIds,
     ].where((id) => id.isNotEmpty).toSet();
     final peers = rawIds.where((id) => id != myId).toSet();
-    final ids = peers.isEmpty ? rawIds : peers;
+    if (peers.isEmpty && myId != null && users[myId] != null) {
+      return '${users[myId]!.displayName} (you)';
+    }
     final names = [
-      for (final id in ids)
+      for (final id in peers)
         if (users[id] != null) users[id]!.displayName,
     ];
     if (names.isNotEmpty) return names.join(', ');
   }
   if (channel.isGm) {
-    if (channel.displayName.trim().isNotEmpty) return channel.displayName;
-    final ids = memberIds.where((id) => id != myId);
     final names = [
-      for (final id in ids)
-        if (users[id] != null) users[id]!.displayName,
-    ];
+      for (final id in memberIds)
+        if (id != myId && users[id] != null) users[id]!.displayName,
+    ]..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
     if (names.isNotEmpty) return names.join(', ');
+    final mine = myId == null ? null : users[myId]?.username;
+    final listed = channel.displayName
+        .split(',')
+        .map((name) => name.trim())
+        .where((name) => name.isNotEmpty && name != mine)
+        .toList();
+    if (listed.isNotEmpty) return listed.join(', ');
   }
   if (channel.displayName.trim().isNotEmpty) return channel.displayName;
   return channel.name;

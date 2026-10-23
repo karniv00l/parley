@@ -57,6 +57,7 @@ class WorkspaceCoordinator {
   }
 
   Future<void> reset() async {
+    MmUser.nameFormat = 'username';
     await _disposeSockets();
     _api = null;
     _lastSince = 0;
@@ -136,6 +137,8 @@ class WorkspaceCoordinator {
   }
 
   void _loadDemo() {
+    MmUser.nameFormat = 'full_name';
+    _setChrome((s) => s.copyWith(nameDisplay: 'full_name'));
     final users = {for (final user in DemoWorkspace.users) user.id: user};
     final posts = {
       for (final entry in DemoWorkspace.posts.entries)
@@ -153,7 +156,6 @@ class WorkspaceCoordinator {
           DemoWorkspace.dev.id: 'away',
           DemoWorkspace.me.id: 'online',
         },
-        mentionTotal: 1,
         channelMembers: {
           DemoWorkspace.eng.id: [
             DemoWorkspace.me.id,
@@ -297,17 +299,7 @@ class WorkspaceCoordinator {
 
       final previousSelected = _session.selectedChannelId;
       final keepThread = _threads.threadRootId != null;
-      if (_session.focused &&
-          selected != null &&
-          selected == previousSelected) {
-        channels = [
-          for (final channel in channels)
-            if (channel.id == selected)
-              channel.copyWith(unread: false, mentionCount: 0, msgCount: 0)
-            else
-              channel,
-        ];
-      }
+      channels = _withoutViewedUnreads(channels, selectedId: selected);
       _setSession(
         (s) => s.copyWith(
           teams: teams,
@@ -317,7 +309,6 @@ class WorkspaceCoordinator {
           users: users,
           channelMembers: membersByChannel,
           statuses: statuses,
-          mentionTotal: _mentionTotal(channels),
         ),
       );
       _setTimeline((s) => s.copyWith(loading: false));
@@ -357,7 +348,6 @@ class WorkspaceCoordinator {
   Future<void> selectTeam(MmTeam team) async {
     _setSession((s) => s.copyWith(team: team, clearSelected: true));
     _setThreads((s) => s.copyWith(clearThread: true));
-    _setComposer((s) => s.copyWith(pendingThreadFiles: const []));
     await refreshWorkspace();
     unawaited(_persistLocation());
   }
@@ -397,6 +387,7 @@ class WorkspaceCoordinator {
       if (gen != _loadGen) return;
     }
     final switching = _session.selectedChannelId != channelId;
+    _unhideDirect(channelId);
     _setSession(
       (s) => s.copyWith(
         selectedChannelId: channelId,
@@ -423,13 +414,7 @@ class WorkspaceCoordinator {
         clearScrollTo: switching,
       ),
     );
-    _setComposer(
-      (s) => s.copyWith(
-        pendingFiles: const [],
-        pendingThreadFiles: keepThread ? null : const [],
-        clearEditing: switching,
-      ),
-    );
+    _setComposer((s) => s.copyWith(clearEditing: switching));
     if (!keepThread) {
       _setThreads((s) => s.copyWith(clearThread: true));
     }
@@ -518,19 +503,62 @@ class WorkspaceCoordinator {
     final api = _api;
     if (api == null) return;
     try {
+      final config = await api.clientConfig();
       final prefs = await api.preferences(userId);
       final starred = <String>{};
       final flagged = <String>{};
+      final hidden = <String>{};
+      final values = <String, String>{};
       for (final pref in prefs) {
         final category = pref['category'] as String? ?? '';
         final name = pref['name'] as String? ?? '';
         final value = pref['value'] as String? ?? '';
-        if (name.isEmpty || value != 'true') continue;
+        if (name.isEmpty) continue;
+        values['$category/$name'] = value;
+        if ((category == 'direct_channel_show' ||
+                category == 'group_channel_show') &&
+            value == 'false') {
+          hidden.add(name);
+        }
+        if (value != 'true') continue;
         if (category == 'favorite') starred.add(name);
         if (category == 'flagged_post') flagged.add(name);
       }
-      _setSession((s) => s.copyWith(starredChannelIds: starred));
-      _setChrome((s) => s.copyWith(flaggedPostIds: flagged));
+      var nameFormat = config.teammateNameDisplay;
+      if (!config.lockTeammateNameDisplay) {
+        nameFormat = values['display_settings/name_format'] ?? nameFormat;
+      }
+      final hiddenDms = {
+        for (final id in hidden)
+          if (_session.channels.any((c) => c.id == id && c.isDirect)) id,
+      };
+      MmUser.nameFormat = nameFormat;
+      _setSession(
+        (s) => s.copyWith(
+          starredChannelIds: starred,
+          hiddenDmIds: hiddenDms,
+          users: {...s.users},
+        ),
+      );
+      _setChrome(
+        (s) => s.copyWith(
+          flaggedPostIds: flagged,
+          nameDisplay: nameFormat,
+          clock24: values['display_settings/use_military_time'] == 'true',
+          compact: values['display_settings/message_display'] == 'compact',
+          sendOnCtrlEnter:
+              values['advanced_settings/send_on_ctrl_enter'] == 'true',
+          groupUnreads:
+              values['sidebar_settings/show_unread_section'] == 'true',
+          dmLimit:
+              int.tryParse(values['sidebar_settings/limit_dcs'] ?? '') ?? 40,
+          desktopSound:
+              values['notifications/desktop_notification_sound'] != 'false',
+          firstNameMention: values['notifications/first_name'] != 'false',
+          channelWideMentions: values['notifications/channel'] != 'false',
+          mentionKeywords: values['notifications/custom'],
+        ),
+      );
     } catch (_) {}
   }
 
@@ -595,7 +623,11 @@ class WorkspaceCoordinator {
         before: more ? oldest : null,
       );
       if (gen != null && gen != _loadGen) return;
-      var merged = _mergePosts(existing, list.chronological);
+      final fresh = list.chronological;
+      var merged = _mergePosts(
+        more ? existing : _withoutVanished(existing, fresh),
+        fresh,
+      );
       if (merged.isNotEmpty) {
         _lastSince = merged.last.createAt;
       }
@@ -713,7 +745,9 @@ class WorkspaceCoordinator {
     final session = ref.read(authControllerProvider).session;
     if (channel == null || session == null) return;
     final text = message.trim();
-    final files = List<MmFileInfo>.from(_composer.pendingFor(rootId));
+    final files = List<MmFileInfo>.from(
+      _composer.pendingFor(channel.id, rootId),
+    );
     if (text.isEmpty && files.isEmpty) return;
 
     if (session.demo) {
@@ -730,12 +764,7 @@ class WorkspaceCoordinator {
       if (rootId != null) {
         _setThreads((s) => s.copyWith(threadPosts: [...s.threadPosts, post]));
       }
-      _setComposer(
-        (s) => s.copyWith(
-          pendingFiles: rootId == null ? const [] : s.pendingFiles,
-          pendingThreadFiles: rootId == null ? s.pendingThreadFiles : const [],
-        ),
-      );
+      _setPending(channel.id, rootId, (_) => const []);
       if (rootId == null || rootId.isEmpty) {
         _setTimeline((s) => s.copyWith(pinEpoch: s.pinEpoch + 1));
       }
@@ -759,12 +788,7 @@ class WorkspaceCoordinator {
       metadata: files.isEmpty ? null : MmPostMetadata(files: files),
     );
     _upsertPost(optimistic);
-    _setComposer(
-      (s) => s.copyWith(
-        pendingFiles: rootId == null ? const [] : s.pendingFiles,
-        pendingThreadFiles: rootId == null ? s.pendingThreadFiles : const [],
-      ),
-    );
+    _setPending(channel.id, rootId, (_) => const []);
     if (rootId == null || rootId.isEmpty) {
       _setTimeline((s) => s.copyWith(pinEpoch: s.pinEpoch + 1));
     }
@@ -854,16 +878,7 @@ class WorkspaceCoordinator {
             mimeType: 'application/octet-stream',
           ),
       ];
-      _setComposer(
-        (s) => s.copyWith(
-          pendingFiles: rootId == null
-              ? [...s.pendingFiles, ...fake]
-              : s.pendingFiles,
-          pendingThreadFiles: rootId == null
-              ? s.pendingThreadFiles
-              : [...s.pendingThreadFiles, ...fake],
-        ),
-      );
+      _setPending(channel.id, rootId, (files) => [...files, ...fake]);
       return;
     }
     if (api == null) return;
@@ -872,16 +887,7 @@ class WorkspaceCoordinator {
         channelId: channel.id,
         files: files,
       );
-      _setComposer(
-        (s) => s.copyWith(
-          pendingFiles: rootId == null
-              ? [...s.pendingFiles, ...uploaded]
-              : s.pendingFiles,
-          pendingThreadFiles: rootId == null
-              ? s.pendingThreadFiles
-              : [...s.pendingThreadFiles, ...uploaded],
-        ),
-      );
+      _setPending(channel.id, rootId, (files) => [...files, ...uploaded]);
     } catch (error) {
       _setChrome((s) => s.copyWith(error: '$error'));
     }
@@ -890,12 +896,33 @@ class WorkspaceCoordinator {
   void removePendingFile(String id) {
     _setComposer(
       (s) => s.copyWith(
-        pendingFiles: s.pendingFiles.where((f) => f.id != id).toList(),
-        pendingThreadFiles: s.pendingThreadFiles
-            .where((f) => f.id != id)
-            .toList(),
+        pending: {
+          for (final entry in s.pending.entries)
+            entry.key: [
+              for (final file in entry.value)
+                if (file.id != id) file,
+            ],
+        },
       ),
     );
+  }
+
+  void _setPending(
+    String channelId,
+    String? rootId,
+    List<MmFileInfo> Function(List<MmFileInfo> current) fn,
+  ) {
+    final key = ComposerState.draftKey(channelId, rootId);
+    _setComposer((s) {
+      final next = fn(s.pending[key] ?? const []);
+      return s.copyWith(
+        pending: {
+          for (final entry in s.pending.entries)
+            if (entry.key != key) entry.key: entry.value,
+          if (next.isNotEmpty) key: next,
+        },
+      );
+    });
   }
 
   Future<List<int>?> downloadFile(String fileId) async {
@@ -966,7 +993,6 @@ class WorkspaceCoordinator {
     final known = _postById(rootId);
     final following = {..._threads.followingThreadIds};
     if (known == null || known.isFollowing) following.add(rootId);
-    final sameThread = _threads.threadRootId == rootId;
     _setThreads(
       (s) => s.copyWith(
         threadRootId: rootId,
@@ -974,12 +1000,7 @@ class WorkspaceCoordinator {
         followingThreadIds: following,
       ),
     );
-    _setComposer(
-      (s) => s.copyWith(
-        alsoSendToChannel: false,
-        pendingThreadFiles: sameThread ? s.pendingThreadFiles : const [],
-      ),
-    );
+    _setComposer((s) => s.copyWith(alsoSendToChannel: false));
     if (ref.read(authControllerProvider).isDemo) {
       _setThreads((s) => s.copyWith(threadPosts: DemoWorkspace.threadReplies));
       return;
@@ -1004,7 +1025,6 @@ class WorkspaceCoordinator {
 
   void closeThread() {
     _setThreads((s) => s.copyWith(clearThread: true));
-    _setComposer((s) => s.copyWith(pendingThreadFiles: const []));
     unawaited(_persistLocation());
   }
 
@@ -1377,7 +1397,12 @@ class WorkspaceCoordinator {
     } catch (_) {}
   }
 
+  void focusComposer() {
+    _setComposer((s) => s.copyWith(focusEpoch: s.focusEpoch + 1));
+  }
+
   void setSearchOpen(bool open) {
+    if (!open) focusComposer();
     _setChrome(
       (s) => s.copyWith(
         searchOpen: open,
@@ -1388,6 +1413,7 @@ class WorkspaceCoordinator {
   }
 
   void setFindOpen(bool open, {String query = ''}) {
+    if (!open) focusComposer();
     _setChrome(
       (s) => s.copyWith(
         findOpen: open,
@@ -1421,6 +1447,7 @@ class WorkspaceCoordinator {
   }
 
   void setSettingsOpen(bool open) {
+    if (!open) focusComposer();
     _setChrome(
       (s) => s.copyWith(
         settingsOpen: open,
@@ -1636,16 +1663,13 @@ class WorkspaceCoordinator {
       _lastSince = DateTime.now().millisecondsSinceEpoch;
       if (session != null) {
         try {
-          final channels = _withUnreads(
-            _session.channels,
-            await api.channelMembersUnreads(session.user.id),
-          );
-          _setSession(
-            (s) => s.copyWith(
-              channels: channels,
-              mentionTotal: _mentionTotal(channels),
+          final channels = _withoutViewedUnreads(
+            _withUnreads(
+              _session.channels,
+              await api.channelMembersUnreads(session.user.id),
             ),
           );
+          _setSession((s) => s.copyWith(channels: channels));
         } catch (_) {}
       }
     } catch (_) {}
@@ -1749,10 +1773,7 @@ class WorkspaceCoordinator {
         else
           item,
     ];
-    _setSession(
-      (s) =>
-          s.copyWith(channels: channels, mentionTotal: _mentionTotal(channels)),
-    );
+    _setSession((s) => s.copyWith(channels: channels));
   }
 
   Future<void> _ensureUsers(Iterable<String> ids) async {
@@ -1836,7 +1857,6 @@ class WorkspaceCoordinator {
             for (final user in post.participantUsers)
               if (user.id.isNotEmpty) user.id: user,
         },
-        mentionTotal: _mentionTotal(channels),
       ),
     );
     unawaited(
@@ -1849,9 +1869,12 @@ class WorkspaceCoordinator {
   }
 
   Future<void> _rememberPosts(Iterable<MmPost> posts) async {
-    if (posts.isEmpty) return;
+    // Optimistic sends carry a temporary id the server never echoes back, so
+    // caching them would resurrect a duplicate after relaunch.
+    final confirmed = posts.where((post) => !post.isOptimistic).toList();
+    if (confirmed.isEmpty) return;
     try {
-      await CacheStore(ref.read(databaseProvider)).putPosts(posts);
+      await CacheStore(ref.read(databaseProvider)).putPosts(confirmed);
     } catch (_) {}
   }
 
@@ -1885,7 +1908,25 @@ class WorkspaceCoordinator {
     return null;
   }
 
+  /// Drops cached root posts the server no longer returns for the newest page
+  /// (deleted elsewhere or while we were offline). Unsent posts are kept.
+  List<MmPost> _withoutVanished(List<MmPost> existing, List<MmPost> fresh) {
+    final ids = {for (final post in fresh) post.id};
+    final roots = fresh.where((post) => post.isRoot);
+    final floor = roots.isEmpty ? null : roots.first.createAt;
+    return [
+      for (final post in existing)
+        if (ids.contains(post.id) ||
+            post.isOptimistic ||
+            post.isFailed ||
+            !post.isRoot ||
+            (floor != null && post.createAt < floor))
+          post,
+    ];
+  }
+
   void _replacePost(MmPost post) {
+    unawaited(_rememberPosts([post]));
     final next = Map<String, List<MmPost>>.from(_timeline.posts);
     final list = [...(next[post.channelId] ?? const <MmPost>[])];
     final index = list.indexWhere((p) => p.id == post.id);
@@ -2061,6 +2102,7 @@ class WorkspaceCoordinator {
   }
 
   void _rememberPostedChannel(PostedEvent event) {
+    _unhideDirect(event.post.channelId);
     if (_session.channels.any(
       (channel) => channel.id == event.post.channelId,
     )) {
@@ -2099,8 +2141,21 @@ class WorkspaceCoordinator {
     });
   }
 
-  int _mentionTotal(List<MmChannel> channels) =>
-      channels.fold<int>(0, (n, c) => n + c.mentionCount);
+  List<MmChannel> _withoutViewedUnreads(
+    List<MmChannel> channels, {
+    String? selectedId,
+  }) {
+    if (!_session.focused) return channels;
+    final selected = selectedId ?? _session.selectedChannelId;
+    if (selected == null) return channels;
+    return [
+      for (final channel in channels)
+        if (channel.id == selected)
+          channel.copyWith(unread: false, mentionCount: 0, msgCount: 0)
+        else
+          channel,
+    ];
+  }
 
   void startReplyLast() {
     final posts = _timeline.postsFor(_session.selectedChannelId);
@@ -2217,10 +2272,11 @@ class WorkspaceCoordinator {
     if (api == null || me == null) return;
     try {
       await api.removeChannelMember(channelId: channelId, userId: me);
+      final fallback = _fallbackChannel(channelId);
       final next = _session.channels.where((c) => c.id != channelId).toList();
       _setSession((s) => s.copyWith(channels: next));
-      if (_session.selectedChannelId == channelId && next.isNotEmpty) {
-        await openChannel(next.first.id);
+      if (_session.selectedChannelId == channelId && fallback != null) {
+        await openChannel(fallback.id);
       }
     } catch (error) {
       _setChrome((s) => s.copyWith(error: '$error'));
@@ -2310,6 +2366,41 @@ class WorkspaceCoordinator {
       );
     } catch (_) {}
     _setSession((s) => s.copyWith(hiddenDmIds: {...s.hiddenDmIds, channelId}));
+    if (_session.selectedChannelId == channelId) {
+      final fallback = _fallbackChannel(channelId);
+      if (fallback != null) await openChannel(fallback.id);
+    }
+  }
+
+  /// A closed DM reappears once it is opened again or receives a message.
+  void _unhideDirect(String channelId) {
+    if (!_session.hiddenDmIds.contains(channelId)) return;
+    final channel = _session.channels
+        .where((c) => c.id == channelId)
+        .firstOrNull;
+    _setSession(
+      (s) => s.copyWith(hiddenDmIds: {...s.hiddenDmIds}..remove(channelId)),
+    );
+    unawaited(
+      savePref(
+        channel != null && channel.isGm
+            ? 'group_channel_show'
+            : 'direct_channel_show',
+        channelId,
+        'true',
+      ),
+    );
+  }
+
+  /// Where to land after leaving or closing [excluding]: the previous
+  /// channel, else Town Square, like Mattermost.
+  MmChannel? _fallbackChannel(String excluding) {
+    final open = _session.channels.where(
+      (c) => c.id != excluding && !c.isDeleted,
+    );
+    return open.where((c) => c.id == _prevChannelId).firstOrNull ??
+        open.where((c) => c.name == 'town-square').firstOrNull ??
+        open.where((c) => !c.isDirect).firstOrNull;
   }
 
   Future<void> convertGroupToPrivate({
@@ -2724,6 +2815,39 @@ class WorkspaceCoordinator {
     } catch (_) {}
   }
 
+  /// Server-side "Recent mentions", newest first.
+  Future<List<MmPost>> loadRecentMentions() async {
+    final api = _api;
+    final team = _session.team;
+    final me = ref.read(authControllerProvider).session?.user;
+    if (api == null || team == null || me == null) return const [];
+    try {
+      final results = await api.searchPosts(
+        teamId: team.id,
+        terms: '@${me.username}',
+      );
+      final posts = [for (final hit in results.messages) hit.post];
+      await _ensureUsers(posts.map((p) => p.userId));
+      return posts;
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// Saved messages across all channels, newest first.
+  Future<List<MmPost>> loadSavedPosts() async {
+    final api = _api;
+    final me = ref.read(authControllerProvider).session?.user.id;
+    if (api == null || me == null) return const [];
+    try {
+      final posts = await api.flaggedPosts(me);
+      await _ensureUsers(posts.map((p) => p.userId));
+      return posts;
+    } catch (_) {
+      return const [];
+    }
+  }
+
   Future<List<MmPost>> loadPinned(String channelId) async {
     try {
       return await _api?.pinnedPosts(channelId) ?? const [];
@@ -2863,7 +2987,17 @@ class WorkspaceCoordinator {
   Future<List<MmUser>> suggestUsers(String term) async {
     final team = _session.team;
     if (term.isEmpty) {
-      return _session.users.values.take(12).toList();
+      final me = ref.read(authControllerProvider).session?.user.id;
+      final members =
+          _session.channelMembers[_session.selectedChannelId] ??
+          const <String>[];
+      return members
+          .where((id) => id != me)
+          .map((id) => _session.users[id])
+          .whereType<MmUser>()
+          .where((user) => !user.deactivated)
+          .take(12)
+          .toList();
     }
     try {
       return await _api?.autocompleteUsers(term, teamId: team?.id) ??
@@ -3001,7 +3135,7 @@ class WorkspaceCoordinator {
   }) async {
     final channel = _session.selectedChannel;
     if (channel == null || _api == null) return;
-    final files = _composer.pendingFor(rootId);
+    final files = _composer.pendingFor(channel.id, rootId);
     try {
       final post = await _api!.createScheduledPost(
         channelId: channel.id,
@@ -3011,13 +3145,8 @@ class WorkspaceCoordinator {
         rootId: rootId,
       );
       _setChrome((s) => s.copyWith(scheduled: [...s.scheduled, post]));
-      _setComposer(
-        (s) => s.copyWith(
-          pendingFiles: rootId == null ? const [] : s.pendingFiles,
-          pendingThreadFiles: rootId == null ? s.pendingThreadFiles : const [],
-          clearScheduled: true,
-        ),
-      );
+      _setPending(channel.id, rootId, (_) => const []);
+      _setComposer((s) => s.copyWith(clearScheduled: true));
     } catch (error) {
       _setChrome((s) => s.copyWith(error: '$error'));
     }
@@ -3036,9 +3165,39 @@ class WorkspaceCoordinator {
     } catch (_) {}
   }
 
+  void showNotice(String message) {
+    _setChrome((s) => s.copyWith(notice: message));
+  }
+
+  void dismissToast() {
+    _setChrome((s) => s.copyWith(clearError: true, clearNotice: true));
+  }
+
+  Future<void> markChannelRead(String channelId) async {
+    await _markViewed(channelId);
+  }
+
+  Future<void> markChannelUnread(String channelId) async {
+    final api = _api;
+    var posts = _timeline.posts[channelId] ?? const <MmPost>[];
+    if (posts.isEmpty && api != null) {
+      try {
+        posts = (await api.channelPosts(channelId, perPage: 1)).chronological;
+      } catch (_) {}
+    }
+    final last = posts.reversed.where((post) => !post.isSystem).firstOrNull;
+    if (last != null) await markPostUnread(last);
+  }
+
   void setUnreadOnly(bool value) {
     _setChrome((s) => s.copyWith(unreadOnly: value));
-    unawaited(savePref('sidebar', 'unreads_at_top', value ? 'true' : 'false'));
+  }
+
+  void setGroupUnreads(bool value) {
+    _setChrome((s) => s.copyWith(groupUnreads: value));
+    unawaited(
+      savePref('sidebar_settings', 'show_unread_section', value.toString()),
+    );
   }
 
   void setDmLimit(int value) {
@@ -3092,6 +3251,8 @@ class WorkspaceCoordinator {
       );
     }
     if (nameDisplay != null) {
+      MmUser.nameFormat = nameDisplay;
+      _setSession((s) => s.copyWith(users: {...s.users}));
       unawaited(savePref('display_settings', 'name_format', nameDisplay));
     }
     if (desktopSound != null) {

@@ -31,6 +31,47 @@ Future<T?> showParleyDialog<T>({
   );
 }
 
+/// Destructive confirmation; resolves `true` only when the action is chosen.
+Future<bool> confirmDanger(
+  BuildContext context, {
+  required String title,
+  required String message,
+  required String action,
+}) async {
+  final ok = await showParleyDialog<bool>(
+    context: context,
+    title: title,
+    child: Builder(
+      builder: (context) => Text(
+        message,
+        style: TextStyle(
+          fontFamily: context.colors.typography.ui,
+          fontSize: 13.5,
+          height: 1.45,
+          color: context.colors.textSecondary,
+        ),
+      ),
+    ),
+    actions: [
+      Builder(
+        builder: (context) => ParleyGhostButton(
+          label: 'Cancel',
+          onTap: () => Navigator.of(context).pop(false),
+        ),
+      ),
+      Builder(
+        builder: (context) => ParleyAccentButton(
+          label: action,
+          danger: true,
+          autofocus: true,
+          onTap: () => Navigator.of(context).pop(true),
+        ),
+      ),
+    ],
+  );
+  return ok ?? false;
+}
+
 class ParleyDialog extends StatelessWidget {
   const ParleyDialog({
     super.key,
@@ -149,6 +190,7 @@ class ParleyField extends StatelessWidget {
     this.maxLines = 1,
     this.autofocus = false,
     this.onSubmitted,
+    this.onChanged,
   });
 
   final TextEditingController controller;
@@ -157,6 +199,7 @@ class ParleyField extends StatelessWidget {
   final int maxLines;
   final bool autofocus;
   final ValueChanged<String>? onSubmitted;
+  final ValueChanged<String>? onChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -178,6 +221,7 @@ class ParleyField extends StatelessWidget {
           autofocus: autofocus,
           maxLines: maxLines,
           onSubmitted: onSubmitted,
+          onChanged: onChanged,
           style: TextStyle(
             fontFamily: colors.typography.ui,
             fontSize: 14,
@@ -249,19 +293,24 @@ class ParleyAccentButton extends StatelessWidget {
     super.key,
     required this.label,
     required this.onTap,
+    this.danger = false,
+    this.autofocus = false,
   });
 
   final String label;
   final VoidCallback onTap;
+  final bool danger;
+  final bool autofocus;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     return FilledButton(
       onPressed: onTap,
+      autofocus: autofocus,
       style: FilledButton.styleFrom(
-        backgroundColor: colors.accent,
-        foregroundColor: colors.accentOn,
+        backgroundColor: danger ? colors.alert : colors.accent,
+        foregroundColor: danger ? Colors.white : colors.accentOn,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       ),

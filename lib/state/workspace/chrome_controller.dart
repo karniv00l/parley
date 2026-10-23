@@ -35,6 +35,7 @@ class ChromeState {
     this.findOpen = false,
     this.findQuery = '',
     this.error,
+    this.notice,
     this.downloads = const [],
     this.desktopNotify = true,
     this.flaggedPostIds = const {},
@@ -42,12 +43,13 @@ class ChromeState {
     this.compact = false,
     this.sendOnCtrlEnter = false,
     this.unreadOnly = false,
-    this.dmLimit = 0,
+    this.groupUnreads = false,
+    this.dmLimit = 40,
     this.desktopSound = true,
     this.firstNameMention = true,
     this.channelWideMentions = true,
     this.mentionKeywords = '',
-    this.nameDisplay = 'full',
+    this.nameDisplay = 'username',
     this.shortcutsOpen = false,
     this.scheduled = const [],
     this.customEmoji = const [],
@@ -66,6 +68,7 @@ class ChromeState {
   final bool findOpen;
   final String findQuery;
   final String? error;
+  final String? notice;
   final List<DownloadItem> downloads;
   final bool desktopNotify;
   final Set<String> flaggedPostIds;
@@ -73,6 +76,7 @@ class ChromeState {
   final bool compact;
   final bool sendOnCtrlEnter;
   final bool unreadOnly;
+  final bool groupUnreads;
   final int dmLimit;
   final bool desktopSound;
   final bool firstNameMention;
@@ -100,6 +104,8 @@ class ChromeState {
     String? findQuery,
     String? error,
     bool clearError = false,
+    String? notice,
+    bool clearNotice = false,
     List<DownloadItem>? downloads,
     bool? desktopNotify,
     Set<String>? flaggedPostIds,
@@ -107,6 +113,7 @@ class ChromeState {
     bool? compact,
     bool? sendOnCtrlEnter,
     bool? unreadOnly,
+    bool? groupUnreads,
     int? dmLimit,
     bool? desktopSound,
     bool? firstNameMention,
@@ -133,6 +140,7 @@ class ChromeState {
       findOpen: findOpen ?? this.findOpen,
       findQuery: findQuery ?? this.findQuery,
       error: clearError ? null : (error ?? this.error),
+      notice: clearNotice ? null : (notice ?? this.notice),
       downloads: downloads ?? this.downloads,
       desktopNotify: desktopNotify ?? this.desktopNotify,
       flaggedPostIds: flaggedPostIds ?? this.flaggedPostIds,
@@ -140,6 +148,7 @@ class ChromeState {
       compact: compact ?? this.compact,
       sendOnCtrlEnter: sendOnCtrlEnter ?? this.sendOnCtrlEnter,
       unreadOnly: unreadOnly ?? this.unreadOnly,
+      groupUnreads: groupUnreads ?? this.groupUnreads,
       dmLimit: dmLimit ?? this.dmLimit,
       desktopSound: desktopSound ?? this.desktopSound,
       firstNameMention: firstNameMention ?? this.firstNameMention,

@@ -15,6 +15,7 @@ import '../../features/shell/post_list_overlay.dart';
 import '../../features/threads/thread_pane.dart';
 import '../../features/threads/threads_inbox.dart';
 import '../../state/providers.dart';
+import '../../widgets/toast.dart';
 import 'channel_header.dart';
 import 'channel_sidebar.dart';
 import 'window_title_bar.dart';
@@ -243,8 +244,7 @@ class AppShell extends ConsumerWidget {
             },
           ),
         },
-        child: Focus(
-          autofocus: true,
+        child: _FocusKeeper(
           child: Scaffold(
             backgroundColor: colors.bg,
             body: Stack(
@@ -299,12 +299,63 @@ class AppShell extends ConsumerWidget {
                 if (infoChannel != null) ChannelInfoPanel(channel: infoChannel),
                 if (chrome.lightbox != null)
                   FileLightbox(file: chrome.lightbox!),
+                const ToastHost(),
               ],
             ),
           ),
         ),
       ),
     );
+  }
+}
+
+/// Keeps keyboard focus inside the shell. Closing a popover or panel can
+/// leave nothing focused, which silently kills Esc, ⌘K and every other
+/// shortcut until the user clicks a text field.
+class _FocusKeeper extends StatefulWidget {
+  const _FocusKeeper({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_FocusKeeper> createState() => _FocusKeeperState();
+}
+
+class _FocusKeeperState extends State<_FocusKeeper> {
+  final _node = FocusNode(debugLabel: 'shell');
+  bool _queued = false;
+
+  @override
+  void initState() {
+    super.initState();
+    FocusManager.instance.addListener(_check);
+  }
+
+  @override
+  void dispose() {
+    FocusManager.instance.removeListener(_check);
+    _node.dispose();
+    super.dispose();
+  }
+
+  void _check() {
+    final primary = FocusManager.instance.primaryFocus;
+    final lost = primary == null || primary == FocusManager.instance.rootScope;
+    if (!lost || _queued) return;
+    _queued = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _queued = false;
+      final now = FocusManager.instance.primaryFocus;
+      if (!mounted) return;
+      if (now == null || now == FocusManager.instance.rootScope) {
+        _node.requestFocus();
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Focus(focusNode: _node, autofocus: true, child: widget.child);
   }
 }
 

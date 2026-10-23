@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 
+import '../../core/channel_label.dart';
+import '../../core/local_time.dart';
 import '../../core/theme/parley_palette.dart';
 import '../../models/models.dart';
 import '../../state/providers.dart';
 import '../profile/user_profile_popover.dart';
+import '../../widgets/markdown/mm_markdown.dart';
 import '../../widgets/popover.dart';
 
 Future<void> showPostListPopover({
@@ -14,61 +16,93 @@ Future<void> showPostListPopover({
   required String title,
   required List<MmPost> posts,
   required String empty,
+  Future<List<MmPost>>? refresh,
 }) {
   final colors = context.colors;
   return showParleyPopover(
     context: context,
     position: popoverRect(context),
     width: ParleySpacing.downloads,
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(maxHeight: 420),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                title,
-                style: TextStyle(
-                  fontFamily: colors.typography.ui,
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w600,
-                  color: colors.text,
-                ),
+    child: FutureBuilder<List<MmPost>>(
+      future: refresh,
+      initialData: posts,
+      builder: (_, snapshot) => _list(
+        context,
+        colors,
+        title: title,
+        empty: empty,
+        posts: snapshot.data ?? posts,
+        loading: snapshot.connectionState == ConnectionState.waiting,
+      ),
+    ),
+  );
+}
+
+Widget _list(
+  BuildContext context,
+  ParleyColors colors, {
+  required String title,
+  required String empty,
+  required List<MmPost> posts,
+  required bool loading,
+}) {
+  return ConstrainedBox(
+    constraints: const BoxConstraints(maxHeight: 420),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              title,
+              style: TextStyle(
+                fontFamily: colors.typography.ui,
+                fontSize: 13.5,
+                fontWeight: FontWeight.w600,
+                color: colors.text,
               ),
             ),
           ),
-          Container(height: 1, color: colors.hairline),
-          if (posts.isEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 16, 14, 18),
-              child: Text(
-                empty,
-                style: TextStyle(
-                  fontFamily: colors.typography.ui,
-                  fontSize: 12.5,
-                  color: colors.textMuted,
-                ),
-              ),
-            )
-          else
-            Flexible(
-              child: ListView(
-                shrinkWrap: true,
-                padding: EdgeInsets.zero,
-                children: [
-                  for (final post in posts.take(20))
-                    _PostHit(
-                      post: post,
-                      onOpen: () => Navigator.of(context).pop(),
-                    ),
-                ],
+        ),
+        Container(height: 1, color: colors.hairline),
+        if (loading && posts.isEmpty)
+          const Padding(
+            padding: EdgeInsets.all(18),
+            child: SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+          )
+        else if (posts.isEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 16, 14, 18),
+            child: Text(
+              empty,
+              style: TextStyle(
+                fontFamily: colors.typography.ui,
+                fontSize: 12.5,
+                color: colors.textMuted,
               ),
             ),
-        ],
-      ),
+          )
+        else
+          Flexible(
+            child: ListView(
+              shrinkWrap: true,
+              padding: EdgeInsets.zero,
+              children: [
+                for (final post in posts.take(20))
+                  _PostHit(
+                    post: post,
+                    onOpen: () => Navigator.of(context).pop(),
+                  ),
+              ],
+            ),
+          ),
+      ],
     ),
   );
 }
@@ -92,21 +126,27 @@ class _PostHitState extends ConsumerState<_PostHit> {
     final user = ref.watch(
       sessionControllerProvider.select((s) => s.users[widget.post.userId]),
     );
-    final preview = widget.post.message.replaceAll('\n', ' ').trim();
+    final session = ref.watch(sessionControllerProvider);
+    final me = ref.watch(authControllerProvider).session?.user.id;
+    final channel = session.channels
+        .where((c) => c.id == widget.post.channelId)
+        .firstOrNull;
+    final where = channel == null
+        ? null
+        : channelLabel(
+            channel,
+            session.users,
+            me,
+            memberIds: session.channelMembers[channel.id] ?? const [],
+          );
     return MouseRegion(
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
       child: GestureDetector(
         onTap: () {
           widget.onOpen();
-          ref
-              .read(workspaceCoordinatorProvider)
-              .openChannel(widget.post.channelId);
-          if (!widget.post.isRoot) {
-            ref
-                .read(workspaceCoordinatorProvider)
-                .openThread(widget.post.rootId);
-          }
+          final workspace = ref.read(workspaceCoordinatorProvider);
+          workspace.openPermalink(workspace.permalinkFor(widget.post));
         },
         child: AnimatedContainer(
           duration: ParleyMotion.wash,
@@ -123,8 +163,22 @@ class _PostHitState extends ConsumerState<_PostHit> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      user?.displayName ?? 'someone',
+                    Text.rich(
+                      TextSpan(
+                        text: user?.displayName ?? 'someone',
+                        children: [
+                          if (where != null)
+                            TextSpan(
+                              text: '  in $where',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w400,
+                                color: colors.textMuted,
+                              ),
+                            ),
+                        ],
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontFamily: colors.typography.ui,
                         fontSize: 12.5,
@@ -134,23 +188,34 @@ class _PostHitState extends ConsumerState<_PostHit> {
                       ),
                     ),
                     const SizedBox(height: 4),
-                    Text(
-                      preview.isEmpty ? 'Attachment' : preview,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: colors.typography.ui,
-                        fontSize: 11,
-                        height: 1.3,
-                        color: colors.textMuted,
+                    if (widget.post.message.trim().isEmpty)
+                      Text(
+                        'Attachment',
+                        style: TextStyle(
+                          fontFamily: colors.typography.ui,
+                          fontSize: 11.5,
+                          color: colors.textMuted,
+                        ),
+                      )
+                    else
+                      MmMarkdown(
+                        data: widget.post.message,
+                        compact: true,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        selectable: false,
                       ),
-                    ),
                   ],
                 ),
               ),
               const SizedBox(width: 8),
               Text(
-                DateFormat('HH:mm').format(widget.post.createdAt),
+                shortStamp(
+                  widget.post.createdAt,
+                  clock24: ref.watch(
+                    chromeControllerProvider.select((s) => s.clock24),
+                  ),
+                ),
                 style: TextStyle(
                   fontFamily: colors.typography.mono,
                   fontSize: 11,

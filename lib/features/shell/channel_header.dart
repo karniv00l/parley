@@ -10,7 +10,7 @@ import '../profile/user_profile_popover.dart';
 import '../../widgets/channel_glyph.dart';
 import '../../widgets/hover.dart';
 import '../../widgets/parley_icon.dart';
-import '../../widgets/popover.dart';
+import '../channels/channel_menu.dart';
 import '../channels/channel_sheets.dart';
 
 class ChannelHeader extends ConsumerWidget {
@@ -69,7 +69,7 @@ class ChannelHeader extends ConsumerWidget {
                   user: peer,
                   size: 26,
                   radius: 9,
-                  status: session.statuses[peer.id],
+                  status: peer.isBot ? null : session.statuses[peer.id],
                   presenceBorder: colors.bg,
                 ),
                 const SizedBox(width: 9),
@@ -81,102 +81,129 @@ class ChannelHeader extends ConsumerWidget {
                 ),
                 const SizedBox(width: 8),
               ],
-              Flexible(
-                child: GestureDetector(
-                  onTap: channel == null
-                      ? null
-                      : () => _openChannelMenu(context, ref, channel),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Flexible(
-                        child: Text(
-                          title,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontFamily: colors.typography.display,
-                            fontSize: 17,
-                            height: 1,
-                            fontWeight: FontWeight.w600,
-                            letterSpacing: -0.255,
-                            color: colors.text,
+              Expanded(
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: Builder(
+                        builder: (context) => GestureDetector(
+                          onTap: channel == null
+                              ? null
+                              : () => showChannelMenu(context, ref, channel),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  title,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontFamily: colors.typography.display,
+                                    fontSize: 17,
+                                    height: 1,
+                                    fontWeight: FontWeight.w600,
+                                    letterSpacing: -0.255,
+                                    color: colors.text,
+                                  ),
+                                ),
+                              ),
+                              if (channel != null) ...[
+                                const SizedBox(width: 8),
+                                ParleyIcon(
+                                  ParleyIconName.chevronDown,
+                                  size: 14,
+                                  color: colors.textMuted,
+                                ),
+                              ],
+                            ],
                           ),
                         ),
                       ),
-                      if (channel != null) ...[
-                        const SizedBox(width: 8),
-                        ParleyIcon(
-                          ParleyIconName.chevronDown,
-                          size: 14,
-                          color: colors.textMuted,
+                    ),
+                    if (connection.degraded) ...[
+                      const SizedBox(width: 12),
+                      Text(
+                        connection.label,
+                        style: TextStyle(
+                          fontFamily: colors.typography.ui,
+                          fontSize: 12,
+                          color: colors.alert,
                         ),
-                      ],
+                      ),
                     ],
-                  ),
+                    if (channel != null && !channel.isDm && stats != null) ...[
+                      const SizedBox(width: 12),
+                      GestureDetector(
+                        onTap: () => showPinned(context, ref, channel),
+                        child: _HeaderStat(
+                          icon: ParleyIconName.pin,
+                          value: '${stats.pinnedCount}',
+                          tooltip: stats.pinnedCount == 1
+                              ? '1 pinned post'
+                              : '${stats.pinnedCount} pinned posts',
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      GestureDetector(
+                        onTap: () => showChannelFiles(context, ref, channel),
+                        child: _HeaderStat(
+                          icon: ParleyIconName.file,
+                          value: '${stats.filesCount}',
+                          tooltip: stats.filesCount == 1
+                              ? '1 file'
+                              : '${stats.filesCount} files',
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      GestureDetector(
+                        onTap: () => showMembers(context, ref, channel),
+                        child: _HeaderStat(
+                          icon: ParleyIconName.members,
+                          value: '$memberCount',
+                          tooltip: memberCount == 1
+                              ? '1 member'
+                              : '$memberCount members',
+                        ),
+                      ),
+                    ] else if (channel != null &&
+                        !channel.isDm &&
+                        people.isNotEmpty) ...[
+                      const SizedBox(width: 12),
+                      _HeaderStat(
+                        icon: ParleyIconName.members,
+                        value: '${people.length}',
+                        tooltip: people.length == 1
+                            ? '1 member'
+                            : '${people.length} members',
+                      ),
+                    ],
+                    if (channel != null &&
+                        channel.header.trim().isNotEmpty) ...[
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: _HeaderText(
+                          text: channel.header,
+                          onTap: () {
+                            ref
+                                .read(workspaceCoordinatorProvider)
+                                .setChannelInfo(channel.id);
+                          },
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
-              if (connection.degraded) ...[
-                const SizedBox(width: 12),
-                Text(
-                  connection.label,
-                  style: TextStyle(
-                    fontFamily: colors.typography.ui,
-                    fontSize: 12,
-                    color: colors.alert,
-                  ),
-                ),
-              ],
-              if (channel != null && !channel.isDm && stats != null) ...[
-                const SizedBox(width: 12),
-                GestureDetector(
-                  onTap: () => showPinned(context, ref, channel),
-                  child: _HeaderStat(
-                    icon: ParleyIconName.pin,
-                    value: '${stats.pinnedCount}',
-                    tooltip: stats.pinnedCount == 1
-                        ? '1 pinned post'
-                        : '${stats.pinnedCount} pinned posts',
-                  ),
-                ),
-                const SizedBox(width: 12),
-                GestureDetector(
-                  onTap: () => showChannelFiles(context, ref, channel),
-                  child: _HeaderStat(
-                    icon: ParleyIconName.file,
-                    value: '${stats.filesCount}',
-                    tooltip: stats.filesCount == 1
-                        ? '1 file'
-                        : '${stats.filesCount} files',
-                  ),
-                ),
-                const SizedBox(width: 12),
-                GestureDetector(
-                  onTap: () => showMembers(context, ref, channel),
-                  child: _HeaderStat(
-                    icon: ParleyIconName.members,
-                    value: '$memberCount',
-                    tooltip: memberCount == 1
-                        ? '1 member'
-                        : '$memberCount members',
-                  ),
-                ),
-              ] else if (channel != null &&
-                  !channel.isDm &&
-                  people.isNotEmpty) ...[
-                const SizedBox(width: 12),
-                _HeaderStat(
-                  icon: ParleyIconName.members,
-                  value: '${people.length}',
-                  tooltip: people.length == 1
-                      ? '1 member'
-                      : '${people.length} members',
-                ),
-              ],
-              const Spacer(),
               if (shown.isNotEmpty)
                 Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: _MemberStack(shown: shown, extra: extra),
+                  padding: const EdgeInsets.only(left: 12, right: 8),
+                  child: MouseRegion(
+                    cursor: SystemMouseCursors.click,
+                    child: GestureDetector(
+                      onTap: () => showMembers(context, ref, channel!),
+                      child: _MemberStack(shown: shown, extra: extra),
+                    ),
+                  ),
                 ),
               if (channel != null) ...[
                 HoverIcon(
@@ -192,11 +219,13 @@ class ChannelHeader extends ConsumerWidget {
                         .loadBookmarks(channel.id);
                   },
                 ),
-                HoverIcon(
-                  icon: ParleyIconName.more,
-                  tooltip: 'More',
-                  size: 26,
-                  onTap: () => _openChannelMenu(context, ref, channel),
+                Builder(
+                  builder: (context) => HoverIcon(
+                    icon: ParleyIconName.more,
+                    tooltip: 'Channel options',
+                    size: 26,
+                    onTap: () => showChannelMenu(context, ref, channel),
+                  ),
                 ),
               ],
             ],
@@ -205,6 +234,47 @@ class ChannelHeader extends ConsumerWidget {
         if (channel != null && bookmarks.isNotEmpty)
           _BookmarksBar(bookmarks: bookmarks),
       ],
+    );
+  }
+}
+
+class _HeaderText extends StatelessWidget {
+  const _HeaderText({required this.text, required this.onTap});
+
+  final String text;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final plain = text
+        .replaceAll(RegExp(r'\[([^\]]+)\]\([^)]+\)'), r'$1')
+        .replaceAll(RegExp(r'[*_`~]'), '')
+        .replaceAll(RegExp(r'\s*\n\s*'), ' ')
+        .trim();
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Tooltip(
+        message: text,
+        waitDuration: const Duration(milliseconds: 500),
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            onTap: onTap,
+            child: Text(
+              plain,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontFamily: colors.typography.ui,
+                fontSize: 12.5,
+                height: 1,
+                color: colors.textMuted,
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -330,139 +400,6 @@ class _MemberStack extends StatelessWidget {
       ],
     );
   }
-}
-
-Future<void> _openChannelMenu(
-  BuildContext context,
-  WidgetRef ref,
-  MmChannel channel,
-) async {
-  await showParleyMenu(
-    context: context,
-    position: popoverRect(context),
-    children: [
-      ParleyMenuRow(
-        item: ParleyMenuItem(
-          icon: ParleyIconName.info,
-          label: 'View info',
-          onTap: () {
-            Navigator.of(context).pop();
-            ref.read(workspaceCoordinatorProvider).setChannelInfo(channel.id);
-            ref.read(workspaceCoordinatorProvider).loadBookmarks(channel.id);
-          },
-        ),
-      ),
-      ParleyMenuRow(
-        item: ParleyMenuItem(
-          icon: ParleyIconName.mute,
-          label: 'Notification preferences',
-          onTap: () {
-            Navigator.of(context).pop();
-            showNotifyPrefs(context, ref, channel);
-          },
-        ),
-      ),
-      ParleyMenuRow(
-        item: ParleyMenuItem(
-          icon: ParleyIconName.drafts,
-          label: 'Edit channel header',
-          onTap: () {
-            Navigator.of(context).pop();
-            showEditHeader(context, ref, channel);
-          },
-        ),
-      ),
-      ParleyMenuRow(
-        item: ParleyMenuItem(
-          icon: ParleyIconName.copy,
-          label: 'Copy link',
-          onTap: () {
-            Navigator.of(context).pop();
-            copyChannelLink(ref, channel);
-          },
-        ),
-      ),
-      if (!channel.isDirect)
-        ParleyMenuRow(
-          item: ParleyMenuItem(
-            icon: ParleyIconName.video,
-            label: 'Open in browser',
-            onTap: () {
-              Navigator.of(context).pop();
-              openCallsInBrowser(ref, channel);
-            },
-          ),
-        ),
-      const ParleyMenuDivider(),
-      ParleyMenuRow(
-        item: ParleyMenuItem(
-          icon: ParleyIconName.folder,
-          label: 'Move to…',
-          onTap: () {
-            Navigator.of(context).pop();
-            showMoveToCategory(context, ref, channel);
-          },
-        ),
-      ),
-      if (channel.isDirect)
-        ParleyMenuRow(
-          item: ParleyMenuItem(
-            icon: ParleyIconName.close,
-            label: 'Close conversation',
-            onTap: () {
-              Navigator.of(context).pop();
-              ref.read(workspaceCoordinatorProvider).closeDirect(channel.id);
-            },
-          ),
-        )
-      else
-        ParleyMenuRow(
-          item: ParleyMenuItem(
-            icon: ParleyIconName.close,
-            label: 'Leave channel',
-            danger: true,
-            onTap: () {
-              Navigator.of(context).pop();
-              ref.read(workspaceCoordinatorProvider).leaveChannel(channel.id);
-            },
-          ),
-        ),
-      if (channel.isGm)
-        ParleyMenuRow(
-          item: ParleyMenuItem(
-            icon: ParleyIconName.lock,
-            label: 'Convert to private',
-            onTap: () {
-              Navigator.of(context).pop();
-              ref
-                  .read(workspaceCoordinatorProvider)
-                  .convertGroupToPrivate(
-                    channelId: channel.id,
-                    name: channel.name,
-                    displayName: channel.displayName,
-                  );
-            },
-          ),
-        ),
-      if (!channel.isDirect)
-        ParleyMenuRow(
-          item: ParleyMenuItem(
-            icon: ParleyIconName.trash,
-            label: channel.isDeleted ? 'Unarchive' : 'Archive',
-            danger: true,
-            onTap: () {
-              Navigator.of(context).pop();
-              final workspace = ref.read(workspaceCoordinatorProvider);
-              if (channel.isDeleted) {
-                workspace.restoreChannel(channel.id);
-              } else {
-                workspace.archiveChannel(channel.id);
-              }
-            },
-          ),
-        ),
-    ],
-  );
 }
 
 class _BookmarksBar extends StatelessWidget {

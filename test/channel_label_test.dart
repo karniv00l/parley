@@ -9,6 +9,41 @@ void main() {
     DemoWorkspace.jules.id: DemoWorkspace.jules,
   };
 
+  setUp(() => MmUser.nameFormat = 'full_name');
+  tearDown(() => MmUser.nameFormat = 'username');
+
+  test('name format follows the Mattermost preference', () {
+    MmUser.nameFormat = 'username';
+    expect(DemoWorkspace.jules.displayName, 'jules');
+    MmUser.nameFormat = 'full_name';
+    expect(DemoWorkspace.jules.displayName, 'Jules Kaur');
+  });
+
+  test('self DM is labelled with (you)', () {
+    final self = MmChannel(
+      id: 'ch-self',
+      teamId: '',
+      type: 'D',
+      name: '${DemoWorkspace.me.id}__${DemoWorkspace.me.id}',
+      displayName: '',
+    );
+    expect(
+      channelLabel(self, users, DemoWorkspace.me.id),
+      '${DemoWorkspace.me.displayName} (you)',
+    );
+  });
+
+  test('GM label drops my own username from the server display name', () {
+    const gm = MmChannel(
+      id: 'ch-gm2',
+      teamId: '',
+      type: 'G',
+      name: 'gm2',
+      displayName: 'jules, rosa, dev',
+    );
+    expect(channelLabel(gm, users, DemoWorkspace.me.id), 'jules, dev');
+  });
+
   test('open channel uses display name then name', () {
     expect(
       channelLabel(DemoWorkspace.eng, users, DemoWorkspace.me.id),

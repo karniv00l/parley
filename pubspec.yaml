@@ -36,6 +36,7 @@ dependencies:
   super_sliver_list: ^0.4.1
   desktop_drop: ^0.6.1
   pasteboard: ^0.4.0
+  marionette_flutter: ^0.7.0
 
 dev_dependencies:
   flutter_test:

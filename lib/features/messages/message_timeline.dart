@@ -2,14 +2,16 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 import 'package:super_sliver_list/super_sliver_list.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/channel_label.dart';
+import '../../core/local_time.dart';
 import '../../core/theme/parley_palette.dart';
 import '../../models/models.dart';
 import '../../state/providers.dart';
 import '../../widgets/auth_image.dart';
+import '../../widgets/markdown/mm_markdown.dart';
 import '../../widgets/skeleton.dart';
 import '../../widgets/typing_dots.dart';
 import 'message_row.dart';
@@ -381,7 +383,7 @@ class _MessageTimelineState extends ConsumerState<MessageTimeline>
                 (older == null || older.createAt <= cutoff);
             return Column(
               children: [
-                if (showDate) _DateDivider(date: post.createdAt),
+                if (showDate) DateDivider(date: post.createdAt),
                 if (showNew) const _NewMessagesDivider(),
                 MessageRow(
                   post: post,
@@ -500,19 +502,15 @@ class _TypingLine extends StatelessWidget {
   }
 }
 
-class _DateDivider extends StatelessWidget {
-  const _DateDivider({required this.date});
+class DateDivider extends StatelessWidget {
+  const DateDivider({super.key, required this.date});
 
   final DateTime date;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final now = DateTime.now();
-    final label =
-        date.year == now.year && date.month == now.month && date.day == now.day
-        ? 'Today'
-        : DateFormat('d MMM').format(date).toUpperCase();
+    final label = dayLabel(date);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 14),
       child: Row(
@@ -569,87 +567,191 @@ class _NewMessagesDivider extends StatelessWidget {
   }
 }
 
-class AttachmentCard extends StatelessWidget {
+class AttachmentCard extends ConsumerWidget {
   const AttachmentCard({super.key, required this.attachment});
 
   final MmAttachment attachment;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
-    return Container(
-      margin: const EdgeInsets.only(top: 10),
-      constraints: const BoxConstraints(maxWidth: 440),
-      decoration: BoxDecoration(
-        color: colors.card,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: colors.border),
-      ),
+    final bar = _parseColor(attachment.color) ?? colors.border;
+    final title = attachment.title.isEmpty && attachment.text.isEmpty
+        ? attachment.fallback
+        : attachment.title;
+    final image = attachment.imageUrl.isNotEmpty
+        ? attachment.imageUrl
+        : attachment.thumbUrl;
+    final fields = attachment.fields
+        .where((f) => f.title.isNotEmpty || f.value.isNotEmpty)
+        .toList();
+
+    Widget markdown(String text, {bool muted = false}) => MmMarkdown(
+      data: text,
+      onSurface: !muted,
+      onLink: (href) =>
+          ref.read(workspaceCoordinatorProvider).openPermalink(href),
+    );
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(13, 11, 13, 11),
-            child: Row(
+          if (attachment.pretext.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: markdown(attachment.pretext),
+            ),
+          Container(
+            constraints: const BoxConstraints(maxWidth: 560),
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              color: colors.card,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: colors.hairline),
+            ),
+            child: Stack(
               children: [
-                Container(
-                  width: 18,
-                  height: 18,
-                  decoration: BoxDecoration(
-                    color: colors.accent,
-                    borderRadius: BorderRadius.circular(5),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (attachment.authorName.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: Text(
+                            attachment.authorName,
+                            style: TextStyle(
+                              fontFamily: colors.typography.ui,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                              color: colors.textMuted,
+                            ),
+                          ),
+                        ),
+                      if (title.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: _AttachmentTitle(
+                            title: title,
+                            link: attachment.titleLink,
+                          ),
+                        ),
+                      if (attachment.text.isNotEmpty) markdown(attachment.text),
+                      if (fields.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Wrap(
+                            spacing: 16,
+                            runSpacing: 8,
+                            children: [
+                              for (final field in fields)
+                                SizedBox(
+                                  width: field.short ? 250 : 520,
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      if (field.title.isNotEmpty)
+                                        Text(
+                                          field.title,
+                                          style: TextStyle(
+                                            fontFamily: colors.typography.ui,
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w600,
+                                            color: colors.text,
+                                          ),
+                                        ),
+                                      if (field.value.isNotEmpty)
+                                        markdown(field.value),
+                                    ],
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      if (image.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: AuthImage(url: image, maxHeight: 260),
+                        ),
+                      if (attachment.footer.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Text(
+                            attachment.footer,
+                            style: TextStyle(
+                              fontFamily: colors.typography.ui,
+                              fontSize: 11.5,
+                              color: colors.textMuted,
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
-                const SizedBox(width: 9),
-                Expanded(
-                  child: Text(
-                    attachment.title.isEmpty
-                        ? attachment.fallback
-                        : attachment.title,
-                    style: TextStyle(
-                      fontFamily: colors.typography.ui,
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w500,
-                      color: colors.text,
-                    ),
-                  ),
+                Positioned(
+                  left: 0,
+                  top: 0,
+                  bottom: 0,
+                  width: 4,
+                  child: ColoredBox(color: bar),
                 ),
               ],
             ),
           ),
-          if (attachment.imageUrl.isNotEmpty || attachment.thumbUrl.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(13, 0, 13, 11),
-              child: AuthImage(
-                url: attachment.imageUrl.isNotEmpty
-                    ? attachment.imageUrl
-                    : attachment.thumbUrl,
-                maxHeight: 200,
-              ),
-            ),
-          if (attachment.text.isNotEmpty || attachment.footer.isNotEmpty)
-            Container(
-              padding: const EdgeInsets.fromLTRB(13, 0, 13, 11),
-              decoration: BoxDecoration(
-                border: Border(top: BorderSide(color: colors.hairline)),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.only(top: 11),
-                child: Text(
-                  [
-                    attachment.text,
-                    attachment.footer,
-                  ].where((e) => e.isNotEmpty).join('  ·  '),
-                  style: TextStyle(
-                    fontFamily: colors.typography.ui,
-                    fontSize: 11.5,
-                    color: colors.textMuted,
-                  ),
-                ),
-              ),
-            ),
         ],
       ),
     );
   }
+}
+
+class _AttachmentTitle extends StatelessWidget {
+  const _AttachmentTitle({required this.title, required this.link});
+
+  final String title;
+  final String link;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final text = Text(
+      title,
+      style: TextStyle(
+        fontFamily: colors.typography.ui,
+        fontSize: 14,
+        fontWeight: FontWeight.w600,
+        color: link.isEmpty ? colors.text : colors.accent,
+      ),
+    );
+    if (link.isEmpty) return text;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: () {
+          final uri = Uri.tryParse(link);
+          if (uri != null) launchUrl(uri);
+        },
+        child: text,
+      ),
+    );
+  }
+}
+
+Color? _parseColor(String raw) {
+  final value = raw.trim();
+  final named = switch (value) {
+    'good' => const Color(0xFF3DB887),
+    'warning' => const Color(0xFFFFBC1F),
+    'danger' => const Color(0xFFD24B4E),
+    _ => null,
+  };
+  if (named != null) return named;
+  var hex = value.startsWith('#') ? value.substring(1) : value;
+  if (hex.length == 3) hex = hex.split('').map((c) => '$c$c').join();
+  if (hex.length != 6) return null;
+  final parsed = int.tryParse(hex, radix: 16);
+  return parsed == null ? null : Color(0xFF000000 | parsed);
 }

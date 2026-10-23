@@ -28,13 +28,6 @@ final threadCountProvider = Provider<int>((ref) {
   return ref.watch(threadsControllerProvider.select((s) => s.threadCount));
 });
 
-final pendingFilesForProvider = Provider.family<List<MmFileInfo>, String?>((
-  ref,
-  rootId,
-) {
-  return ref.watch(composerControllerProvider).pendingFor(rootId);
-});
-
 final flaggedPostsProvider = Provider<List<MmPost>>((ref) {
   final flagged = ref.watch(
     chromeControllerProvider.select((s) => s.flaggedPostIds),

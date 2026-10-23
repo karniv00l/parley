@@ -44,9 +44,11 @@ class WindowTitleBar extends ConsumerWidget {
       child: Row(
         children: [
           SizedBox(width: ParleySpacing.trafficLights - 14),
-          _WorkspaceChip(
-            label: sess.team?.displayName ?? 'Parley',
-            onTap: () => _openTeamMenu(context, ref),
+          Builder(
+            builder: (context) => _WorkspaceChip(
+              label: sess.team?.displayName ?? 'Parley',
+              onTap: () => _openTeamMenu(context, ref),
+            ),
           ),
           const SizedBox(width: 7),
           if (title.isNotEmpty) ...[
@@ -78,29 +80,40 @@ class WindowTitleBar extends ConsumerWidget {
                 : () {},
           ),
           const SizedBox(width: 2),
-          _MentionButton(
-            onTap: () {
-              final me = session?.user;
-              showPostListPopover(
+          // Builders give each popover its own button as the anchor.
+          Builder(
+            builder: (context) => _MentionButton(
+              onTap: () {
+                final me = session?.user;
+                showPostListPopover(
+                  context: context,
+                  ref: ref,
+                  title: 'Recent mentions',
+                  posts: me == null ? const [] : ref.read(mentionsProvider),
+                  refresh: ref
+                      .read(workspaceCoordinatorProvider)
+                      .loadRecentMentions(),
+                  empty: 'No mentions yet.',
+                );
+              },
+              showDot: sess.mentionTotal > 0,
+            ),
+          ),
+          Builder(
+            builder: (context) => HoverIcon(
+              icon: ParleyIconName.bookmark,
+              tooltip: 'Saved messages',
+              size: 26,
+              onTap: () => showPostListPopover(
                 context: context,
                 ref: ref,
-                title: 'Mentions',
-                posts: me == null ? const [] : ref.read(mentionsProvider),
-                empty: 'No mentions in loaded channels.',
-              );
-            },
-            showDot: sess.mentionTotal > 0,
-          ),
-          HoverIcon(
-            icon: ParleyIconName.bookmark,
-            tooltip: 'Saved',
-            size: 26,
-            onTap: () => showPostListPopover(
-              context: context,
-              ref: ref,
-              title: 'Saved',
-              posts: ref.read(flaggedPostsProvider),
-              empty: 'Nothing saved yet.',
+                title: 'Saved messages',
+                posts: ref.read(flaggedPostsProvider),
+                refresh: ref
+                    .read(workspaceCoordinatorProvider)
+                    .loadSavedPosts(),
+                empty: 'Nothing saved yet.',
+              ),
             ),
           ),
           _DownloadsButton(),

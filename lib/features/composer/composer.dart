@@ -35,6 +35,9 @@ class _ComposerState extends ConsumerState<Composer> {
   bool _dragging = false;
   String? _suggestKind;
   String _suggestQuery = '';
+  final _suggestKey = GlobalKey<SuggestPanelState>();
+  final _suggestLink = LayerLink();
+  final _suggestPortal = OverlayPortalController(debugLabel: 'suggest');
 
   @override
   void initState() {
@@ -45,6 +48,13 @@ class _ComposerState extends ConsumerState<Composer> {
     _restoreDraft();
     _controller.addListener(_persistDraft);
     _focus.onKeyEvent = _onKey;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _suggestPortal.show();
+      // A fresh composer means a channel switch or a newly opened thread;
+      // either way the cursor belongs in it, like Mattermost.
+      if (!_overlayOpen) _focus.requestFocus();
+    });
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
@@ -53,6 +63,28 @@ class _ComposerState extends ConsumerState<Composer> {
     final composer = ref.read(composerControllerProvider);
     final editing = composer.editingPostId;
     final empty = _controller.text.trim().isEmpty;
+    final suggest = _suggestKind == null ? null : _suggestKey.currentState;
+    if (suggest != null && suggest.hasItems) {
+      final key = event.logicalKey;
+      if (key == LogicalKeyboardKey.arrowDown ||
+          (key == LogicalKeyboardKey.keyN && keys.isControlPressed)) {
+        suggest.move(1);
+        return KeyEventResult.handled;
+      }
+      if (key == LogicalKeyboardKey.arrowUp ||
+          (key == LogicalKeyboardKey.keyP && keys.isControlPressed)) {
+        suggest.move(-1);
+        return KeyEventResult.handled;
+      }
+      if ((key == LogicalKeyboardKey.enter && !keys.isShiftPressed) ||
+          key == LogicalKeyboardKey.tab) {
+        if (suggest.pickSelected()) return KeyEventResult.handled;
+      }
+      if (key == LogicalKeyboardKey.escape) {
+        setState(() => _suggestKind = null);
+        return KeyEventResult.handled;
+      }
+    }
     if (event.logicalKey == LogicalKeyboardKey.escape && editing != null) {
       ref.read(workspaceCoordinatorProvider).cancelEdit();
       return KeyEventResult.handled;
@@ -185,14 +217,25 @@ class _ComposerState extends ConsumerState<Composer> {
       return;
     }
     final before = text.substring(0, sel);
-    final match = RegExp(r'(^|\s)([@#:/])(\S*)$').firstMatch(before);
-    if (match == null) {
+    final match = RegExp(r'(^|\s|\()([@~:/])([^\s@~:]*)$').firstMatch(before);
+    final kind = match?.group(2);
+    final query = match?.group(3) ?? '';
+    final valid = switch (kind) {
+      null => false,
+      // Slash commands only make sense as the first thing in the message.
+      '/' => match!.start == 0 && !query.contains('/'),
+      // Like Mattermost, wait for two characters so "10:30" or ":)" stay quiet.
+      ':' => query.length >= 2,
+      _ => true,
+    };
+    if (!valid) {
       if (_suggestKind != null) setState(() => _suggestKind = null);
       return;
     }
+    if (kind == _suggestKind && query == _suggestQuery) return;
     setState(() {
-      _suggestKind = match.group(2);
-      _suggestQuery = match.group(3) ?? '';
+      _suggestKind = kind;
+      _suggestQuery = query;
     });
   }
 
@@ -215,7 +258,13 @@ class _ComposerState extends ConsumerState<Composer> {
       return;
     }
     final text = _controller.text;
-    if (text.trim().isEmpty && composer.pendingFor(widget.rootId).isEmpty) {
+    if (text.trim().isEmpty &&
+        composer
+            .pendingFor(
+              ref.read(sessionControllerProvider).selectedChannelId,
+              widget.rootId,
+            )
+            .isEmpty) {
       return;
     }
     if (text.startsWith('/') && !text.contains('\n')) {
@@ -263,6 +312,27 @@ class _ComposerState extends ConsumerState<Composer> {
     _focus.requestFocus();
   }
 
+  /// Prefixes every line touched by the selection (or the caret's line).
+  void _prefixLines(String prefix, {bool numbered = false}) {
+    final text = _controller.text;
+    final sel = _controller.selection;
+    final start = sel.isValid ? sel.start : text.length;
+    final end = sel.isValid ? sel.end : text.length;
+    final lineStart = start == 0 ? 0 : text.lastIndexOf('\n', start - 1) + 1;
+    var lineEnd = text.indexOf('\n', end);
+    if (lineEnd < 0) lineEnd = text.length;
+    final lines = text.substring(lineStart, lineEnd).split('\n');
+    final prefixed = [
+      for (var i = 0; i < lines.length; i++)
+        '${numbered ? '${i + 1}. ' : prefix}${lines[i]}',
+    ].join('\n');
+    _controller.value = TextEditingValue(
+      text: text.replaceRange(lineStart, lineEnd, prefixed),
+      selection: TextSelection.collapsed(offset: lineStart + prefixed.length),
+    );
+    _focus.requestFocus();
+  }
+
   void _insertLink() {
     final sel = _controller.selection;
     final inner = sel.isValid
@@ -293,7 +363,7 @@ class _ComposerState extends ConsumerState<Composer> {
     final text = _controller.text;
     final sel = _controller.selection.baseOffset;
     final before = text.substring(0, sel);
-    final match = RegExp(r'([@#:/])(\S*)$').firstMatch(before);
+    final match = RegExp(r'([@~:/])([^\s@~:]*)$').firstMatch(before);
     if (match == null) {
       _wrap(replacement);
       return;
@@ -388,8 +458,21 @@ class _ComposerState extends ConsumerState<Composer> {
         .setScheduledAt(at.millisecondsSinceEpoch);
   }
 
+  bool get _overlayOpen {
+    final chrome = ref.read(chromeControllerProvider);
+    return chrome.searchOpen || chrome.findOpen || chrome.settingsOpen;
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (widget.rootId == null) {
+      ref.listen<int>(composerControllerProvider.select((s) => s.focusEpoch), (
+        previous,
+        next,
+      ) {
+        if (previous != next && mounted) _focus.requestFocus();
+      });
+    }
     ref.listen<String?>(
       composerControllerProvider.select((s) => s.editingPostId),
       (previous, next) {
@@ -429,8 +512,8 @@ class _ComposerState extends ConsumerState<Composer> {
             : channel == null
             ? 'Write a message…'
             : widget.rootId != null
-            ? 'Reply in thread…'
-            : 'Message #${channel.name}');
+            ? 'Reply…'
+            : 'Write to ${channelLabel(channel, session.users, me, memberIds: session.channelMembers[channel.id] ?? const [])}');
     final theirTime = noteToSelf ? null : nowInTimeZone(peer?.timezone.iana);
     final editing = _postForEdit(composer.editingPostId);
     final editingHere = editing != null && _ownsEdit(editing);
@@ -458,8 +541,8 @@ class _ComposerState extends ConsumerState<Composer> {
                 Expanded(
                   child: Text(
                     afterHours || dnd
-                        ? '${peer.shortName} is ${dnd ? 'on DND' : 'outside working hours'} · local ${DateFormat('h:mm a').format(theirTime)}'
-                        : 'The time for ${peer.shortName} is ${DateFormat(chrome.clock24 ? 'HH:mm' : 'h:mm a').format(theirTime)}',
+                        ? '${peer.shortName} is ${dnd ? 'on DND' : 'outside working hours'} · local ${clockTime(theirTime, clock24: chrome.clock24)}'
+                        : 'The time for ${peer.shortName} is ${clockTime(theirTime, clock24: chrome.clock24)}',
                     style: TextStyle(
                       fontFamily: colors.typography.ui,
                       fontSize: 12,
@@ -473,7 +556,9 @@ class _ComposerState extends ConsumerState<Composer> {
               ],
             ),
           ),
-        if (composer.pendingFor(widget.rootId).isNotEmpty)
+        if (composer
+            .pendingFor(session.selectedChannelId, widget.rootId)
+            .isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(bottom: 10),
             child: Align(
@@ -481,7 +566,10 @@ class _ComposerState extends ConsumerState<Composer> {
               child: Wrap(
                 spacing: 10,
                 children: [
-                  for (final file in composer.pendingFor(widget.rootId))
+                  for (final file in composer.pendingFor(
+                    session.selectedChannelId,
+                    widget.rootId,
+                  ))
                     _PendingTile(
                       file: file,
                       onRemove: () => ref
@@ -522,165 +610,229 @@ class _ComposerState extends ConsumerState<Composer> {
               ],
             ),
           ),
-        Stack(
-          clipBehavior: Clip.none,
-          children: [
-            Container(
-              decoration: BoxDecoration(
-                color: colors.composer,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: _dragging ? colors.accent : colors.composerBorder,
+        // Suggestions float above the composer in an overlay so they never
+        // cover the text being typed and stay clickable outside its bounds.
+        CompositedTransformTarget(
+          link: _suggestLink,
+          child: LayoutBuilder(
+            builder: (context, constraints) => OverlayPortal(
+              controller: _suggestPortal,
+              overlayChildBuilder: (context) => Positioned(
+                width: constraints.maxWidth,
+                child: CompositedTransformFollower(
+                  link: _suggestLink,
+                  targetAnchor: Alignment.topLeft,
+                  followerAnchor: Alignment.bottomLeft,
+                  offset: const Offset(0, -6),
+                  child: _suggestKind == null
+                      ? const SizedBox.shrink()
+                      : SuggestPanel(
+                          key: _suggestKey,
+                          kind: _suggestKind!,
+                          query: _suggestQuery,
+                          onPick: _replaceTrigger,
+                        ),
                 ),
               ),
-              child: Column(
+              child: Stack(
+                clipBehavior: Clip.none,
                 children: [
-                  TextField(
-                    controller: _controller,
-                    focusNode: _focus,
-                    minLines: 1,
-                    maxLines: widget.rootId == null ? 8 : 4,
-                    style: TextStyle(
-                      fontFamily: colors.typography.ui,
-                      fontSize: 14,
-                      height: 1.5,
-                      color: colors.text,
+                  Container(
+                    decoration: BoxDecoration(
+                      color: colors.composer,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: _dragging
+                            ? colors.accent
+                            : colors.composerBorder,
+                      ),
                     ),
-                    onChanged: (_) => ref
-                        .read(workspaceCoordinatorProvider)
-                        .typingInComposer(parentId: widget.rootId ?? ''),
-                    decoration: InputDecoration(
-                      hintText: placeholder,
-                      hintStyle: TextStyle(color: colors.textMuted),
-                      border: InputBorder.none,
-                      contentPadding: const EdgeInsets.fromLTRB(14, 12, 14, 4),
+                    child: Column(
+                      children: [
+                        TextField(
+                          controller: _controller,
+                          focusNode: _focus,
+                          minLines: 1,
+                          maxLines: widget.rootId == null ? 8 : 4,
+                          style: TextStyle(
+                            fontFamily: colors.typography.ui,
+                            fontSize: 14,
+                            height: 1.5,
+                            color: colors.text,
+                          ),
+                          onChanged: (_) => ref
+                              .read(workspaceCoordinatorProvider)
+                              .typingInComposer(parentId: widget.rootId ?? ''),
+                          decoration: InputDecoration(
+                            hintText: placeholder,
+                            hintStyle: TextStyle(color: colors.textMuted),
+                            border: InputBorder.none,
+                            contentPadding: const EdgeInsets.fromLTRB(
+                              14,
+                              12,
+                              14,
+                              4,
+                            ),
+                          ),
+                        ),
+                        if (widget.rootId == null)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(10, 4, 10, 9),
+                            child: Row(
+                              children: [
+                                _tool(
+                                  colors,
+                                  'B',
+                                  () => _wrap('**'),
+                                  tooltip: 'Bold  ⌘B',
+                                  weight: FontWeight.w700,
+                                ),
+                                _tool(
+                                  colors,
+                                  'I',
+                                  () => _wrap('_'),
+                                  tooltip: 'Italic  ⌘I',
+                                  italic: true,
+                                  size: 15,
+                                ),
+                                _tool(
+                                  colors,
+                                  'S',
+                                  () => _wrap('~~'),
+                                  tooltip: 'Strikethrough',
+                                  strike: true,
+                                ),
+                                _iconTool(
+                                  ParleyIconName.heading,
+                                  () => _prefixLines('### '),
+                                  'Heading',
+                                ),
+                                _iconTool(
+                                  ParleyIconName.link,
+                                  _insertLink,
+                                  'Link  ⌥⌘K',
+                                ),
+                                _divider(colors),
+                                _iconTool(
+                                  ParleyIconName.attach,
+                                  () => unawaited(_attach()),
+                                  'Attach files  ⌘U',
+                                ),
+                                _tool(
+                                  colors,
+                                  '</>',
+                                  () => _wrap('```\n', '\n```'),
+                                  tooltip: 'Code block',
+                                  mono: true,
+                                  size: 12,
+                                ),
+                                _iconTool(
+                                  ParleyIconName.quote,
+                                  () => _prefixLines('> '),
+                                  'Quote',
+                                ),
+                                _iconTool(
+                                  ParleyIconName.list,
+                                  () => _prefixLines('- '),
+                                  'Bulleted list',
+                                ),
+                                _iconTool(
+                                  ParleyIconName.numbered,
+                                  () => _prefixLines('1. ', numbered: true),
+                                  'Numbered list',
+                                ),
+                                _divider(colors),
+                                _iconTool(
+                                  ParleyIconName.at,
+                                  () => _wrap('@', ''),
+                                  'Mention someone',
+                                ),
+                                _iconTool(
+                                  ParleyIconName.hash,
+                                  () => _wrap('~', ''),
+                                  'Link a channel',
+                                ),
+                                _iconTool(
+                                  ParleyIconName.smile,
+                                  () => unawaited(_pickEmoji()),
+                                  'Emoji',
+                                ),
+                                _iconTool(
+                                  ParleyIconName.clock,
+                                  _schedule,
+                                  'Schedule message',
+                                ),
+                                HoverIcon(
+                                  icon: ParleyIconName.bell,
+                                  tooltip: composer.priority == 'urgent'
+                                      ? 'Marked urgent — click to clear'
+                                      : 'Mark as urgent',
+                                  size: 28,
+                                  active: composer.priority != null,
+                                  onTap: () => ref
+                                      .read(workspaceCoordinatorProvider)
+                                      .setPriority(
+                                        composer.priority == null
+                                            ? 'urgent'
+                                            : null,
+                                        requestedAck: composer.priority == null,
+                                      ),
+                                ),
+                                const Spacer(),
+                                _SendButton(onTap: _send, editing: editingHere),
+                              ],
+                            ),
+                          )
+                        else
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                            child: Row(
+                              children: [
+                                _iconTool(
+                                  ParleyIconName.attach,
+                                  () => unawaited(_attach()),
+                                  'Attach files  ⌘U',
+                                ),
+                                _iconTool(
+                                  ParleyIconName.smile,
+                                  () => unawaited(_pickEmoji()),
+                                  'Emoji',
+                                ),
+                                const Spacer(),
+                                _SendButton(
+                                  onTap: _send,
+                                  compact: true,
+                                  editing: editingHere,
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
                     ),
                   ),
-                  if (widget.rootId == null)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(10, 4, 10, 9),
-                      child: Row(
-                        children: [
-                          _tool(
-                            colors,
-                            'B',
-                            () => _wrap('**'),
-                            weight: FontWeight.w700,
+                  if (_dragging)
+                    Positioned.fill(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: colors.accent.withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Center(
+                          child: Text(
+                            'Drop files to attach',
+                            style: TextStyle(
+                              fontFamily: colors.typography.ui,
+                              color: colors.accent,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
-                          _tool(
-                            colors,
-                            'I',
-                            () => _wrap('_'),
-                            italic: true,
-                            size: 15,
-                          ),
-                          _tool(colors, 'S', () => _wrap('~~'), strike: true),
-                          _iconTool(
-                            ParleyIconName.heading,
-                            () => _wrap('### '),
-                          ),
-                          _iconTool(ParleyIconName.link, _insertLink),
-                          _divider(colors),
-                          _iconTool(
-                            ParleyIconName.attach,
-                            () => unawaited(_attach()),
-                          ),
-                          _tool(
-                            colors,
-                            '</>',
-                            () => _wrap('```\n', '\n```'),
-                            mono: true,
-                            size: 12,
-                          ),
-                          _iconTool(ParleyIconName.quote, () => _wrap('> ')),
-                          _iconTool(ParleyIconName.list, () => _wrap('- ')),
-                          _iconTool(
-                            ParleyIconName.numbered,
-                            () => _wrap('1. '),
-                          ),
-                          _divider(colors),
-                          _iconTool(ParleyIconName.at, () => _wrap('@', ' ')),
-                          _iconTool(ParleyIconName.hash, () => _wrap('#', ' ')),
-                          _iconTool(
-                            ParleyIconName.smile,
-                            () => unawaited(_pickEmoji()),
-                          ),
-                          _iconTool(ParleyIconName.clock, _schedule),
-                          HoverIcon(
-                            icon: ParleyIconName.bell,
-                            tooltip: composer.priority == 'urgent'
-                                ? 'Urgent'
-                                : 'Priority',
-                            size: 28,
-                            active: composer.priority != null,
-                            onTap: () => ref
-                                .read(workspaceCoordinatorProvider)
-                                .setPriority(
-                                  composer.priority == null ? 'urgent' : null,
-                                  requestedAck: composer.priority == null,
-                                ),
-                          ),
-                          const Spacer(),
-                          _SendButton(onTap: _send, editing: editingHere),
-                        ],
-                      ),
-                    )
-                  else
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-                      child: Row(
-                        children: [
-                          _iconTool(
-                            ParleyIconName.attach,
-                            () => unawaited(_attach()),
-                          ),
-                          _iconTool(
-                            ParleyIconName.smile,
-                            () => unawaited(_pickEmoji()),
-                          ),
-                          const Spacer(),
-                          _SendButton(
-                            onTap: _send,
-                            compact: true,
-                            editing: editingHere,
-                          ),
-                        ],
+                        ),
                       ),
                     ),
                 ],
               ),
             ),
-            if (_dragging)
-              Positioned.fill(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: colors.accent.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Center(
-                    child: Text(
-                      'Drop files to attach',
-                      style: TextStyle(
-                        fontFamily: colors.typography.ui,
-                        color: colors.accent,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            if (_suggestKind != null)
-              Positioned(
-                left: 8,
-                right: 8,
-                bottom: widget.rootId == null ? 48 : 44,
-                child: SuggestPanel(
-                  kind: _suggestKind!,
-                  query: _suggestQuery,
-                  onPick: _replaceTrigger,
-                ),
-              ),
-          ],
+          ),
         ),
         if (widget.rootId != null) ...[
           const SizedBox(height: 9),
@@ -754,9 +906,10 @@ class _ComposerState extends ConsumerState<Composer> {
     );
   }
 
-  Widget _iconTool(ParleyIconName icon, VoidCallback onTap) {
+  Widget _iconTool(ParleyIconName icon, VoidCallback onTap, String tooltip) {
     return _ComposerTool(
       onTap: onTap,
+      tooltip: tooltip,
       child: ParleyIcon(icon, size: 15, color: context.colors.textMuted),
     );
   }
@@ -765,6 +918,7 @@ class _ComposerState extends ConsumerState<Composer> {
     ParleyColors colors,
     String label,
     VoidCallback onTap, {
+    required String tooltip,
     bool mono = false,
     bool italic = false,
     bool strike = false,
@@ -773,6 +927,7 @@ class _ComposerState extends ConsumerState<Composer> {
   }) {
     return _ComposerTool(
       onTap: onTap,
+      tooltip: tooltip,
       child: Text(
         label,
         style: TextStyle(
@@ -805,10 +960,15 @@ class _ComposerState extends ConsumerState<Composer> {
 }
 
 class _ComposerTool extends StatefulWidget {
-  const _ComposerTool({required this.child, required this.onTap});
+  const _ComposerTool({
+    required this.child,
+    required this.onTap,
+    required this.tooltip,
+  });
 
   final Widget child;
   final VoidCallback onTap;
+  final String tooltip;
 
   @override
   State<_ComposerTool> createState() => _ComposerToolState();
@@ -820,21 +980,26 @@ class _ComposerToolState extends State<_ComposerTool> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return MouseRegion(
-      onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() => _hover = false),
-      child: GestureDetector(
-        onTap: widget.onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 100),
-          width: 28,
-          height: 28,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: _hover ? colors.input : Colors.transparent,
-            borderRadius: BorderRadius.circular(8),
+    return Tooltip(
+      message: widget.tooltip,
+      waitDuration: const Duration(milliseconds: 400),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hover = true),
+        onExit: (_) => setState(() => _hover = false),
+        child: GestureDetector(
+          onTap: widget.onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 100),
+            width: 28,
+            height: 28,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: _hover ? colors.input : Colors.transparent,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: widget.child,
           ),
-          child: widget.child,
         ),
       ),
     );

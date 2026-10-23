@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/parley_palette.dart';
 import '../../state/providers.dart';
 import '../../widgets/avatar.dart';
+import '../../widgets/channel_glyph.dart';
 import '../../widgets/dialog.dart';
 import '../../widgets/parley_icon.dart';
 
@@ -86,28 +87,30 @@ class SettingsPanel extends ConsumerWidget {
                             ],
                           ),
                           const SizedBox(height: 10),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
+                          ParleySegmented<String>(
+                            value: session.ownStatus,
+                            options: [
                               for (final status in const [
                                 'online',
                                 'away',
                                 'dnd',
                                 'offline',
                               ])
-                                ChoiceChip(
-                                  label: Text(status),
-                                  selected: session.ownStatus == status,
-                                  onSelected: (_) => ref
-                                      .read(workspaceCoordinatorProvider)
-                                      .setOwnStatus(status),
+                                (
+                                  status,
+                                  status == 'dnd'
+                                      ? 'DND'
+                                      : presenceLabel(status),
                                 ),
                             ],
+                            onChanged: (status) => ref
+                                .read(workspaceCoordinatorProvider)
+                                .setOwnStatus(status),
                           ),
                           const SizedBox(height: 8),
                           TextButton(
-                            onPressed: () => _editCustomStatus(context, ref),
+                            onPressed: () =>
+                                showCustomStatusEditor(context, ref),
                             child: Text(
                               session
                                           .customStatuses[user.id]
@@ -179,7 +182,7 @@ class SettingsPanel extends ConsumerWidget {
                         _toggle(
                           colors,
                           '24-hour clock',
-                          'Use 24-hour time in the composer and timeline',
+                          'Show times like 21:30 instead of 9:30 PM',
                           chrome.clock24,
                           (value) => ref
                               .read(workspaceCoordinatorProvider)
@@ -204,9 +207,9 @@ class SettingsPanel extends ConsumerWidget {
                           ),
                         ),
                         for (final option in const [
-                          ('full', 'Full name'),
-                          ('nickname', 'Nickname'),
                           ('username', 'Username'),
+                          ('nickname_full_name', 'Nickname, then full name'),
+                          ('full_name', 'Full name'),
                         ])
                           ListTile(
                             dense: true,
@@ -225,12 +228,12 @@ class SettingsPanel extends ConsumerWidget {
                         _section(colors, 'Sidebar'),
                         _toggle(
                           colors,
-                          'Unread-only',
-                          'Show only unread channels in the sidebar',
-                          chrome.unreadOnly,
+                          'Group unread channels separately',
+                          'Pull unread channels into their own section at the top',
+                          chrome.groupUnreads,
                           (value) => ref
                               .read(workspaceCoordinatorProvider)
-                              .setUnreadOnly(value),
+                              .setGroupUnreads(value),
                         ),
                         const SizedBox(height: 8),
                         Text(
@@ -378,7 +381,12 @@ class SettingsPanel extends ConsumerWidget {
                 ],
               ),
             ),
-            Switch.adaptive(value: value, onChanged: onChanged),
+            Switch.adaptive(
+              value: value,
+              onChanged: onChanged,
+              activeTrackColor: colors.accent,
+              activeThumbColor: colors.accentOn,
+            ),
           ],
         ),
       ),
@@ -455,8 +463,26 @@ class _ThemeTile extends StatelessWidget {
   }
 }
 
-Future<void> _editCustomStatus(BuildContext context, WidgetRef ref) async {
-  final text = TextEditingController();
+Future<void> showCustomStatusEditor(BuildContext context, WidgetRef ref) async {
+  final me = ref.read(authControllerProvider).session?.user.id;
+  final current = ref.read(sessionControllerProvider).customStatuses[me];
+  final text = TextEditingController(text: current?.text ?? '');
+  void save() {
+    Navigator.pop(context);
+    final value = text.text.trim();
+    final workspace = ref.read(workspaceCoordinatorProvider);
+    if (value.isEmpty) {
+      workspace.clearCustomStatus();
+    } else {
+      workspace.setCustomStatus(
+        emoji: current == null || current.emoji.isEmpty
+            ? 'speech_balloon'
+            : current.emoji,
+        text: value,
+      );
+    }
+  }
+
   await showParleyDialog<void>(
     context: context,
     title: 'Custom status',
@@ -466,6 +492,7 @@ Future<void> _editCustomStatus(BuildContext context, WidgetRef ref) async {
       label: 'Status',
       hint: 'In a meeting',
       autofocus: true,
+      onSubmitted: (_) => save(),
     ),
     actions: [
       ParleyGhostButton(
@@ -475,15 +502,7 @@ Future<void> _editCustomStatus(BuildContext context, WidgetRef ref) async {
           ref.read(workspaceCoordinatorProvider).clearCustomStatus();
         },
       ),
-      ParleyAccentButton(
-        label: 'Save',
-        onTap: () {
-          Navigator.pop(context);
-          ref
-              .read(workspaceCoordinatorProvider)
-              .setCustomStatus(emoji: 'speech_balloon', text: text.text);
-        },
-      ),
+      ParleyAccentButton(label: 'Save', onTap: save),
     ],
   );
   text.dispose();

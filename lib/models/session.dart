@@ -67,12 +67,16 @@ class ClientConfig {
     this.enableMultifactorAuthentication = false,
     this.collapsedThreads = 'always_on',
     this.version = '',
+    this.teammateNameDisplay = 'username',
+    this.lockTeammateNameDisplay = false,
   });
 
   final String siteName;
   final bool enableMultifactorAuthentication;
   final String collapsedThreads;
   final String version;
+  final String teammateNameDisplay;
+  final bool lockTeammateNameDisplay;
 
   bool get threadsEnabled => collapsedThreads != 'disabled';
 
@@ -104,6 +108,8 @@ class ClientConfig {
         'collapsedThreads',
       ], 'always_on'),
       version: read(['Version', 'version']),
+      teammateNameDisplay: read(['TeammateNameDisplay'], 'username'),
+      lockTeammateNameDisplay: flag(['LockTeammateNameDisplay']),
     );
   }
 }

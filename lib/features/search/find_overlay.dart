@@ -23,6 +23,11 @@ class _FindOverlayState extends ConsumerState<FindOverlay> {
   @override
   void initState() {
     super.initState();
+    // `autofocus` is ignored while the composer already holds focus, so the
+    // overlay has to take it explicitly or keystrokes land in the composer.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _focus.requestFocus();
+    });
     _controller.addListener(() {
       ref.read(workspaceCoordinatorProvider).setFindQuery(_controller.text);
     });

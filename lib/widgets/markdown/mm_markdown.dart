@@ -1,4 +1,6 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:markdown/markdown.dart' as md;
 import 'package:url_launcher/url_launcher.dart';
@@ -8,7 +10,23 @@ import '../auth_image.dart';
 import '../emoji.dart';
 import '../parley_icon.dart';
 
-class MmMarkdown extends StatelessWidget {
+const _blockTags = {
+  'p',
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'h5',
+  'h6',
+  'pre',
+  'blockquote',
+  'ul',
+  'ol',
+  'table',
+  'hr',
+};
+
+class MmMarkdown extends StatefulWidget {
   const MmMarkdown({
     super.key,
     required this.data,
@@ -17,6 +35,7 @@ class MmMarkdown extends StatelessWidget {
     this.onLink,
     this.resolveImageUrl,
     this.highlight,
+    this.myUsername,
     this.compact = false,
     this.onSurface = false,
     this.maxLines,
@@ -30,180 +49,358 @@ class MmMarkdown extends StatelessWidget {
   final ValueChanged<String>? onLink;
   final String Function(String src)? resolveImageUrl;
   final String? highlight;
+
+  /// Mentions of this username (and @here/@channel/@all) are highlighted.
+  final String? myUsername;
   final bool compact;
   final bool onSurface;
   final int? maxLines;
   final TextOverflow? overflow;
   final bool selectable;
 
+  /// The markdown block currently holding a non-empty text selection.
+  static State<MmMarkdown>? _selectionOwner;
+
+  static bool get hasSelection => _selectionOwner != null;
+
+  static DateTime? _menuClaimedAt;
+
+  /// Called when a surrounding widget shows its own right-click menu, so the
+  /// word-select + Copy toolbar macOS triggers on the same click stays hidden.
+  static void claimContextMenu() => _menuClaimedAt = DateTime.now();
+
+  static bool _takeClaim() {
+    final at = _menuClaimedAt;
+    _menuClaimedAt = null;
+    return at != null &&
+        DateTime.now().difference(at) < const Duration(milliseconds: 600);
+  }
+
+  @override
+  State<MmMarkdown> createState() => _MmMarkdownState();
+}
+
+class _MmMarkdownState extends State<MmMarkdown> {
+  final _recognizers = <TapGestureRecognizer>[];
+
+  @override
+  void dispose() {
+    _disposeRecognizers();
+    if (MmMarkdown._selectionOwner == this) MmMarkdown._selectionOwner = null;
+    super.dispose();
+  }
+
+  void _onSelection(SelectedContent? content) {
+    final has = content != null && content.plainText.isNotEmpty;
+    if (has) {
+      MmMarkdown._selectionOwner = this;
+    } else if (MmMarkdown._selectionOwner == this) {
+      MmMarkdown._selectionOwner = null;
+    }
+  }
+
+  Widget _selectable(Widget child) {
+    if (!widget.selectable) return child;
+    return SelectionArea(
+      onSelectionChanged: _onSelection,
+      // With text selected, offer Copy; otherwise leave right-click to the
+      // surrounding message menu.
+      contextMenuBuilder: (context, state) {
+        if (MmMarkdown._takeClaim()) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (state.mounted) state.clearSelection();
+          });
+          return const SizedBox.shrink();
+        }
+        if (MmMarkdown._selectionOwner != this) return const SizedBox.shrink();
+        return AdaptiveTextSelectionToolbar.selectableRegion(
+          selectableRegionState: state,
+        );
+      },
+      child: child,
+    );
+  }
+
+  void _disposeRecognizers() {
+    for (final recognizer in _recognizers) {
+      recognizer.dispose();
+    }
+    _recognizers.clear();
+  }
+
   @override
   Widget build(BuildContext context) {
+    _disposeRecognizers();
     final colors = context.colors;
-    final prepared = _prepare(data);
     final document = md.Document(
       encodeHtml: false,
       extensionSet: md.ExtensionSet.gitHubFlavored,
     );
-    final nodes = document.parse(prepared);
-    final rich = Text.rich(
-      TextSpan(
-        children: [
-          for (var i = 0; i < nodes.length; i++)
-            ..._block(
-              context,
-              colors,
-              nodes[i],
-              trailingBreak: maxLines == null && i != nodes.length - 1,
-            ),
-        ],
-      ),
+    final nodes = document.parse(_prepare(widget.data));
+    final base = TextStyle(
+      fontFamily: colors.typography.ui,
+      fontSize: widget.compact ? 12.5 : 14,
+      height: widget.compact ? 1.35 : 1.55,
+      color: widget.onSurface ? colors.text : colors.textSecondary,
+    );
+    if (widget.maxLines != null) {
+      final spans = <InlineSpan>[];
+      for (final node in nodes) {
+        if (spans.isNotEmpty) spans.add(const TextSpan(text: ' '));
+        spans.addAll(_flat(colors, node));
+      }
+      return _selectable(_text(spans, base));
+    }
+    final blocks = _blocks(colors, nodes, base);
+    final body = blocks.length == 1
+        ? blocks.single
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: _gapped(blocks),
+          );
+    return _selectable(body);
+  }
+
+  Text _text(List<InlineSpan> spans, TextStyle style) {
+    return Text.rich(
+      TextSpan(children: spans),
       textAlign: TextAlign.left,
-      maxLines: maxLines,
-      overflow: overflow ?? TextOverflow.clip,
+      maxLines: widget.maxLines,
+      overflow: widget.overflow ?? TextOverflow.clip,
       textHeightBehavior: const TextHeightBehavior(
         applyHeightToFirstAscent: false,
         applyHeightToLastDescent: false,
       ),
-      style: TextStyle(
-        fontFamily: colors.typography.ui,
-        fontSize: compact ? 12.5 : 14,
-        height: compact ? 1.35 : 1.55,
-        color: onSurface ? colors.text : colors.textSecondary,
-      ),
+      style: style,
     );
-    if (!selectable) return rich;
-    return SelectionArea(child: rich);
   }
 
-  List<InlineSpan> _block(
-    BuildContext context,
+  List<Widget> _gapped(List<Widget> blocks) {
+    return [
+      for (var i = 0; i < blocks.length; i++) ...[
+        if (i > 0) SizedBox(height: widget.compact ? 4 : 6),
+        blocks[i],
+      ],
+    ];
+  }
+
+  List<Widget> _blocks(
     ParleyColors colors,
-    md.Node node, {
-    bool trailingBreak = true,
+    List<md.Node> nodes,
+    TextStyle base, {
+    int depth = 0,
   }) {
-    if (node is md.Element) {
-      switch (node.tag) {
-        case 'p':
-        case 'li':
-          return [
-            ..._inlines(context, colors, node.children ?? const []),
-            if (trailingBreak) const TextSpan(text: '\n'),
-          ];
-        case 'pre':
-        case 'code':
-          if (node.tag == 'pre' ||
-              (node.attributes['class'] ?? '').contains('language')) {
-            md.Element? code;
-            for (final child in node.children ?? const <md.Node>[]) {
-              if (child is md.Element && child.tag == 'code') {
-                code = child;
-                break;
-              }
-            }
-            final cls =
-                code?.attributes['class'] ?? node.attributes['class'] ?? '';
-            final language = cls.startsWith('language-')
-                ? cls.substring('language-'.length)
-                : cls;
-            return [
-              WidgetSpan(
-                child: _CodeFence(
-                  text: node.textContent,
-                  language: language,
-                  colors: colors,
-                ),
-              ),
-            ];
-          }
-          return _inlines(context, colors, [node]);
-        case 'h1':
-        case 'h2':
-        case 'h3':
-          return [
-            TextSpan(
-              text: '${node.textContent}\n',
-              style: TextStyle(
-                fontFamily: colors.typography.display,
-                fontSize: 17,
-                fontWeight: FontWeight.w500,
-                color: colors.text,
+    final out = <Widget>[];
+    final run = <md.Node>[];
+    void flush() {
+      if (run.isEmpty) return;
+      final spans = _inlines(colors, List.of(run));
+      run.clear();
+      if (spans.isNotEmpty) out.add(_text(spans, base));
+    }
+
+    for (final node in nodes) {
+      if (node is md.Element && _blockTags.contains(node.tag)) {
+        flush();
+        out.add(_block(colors, node, base, depth: depth));
+      } else if (!(node is md.Element && node.tag == 'input')) {
+        run.add(node);
+      }
+    }
+    flush();
+    return out;
+  }
+
+  Widget _block(
+    ParleyColors colors,
+    md.Element node,
+    TextStyle base, {
+    int depth = 0,
+  }) {
+    final children = node.children ?? const <md.Node>[];
+    switch (node.tag) {
+      case 'h1' || 'h2' || 'h3' || 'h4' || 'h5' || 'h6':
+        final size = switch (node.tag) {
+          'h1' => 21.0,
+          'h2' => 18.5,
+          'h3' => 16.5,
+          _ => 15.0,
+        };
+        return _text(
+          _inlines(colors, children),
+          base.copyWith(
+            fontFamily: colors.typography.display,
+            fontSize: widget.compact ? size - 2 : size,
+            height: 1.35,
+            fontWeight: FontWeight.w600,
+            color: colors.text,
+          ),
+        );
+      case 'pre':
+        md.Element? code;
+        for (final child in children) {
+          if (child is md.Element && child.tag == 'code') code = child;
+        }
+        final cls = code?.attributes['class'] ?? '';
+        return _CodeFence(
+          text: node.textContent,
+          language: cls.startsWith('language-')
+              ? cls.substring('language-'.length)
+              : cls,
+          colors: colors,
+        );
+      case 'blockquote':
+        return Container(
+          padding: const EdgeInsets.only(left: 12),
+          decoration: BoxDecoration(
+            border: Border(
+              left: BorderSide(
+                color: colors.accent.withValues(alpha: 0.5),
+                width: 2,
               ),
             ),
-          ];
-        case 'blockquote':
-          return [
-            WidgetSpan(
-              child: Container(
-                width: double.infinity,
-                margin: const EdgeInsets.symmetric(vertical: 4),
-                padding: const EdgeInsets.only(left: 10),
-                decoration: BoxDecoration(
-                  border: Border(
-                    left: BorderSide(
-                      color: colors.accent.withValues(alpha: 0.5),
-                      width: 2,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: _gapped(
+              _blocks(
+                colors,
+                children,
+                base.copyWith(color: colors.textMuted),
+                depth: depth,
+              ),
+            ),
+          ),
+        );
+      case 'ul' || 'ol':
+        return _list(colors, node, base, depth: depth);
+      case 'table':
+        return _MarkdownTable(node: node, colors: colors);
+      case 'hr':
+        return Container(
+          height: 1,
+          margin: const EdgeInsets.symmetric(vertical: 6),
+          color: colors.hairline,
+        );
+      default:
+        return _text(_inlines(colors, children), base);
+    }
+  }
+
+  Widget _list(
+    ParleyColors colors,
+    md.Element node,
+    TextStyle base, {
+    int depth = 0,
+  }) {
+    final ordered = node.tag == 'ol';
+    final start = int.tryParse(node.attributes['start'] ?? '') ?? 1;
+    final items = [
+      for (final child in node.children ?? const <md.Node>[])
+        if (child is md.Element && child.tag == 'li') child,
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (var i = 0; i < items.length; i++)
+          Padding(
+            padding: EdgeInsets.only(top: i == 0 ? 0 : 2),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: ordered ? 24 : 16,
+                  child: !ordered && _marker(items[i]) == null
+                      ? SizedBox(
+                          height: base.fontSize! * base.height!,
+                          child: Center(child: _Bullet(depth: depth)),
+                        )
+                      : Text(
+                          _marker(items[i]) ?? '${start + i}.',
+                          textAlign: TextAlign.right,
+                          style: base.copyWith(color: colors.textMuted),
+                        ),
+                ),
+                const SizedBox(width: 7),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: _blocks(
+                      colors,
+                      items[i].children ?? const [],
+                      base,
+                      depth: depth + 1,
                     ),
                   ),
                 ),
-                child: Text(
-                  node.textContent,
-                  style: TextStyle(
-                    fontFamily: colors.typography.ui,
-                    fontSize: 13.5,
-                    height: 1.55,
-                    color: colors.textMuted,
-                  ),
-                ),
-              ),
+              ],
             ),
-          ];
-        case 'table':
-          return [
-            WidgetSpan(
-              alignment: PlaceholderAlignment.top,
-              child: _MarkdownTable(node: node, colors: colors),
-            ),
-          ];
-        case 'ul':
-        case 'ol':
-          final children = node.children ?? const [];
-          return [
-            for (var i = 0; i < children.length; i++)
-              ..._block(
-                context,
-                colors,
-                children[i],
-                trailingBreak: trailingBreak || i != children.length - 1,
-              ),
-          ];
-        default:
-          return _inlines(context, colors, node.children ?? const []);
-      }
-    }
-    if (node is md.Text) {
-      return _inlines(context, colors, [node]);
-    }
-    return const [];
+          ),
+      ],
+    );
   }
 
-  List<InlineSpan> _inlines(
-    BuildContext context,
-    ParleyColors colors,
-    List<md.Node> nodes,
-  ) {
+  /// Task-list checkbox glyph for GFM `- [ ]` / `- [x]` items.
+  String? _marker(md.Element item) {
+    for (final child in item.children ?? const <md.Node>[]) {
+      if (child is md.Element && child.tag == 'input') {
+        return child.attributes['checked'] != null ? '☑' : '☐';
+      }
+    }
+    return null;
+  }
+
+  List<InlineSpan> _flat(ParleyColors colors, md.Node node) {
+    if (node is md.Element && _blockTags.contains(node.tag)) {
+      if (node.tag == 'pre') {
+        return [
+          TextSpan(
+            text: node.textContent.trim(),
+            style: TextStyle(fontFamily: colors.typography.mono),
+          ),
+        ];
+      }
+      final out = <InlineSpan>[];
+      for (final child in node.children ?? const <md.Node>[]) {
+        final separate =
+            child is md.Element &&
+            (child.tag == 'li' || _blockTags.contains(child.tag));
+        if (out.isNotEmpty && separate) {
+          out.add(const TextSpan(text: ' · '));
+        }
+        out.addAll(_flat(colors, child));
+      }
+      return out;
+    }
+    if (node is md.Element && node.tag == 'li') {
+      final out = <InlineSpan>[];
+      for (final child in node.children ?? const <md.Node>[]) {
+        if (out.isNotEmpty &&
+            child is md.Element &&
+            _blockTags.contains(child.tag)) {
+          out.add(const TextSpan(text: ' · '));
+        }
+        out.addAll(_flat(colors, child));
+      }
+      return out;
+    }
+    return _inlines(colors, [node]);
+  }
+
+  List<InlineSpan> _inlines(ParleyColors colors, List<md.Node> nodes) {
     final out = <InlineSpan>[];
     for (final node in nodes) {
       if (node is md.Text) {
-        out.addAll(_tokenize(context, colors, node.text));
-      } else if (node is md.Element) {
-        final style = switch (node.tag) {
-          'strong' || 'b' => const TextStyle(fontWeight: FontWeight.w600),
-          'em' || 'i' => const TextStyle(fontStyle: FontStyle.italic),
-          'del' ||
-          's' => const TextStyle(decoration: TextDecoration.lineThrough),
-          _ => null,
-        };
-        if (node.tag == 'code') {
+        out.addAll(_tokenize(colors, node.text));
+        continue;
+      }
+      if (node is! md.Element) continue;
+      switch (node.tag) {
+        case 'br':
+          out.add(const TextSpan(text: '\n'));
+        case 'input':
+          break;
+        case 'code':
           out.add(
             WidgetSpan(
               alignment: PlaceholderAlignment.baseline,
@@ -226,66 +423,94 @@ class MmMarkdown extends StatelessWidget {
               ),
             ),
           );
-        } else if (node.tag == 'img') {
+        case 'img':
           final src = node.attributes['src'] ?? '';
           if (src.isNotEmpty) {
-            final url = resolveImageUrl?.call(src) ?? src;
             out.add(
               WidgetSpan(
                 alignment: PlaceholderAlignment.top,
-                child: AuthImage(url: url),
+                child: AuthImage(url: widget.resolveImageUrl?.call(src) ?? src),
               ),
             );
           }
-        } else if (node.tag == 'a') {
-          final href = node.attributes['href'] ?? node.textContent;
-          out.add(
-            WidgetSpan(
-              alignment: PlaceholderAlignment.baseline,
-              baseline: TextBaseline.alphabetic,
-              child: _HoverLink(
-                text: node.textContent,
-                href: href,
-                onLink: onLink,
-              ),
-            ),
-          );
-        } else {
+        case 'a':
+          out.add(_link(colors, node));
+        default:
+          final style = switch (node.tag) {
+            'strong' || 'b' => const TextStyle(fontWeight: FontWeight.w600),
+            'em' || 'i' => const TextStyle(fontStyle: FontStyle.italic),
+            'del' ||
+            's' => const TextStyle(decoration: TextDecoration.lineThrough),
+            _ => null,
+          };
           out.add(
             TextSpan(
               style: style,
-              children: _inlines(context, colors, node.children ?? const []),
+              children: _inlines(colors, node.children ?? const []),
             ),
           );
-        }
       }
     }
     return out;
   }
 
-  List<InlineSpan> _tokenize(
-    BuildContext context,
-    ParleyColors colors,
-    String text,
-  ) {
-    final pattern = RegExp(
-      r'(@[a-zA-Z0-9._-]+)|(~[a-zA-Z0-9_-]+)|(#[a-zA-Z0-9_-]+)|(:[a-zA-Z0-9_+-]+:)',
+  InlineSpan _link(ParleyColors colors, md.Element node) {
+    final href = node.attributes['href'] ?? node.textContent;
+    final recognizer = TapGestureRecognizer()
+      ..onTap = () {
+        if (href.contains('/pl/') && widget.onLink != null) {
+          widget.onLink!(href);
+          return;
+        }
+        final uri = Uri.tryParse(href);
+        if (uri != null) launchUrl(uri);
+      };
+    _recognizers.add(recognizer);
+    return TextSpan(
+      text: node.textContent,
+      recognizer: recognizer,
+      mouseCursor: SystemMouseCursors.click,
+      style: TextStyle(color: colors.accent),
     );
+  }
+
+  static final _tokens = RegExp(
+    r'(https?://[^\s<]+[^\s<.,:;!?)\]])|(?<![\w@/])(@[a-zA-Z0-9._-]+)|(?<![\w~])(~[a-zA-Z0-9_-]+)|(?<![\w#&])(#[a-zA-Z][a-zA-Z0-9_-]{2,})|(:[a-zA-Z0-9_+-]+:)',
+  );
+
+  List<InlineSpan> _tokenize(ParleyColors colors, String text) {
     final spans = <InlineSpan>[];
     var start = 0;
-    for (final match in pattern.allMatches(text)) {
+    for (final match in _tokens.allMatches(text)) {
       if (match.start > start) {
         spans.addAll(_highlight(colors, text.substring(start, match.start)));
       }
-      final token = match.group(0)!;
-      if (token.startsWith('@')) {
+      var token = match.group(0)!;
+      var end = match.end;
+      if (token.startsWith('http')) {
+        spans.add(_link(colors, md.Element.text('a', token)));
+      } else if (token.startsWith('@')) {
+        // "@kon." — trailing punctuation is prose, not part of the username.
+        while (token.length > 1 && '._-'.contains(token[token.length - 1])) {
+          token = token.substring(0, token.length - 1);
+          end--;
+        }
+        final name = token.substring(1);
+        final mine = widget.myUsername;
+        final self =
+            (mine != null && name.toLowerCase() == mine.toLowerCase()) ||
+            name == 'here' ||
+            name == 'channel' ||
+            name == 'all';
         spans.add(
           WidgetSpan(
             alignment: PlaceholderAlignment.baseline,
             baseline: TextBaseline.alphabetic,
             child: _MentionChip(
               text: token,
-              onTap: () => onMention?.call(token.substring(1)),
+              self: self,
+              compact: widget.compact,
+              onTap: () => widget.onMention?.call(name),
             ),
           ),
         );
@@ -296,15 +521,17 @@ class MmMarkdown extends StatelessWidget {
             baseline: TextBaseline.alphabetic,
             child: _ChannelChip(
               text: token,
-              onTap: () => onChannel?.call(token.substring(1)),
+              compact: widget.compact,
+              onTap: () => widget.onChannel?.call(token.substring(1)),
             ),
           ),
         );
       } else if (token.startsWith(':')) {
         final name = token.substring(1, token.length - 1);
-        spans.add(_emojiSpan(emojiGlyph(name)));
+        final glyph = emojiGlyph(name);
+        spans.add(glyph == token ? TextSpan(text: token) : _emojiSpan(glyph));
       }
-      start = match.end;
+      start = end;
     }
     if (start < text.length) {
       spans.addAll(_highlight(colors, text.substring(start)));
@@ -315,12 +542,12 @@ class MmMarkdown extends StatelessWidget {
   TextSpan _emojiSpan(String glyph) {
     return TextSpan(
       text: glyph,
-      style: TextStyle(fontSize: compact ? 17 : 19.5, height: 1.15),
+      style: TextStyle(fontSize: widget.compact ? 17 : 19.5, height: 1.15),
     );
   }
 
   List<InlineSpan> _highlight(ParleyColors colors, String text) {
-    final q = highlight?.trim();
+    final q = widget.highlight?.trim();
     if (q == null || q.isEmpty) return _splitEmoji(text);
     final lower = text.toLowerCase();
     final needle = q.toLowerCase();
@@ -387,52 +614,22 @@ class MmMarkdown extends StatelessWidget {
   }
 }
 
-class _HoverLink extends StatefulWidget {
-  const _HoverLink({required this.text, required this.href, this.onLink});
+class _Bullet extends StatelessWidget {
+  const _Bullet({required this.depth});
 
-  final String text;
-  final String href;
-  final ValueChanged<String>? onLink;
-
-  @override
-  State<_HoverLink> createState() => _HoverLinkState();
-}
-
-class _HoverLinkState extends State<_HoverLink> {
-  bool _hover = false;
+  final int depth;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return SelectionContainer.disabled(
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        onEnter: (_) => setState(() => _hover = true),
-        onExit: (_) => setState(() => _hover = false),
-        child: GestureDetector(
-          onTap: () {
-            if (widget.href.contains('/pl/')) {
-              widget.onLink?.call(widget.href);
-              return;
-            }
-            final uri = Uri.tryParse(widget.href);
-            if (uri != null) launchUrl(uri);
-          },
-          child: Text(
-            widget.text,
-            style: TextStyle(
-              color: _hover
-                  ? colors.accent
-                  : colors.accent.withValues(alpha: 0.92),
-              fontWeight: FontWeight.w400,
-              decoration: _hover
-                  ? TextDecoration.underline
-                  : TextDecoration.none,
-              decorationColor: colors.accent,
-              decorationThickness: 1.2,
-            ),
-          ),
-        ),
+    final hollow = depth == 1;
+    return Container(
+      width: 5,
+      height: 5,
+      decoration: BoxDecoration(
+        color: hollow ? null : colors.textMuted,
+        shape: depth >= 2 ? BoxShape.rectangle : BoxShape.circle,
+        border: hollow ? Border.all(color: colors.textMuted, width: 1.2) : null,
       ),
     );
   }
@@ -457,7 +654,7 @@ class _CodeFence extends StatelessWidget {
     return Container(
       width: double.infinity,
       constraints: const BoxConstraints(maxWidth: 560),
-      margin: const EdgeInsets.only(top: 9),
+      margin: const EdgeInsets.symmetric(vertical: 2),
       decoration: BoxDecoration(
         color: colors.diffBg,
         borderRadius: BorderRadius.circular(10),
@@ -618,7 +815,7 @@ class _MarkdownTable extends StatelessWidget {
     }
     return Container(
       width: double.infinity,
-      margin: const EdgeInsets.symmetric(vertical: 8),
+      margin: const EdgeInsets.symmetric(vertical: 2),
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
         color: colors.card,
@@ -649,10 +846,17 @@ class _MarkdownTable extends StatelessWidget {
 }
 
 class _MentionChip extends StatefulWidget {
-  const _MentionChip({required this.text, this.onTap});
+  const _MentionChip({
+    required this.text,
+    this.onTap,
+    this.self = false,
+    this.compact = false,
+  });
 
   final String text;
   final VoidCallback? onTap;
+  final bool self;
+  final bool compact;
 
   @override
   State<_MentionChip> createState() => _MentionChipState();
@@ -664,7 +868,9 @@ class _MentionChipState extends State<_MentionChip> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final tint = widget.self ? colors.alert : colors.accent;
     return MouseRegion(
+      cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
       child: GestureDetector(
@@ -673,17 +879,21 @@ class _MentionChipState extends State<_MentionChip> {
           duration: ParleyMotion.wash,
           padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
           decoration: BoxDecoration(
-            color: _hover ? colors.accent : colors.accentMuted,
+            color: _hover
+                ? tint
+                : (widget.self
+                      ? colors.alert.withValues(alpha: 0.16)
+                      : colors.accentMuted),
             borderRadius: BorderRadius.circular(4),
           ),
           child: Text(
             widget.text,
             style: TextStyle(
               fontFamily: colors.typography.ui,
-              fontSize: 14,
-              height: 1.55,
+              fontSize: widget.compact ? 12.5 : 14,
+              height: widget.compact ? 1.35 : 1.55,
               fontWeight: FontWeight.w500,
-              color: _hover ? colors.accentOn : colors.accent,
+              color: _hover ? colors.accentOn : tint,
             ),
           ),
         ),
@@ -693,10 +903,11 @@ class _MentionChipState extends State<_MentionChip> {
 }
 
 class _ChannelChip extends StatefulWidget {
-  const _ChannelChip({required this.text, this.onTap});
+  const _ChannelChip({required this.text, this.onTap, this.compact = false});
 
   final String text;
   final VoidCallback? onTap;
+  final bool compact;
 
   @override
   State<_ChannelChip> createState() => _ChannelChipState();
@@ -709,6 +920,7 @@ class _ChannelChipState extends State<_ChannelChip> {
   Widget build(BuildContext context) {
     final colors = context.colors;
     return MouseRegion(
+      cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
       child: GestureDetector(
@@ -724,8 +936,8 @@ class _ChannelChipState extends State<_ChannelChip> {
             widget.text,
             style: TextStyle(
               fontFamily: colors.typography.ui,
-              fontSize: 14,
-              height: 1.55,
+              fontSize: widget.compact ? 12.5 : 14,
+              height: widget.compact ? 1.35 : 1.55,
               color: colors.accent,
             ),
           ),

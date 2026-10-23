@@ -18,7 +18,7 @@ String relativeTime(DateTime time, {DateTime? now}) {
   if (delta.inMinutes < 60) return '${delta.inMinutes}m ago';
   if (delta.inHours < 24) return '${delta.inHours}h ago';
   if (delta.inDays < 7) return '${delta.inDays}d ago';
-  return DateFormat('d MMM').format(time);
+  return DateFormat('MMM d').format(time);
 }
 
 String lastOnlinePhrase(DateTime time, {DateTime? now}) {
@@ -56,4 +56,38 @@ String lastOnlinePhrase(DateTime time, {DateTime? now}) {
     clock: DateFormat('h:mm a').format(theirs),
     offset: offset,
   );
+}
+
+/// Clock time honoring the user's Mattermost `use_military_time` preference.
+String clockTime(DateTime time, {required bool clock24}) {
+  return DateFormat(clock24 ? 'HH:mm' : 'h:mm a').format(time);
+}
+
+/// Full timestamp for hover tooltips, e.g. "Wednesday, October 22, 2026 at 9:22 PM".
+String fullTimestamp(DateTime time, {required bool clock24}) {
+  return '${DateFormat('EEEE, MMMM d, y').format(time)} at ${clockTime(time, clock24: clock24)}';
+}
+
+/// Day separator label: "Today", "Yesterday", "Wed, Oct 22", or with the year
+/// when it differs from the current one.
+String dayLabel(DateTime date, {DateTime? now}) {
+  final today = now ?? DateTime.now();
+  final day = DateTime(date.year, date.month, date.day);
+  final diff = DateTime(today.year, today.month, today.day).difference(day);
+  if (diff.inDays == 0) return 'Today';
+  if (diff.inDays == 1) return 'Yesterday';
+  if (date.year == today.year) return DateFormat('EEE, MMM d').format(date);
+  return DateFormat('EEE, MMM d, y').format(date);
+}
+
+/// Compact stamp for lists that mix days: the clock for today, else the date.
+String shortStamp(DateTime time, {required bool clock24, DateTime? now}) {
+  final today = now ?? DateTime.now();
+  if (time.year == today.year &&
+      time.month == today.month &&
+      time.day == today.day) {
+    return clockTime(time, clock24: clock24);
+  }
+  if (time.year == today.year) return DateFormat('MMM d').format(time);
+  return DateFormat('MMM d, y').format(time);
 }

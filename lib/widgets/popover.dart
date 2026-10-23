@@ -7,6 +7,8 @@ class ParleyMenuItem {
   const ParleyMenuItem({
     required this.label,
     this.icon,
+    this.leading,
+    this.trailing,
     this.subtitle,
     this.danger = false,
     this.onTap,
@@ -14,6 +16,10 @@ class ParleyMenuItem {
 
   final String label;
   final ParleyIconName? icon;
+
+  /// Custom leading widget (e.g. a presence dot); wins over [icon].
+  final Widget? leading;
+  final ParleyIconName? trailing;
   final String? subtitle;
   final bool danger;
   final VoidCallback? onTap;
@@ -87,15 +93,20 @@ class _ParleyMenuRowState extends State<ParleyMenuRow> {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (widget.item.icon != null) ...[
+              if (widget.item.leading != null || widget.item.icon != null) ...[
                 Padding(
                   padding: const EdgeInsets.only(top: 1),
                   child: SizedBox(
                     width: 17,
-                    child: ParleyIcon(
-                      widget.item.icon!,
-                      size: 16,
-                      color: iconTint,
+                    height: 17,
+                    child: Center(
+                      child:
+                          widget.item.leading ??
+                          ParleyIcon(
+                            widget.item.icon!,
+                            size: 16,
+                            color: iconTint,
+                          ),
                     ),
                   ),
                 ),
@@ -129,6 +140,15 @@ class _ParleyMenuRowState extends State<ParleyMenuRow> {
                   ],
                 ),
               ),
+              if (widget.item.trailing != null)
+                Padding(
+                  padding: const EdgeInsets.only(left: 8, top: 1),
+                  child: ParleyIcon(
+                    widget.item.trailing!,
+                    size: 15,
+                    color: colors.accent,
+                  ),
+                ),
             ],
           ),
         ),

@@ -10,6 +10,7 @@ import '../../widgets/channel_glyph.dart';
 import '../../widgets/dialog.dart';
 import '../../widgets/parley_icon.dart';
 import '../../widgets/popover.dart';
+import '../channels/channel_menu.dart';
 import '../channels/channel_sheets.dart';
 import '../../widgets/skeleton.dart';
 import '../../widgets/hover.dart';
@@ -41,7 +42,18 @@ class _ChannelSidebarState extends ConsumerState<ChannelSidebar> {
         _alignedSig = null;
         return;
       }
-      Scrollable.ensureVisible(ctx, alignment: 0.35, duration: Duration.zero);
+      // Only scroll when the row is off-screen, so clicking a visible row
+      // never moves the list under the cursor.
+      for (final policy in const [
+        ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+      ]) {
+        Scrollable.ensureVisible(
+          ctx,
+          alignmentPolicy: policy,
+          duration: Duration.zero,
+        );
+      }
     });
   }
 
@@ -86,32 +98,34 @@ class _ChannelSidebarState extends ConsumerState<ChannelSidebar> {
                 Row(
                   children: [
                     Expanded(
-                      child: GestureDetector(
-                        onTap: () => _pickTeam(context, ref),
-                        child: Row(
-                          children: [
-                            Flexible(
-                              child: Text(
-                                session.team?.displayName ?? 'Parley',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontFamily: colors.typography.ui,
-                                  fontSize: 16,
-                                  height: 1.2,
-                                  fontWeight: FontWeight.w600,
-                                  letterSpacing: -0.24,
-                                  color: colors.text,
+                      child: Builder(
+                        builder: (ctx) => GestureDetector(
+                          onTap: () => _pickTeam(ctx, ref),
+                          child: Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  session.team?.displayName ?? 'Parley',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontFamily: colors.typography.ui,
+                                    fontSize: 16,
+                                    height: 1.2,
+                                    fontWeight: FontWeight.w600,
+                                    letterSpacing: -0.24,
+                                    color: colors.text,
+                                  ),
                                 ),
                               ),
-                            ),
-                            const SizedBox(width: 7),
-                            ParleyIcon(
-                              ParleyIconName.chevronDown,
-                              size: 14,
-                              color: colors.textMuted,
-                            ),
-                          ],
+                              const SizedBox(width: 7),
+                              ParleyIcon(
+                                ParleyIconName.chevronDown,
+                                size: 14,
+                                color: colors.textMuted,
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -126,9 +140,11 @@ class _ChannelSidebarState extends ConsumerState<ChannelSidebar> {
                           .setUnreadOnly(!unreadOnly),
                     ),
                     const SizedBox(width: 4),
-                    _WashButton(
-                      icon: ParleyIconName.plus,
-                      onTap: () => showPlusMenu(context, ref),
+                    Builder(
+                      builder: (context) => _WashButton(
+                        icon: ParleyIconName.plus,
+                        onTap: () => showPlusMenu(context, ref),
+                      ),
                     ),
                   ],
                 ),
@@ -188,12 +204,17 @@ class _ChannelSidebarState extends ConsumerState<ChannelSidebar> {
                         ] else
                           _label(colors, 'No unreads'),
                       ] else ...[
-                        if (unread.isNotEmpty) ...[
+                        if (chrome.groupUnreads && unread.isNotEmpty) ...[
                           _label(colors, 'Unread'),
                           for (final channel in unread) channelRow(channel),
                         ],
                         if (session.categories.isNotEmpty)
-                          ..._categoryRows(colors, session, unread, channelRow)
+                          ..._categoryRows(
+                            colors,
+                            session,
+                            chrome.groupUnreads ? unread : const [],
+                            channelRow,
+                          )
                         else ...[
                           _label(
                             colors,
@@ -201,12 +222,16 @@ class _ChannelSidebarState extends ConsumerState<ChannelSidebar> {
                             trailing: '${channels.length}',
                           ),
                           for (final channel in channels.where(
-                            (c) => !unread.contains(c),
+                            (c) => !chrome.groupUnreads || !unread.contains(c),
                           ))
                             channelRow(channel),
                           if (dms.isNotEmpty) ...[
                             _label(colors, 'Direct'),
-                            for (final channel in _limitedDms(dms, dmLimit))
+                            for (final channel in _limitedDms(
+                              dms,
+                              dmLimit,
+                              session,
+                            ))
                               channelRow(channel),
                           ],
                         ],
@@ -222,54 +247,97 @@ class _ChannelSidebarState extends ConsumerState<ChannelSidebar> {
   List<Widget> _categoryRows(
     ParleyColors colors,
     SessionState session,
-    List<MmChannel> unread,
+    List<MmChannel> grouped,
     Widget Function(MmChannel channel) channelRow,
   ) {
-    final unreadIds = {for (final channel in unread) channel.id};
+    final groupedIds = {for (final channel in grouped) channel.id};
     final byId = {for (final channel in session.channels) channel.id: channel};
+    final me = ref.read(authControllerProvider).session?.user.id;
+    final selectedId = session.selectedChannelId;
+    final limit = ref.watch(chromeControllerProvider.select((s) => s.dmLimit));
     final rows = <Widget>[];
     for (final category in session.categories) {
-      var items = [
+      final all = [
         for (final id in category.channelIds)
-          if (byId[id] != null && !unreadIds.contains(id)) byId[id]!,
+          if (byId[id] case final channel?)
+            if (!channel.isDeleted || channel.id == selectedId)
+              if (!session.hiddenDmIds.contains(id) ||
+                  id == selectedId ||
+                  channel.unread ||
+                  channel.mentionCount > 0)
+                channel,
       ];
+      if (category.type == 'favorites' && all.isEmpty) continue;
+      var items = _sorted(category, all, session, me);
       if (category.type == 'direct_messages') {
-        final limit = ref.watch(chromeControllerProvider).dmLimit;
-        items = _limitedDms(items, limit);
+        items = _limitedDms(items, limit, session);
       }
-      if (items.isEmpty && category.collapsed) {
-        rows.add(
-          _CategoryHeader(category: category, count: 0, collapsed: true),
-        );
-        continue;
-      }
+      final visible = [
+        for (final channel in items)
+          if (!groupedIds.contains(channel.id)) channel,
+      ];
       rows.add(
         _CategoryHeader(
           category: category,
-          count: items.length,
+          count: all.length,
           collapsed: category.collapsed,
         ),
       );
-      if (category.collapsed) {
-        final unreadItems = [
-          for (final id in category.channelIds)
-            if (byId[id] != null && unreadIds.contains(id)) byId[id]!,
-        ];
-        for (final channel in unreadItems) {
-          rows.add(channelRow(channel));
+      for (final channel in visible) {
+        if (category.collapsed &&
+            channel.id != selectedId &&
+            !channel.unread &&
+            channel.mentionCount == 0) {
+          continue;
         }
-        continue;
-      }
-      for (final channel in items) {
         rows.add(channelRow(channel));
       }
     }
     return rows;
   }
 
-  List<MmChannel> _limitedDms(List<MmChannel> dms, int limit) {
+  List<MmChannel> _sorted(
+    MmChannelCategory category,
+    List<MmChannel> channels,
+    SessionState session,
+    String? me,
+  ) {
+    final sorting = category.sorting.isEmpty
+        ? (category.type == 'direct_messages' ? 'recent' : 'manual')
+        : category.sorting;
+    if (sorting == 'recent') {
+      return [...channels]
+        ..sort((a, b) => b.lastPostAt.compareTo(a.lastPostAt));
+    }
+    if (sorting == 'alpha') {
+      String label(MmChannel channel) => channelLabel(
+        channel,
+        session.users,
+        me,
+        memberIds: session.channelMembers[channel.id] ?? const [],
+      ).toLowerCase();
+      return [...channels]..sort((a, b) => label(a).compareTo(label(b)));
+    }
+    return channels;
+  }
+
+  /// Applies the "direct messages to show" limit while always keeping the
+  /// open conversation and anything unread visible.
+  List<MmChannel> _limitedDms(
+    List<MmChannel> dms,
+    int limit,
+    SessionState session,
+  ) {
     if (limit <= 0 || dms.length <= limit) return dms;
-    return dms.take(limit).toList();
+    final kept = dms.take(limit).toList();
+    for (final channel in dms.skip(limit)) {
+      if (channel.id == session.selectedChannelId ||
+          channel.unread ||
+          channel.mentionCount > 0) {
+        kept.add(channel);
+      }
+    }
+    return kept;
   }
 
   Widget _label(ParleyColors colors, String text, {String? trailing}) {
@@ -306,7 +374,7 @@ class _ChannelSidebarState extends ConsumerState<ChannelSidebar> {
   }
 }
 
-class _CategoryHeader extends ConsumerWidget {
+class _CategoryHeader extends ConsumerStatefulWidget {
   const _CategoryHeader({
     required this.category,
     required this.count,
@@ -318,44 +386,80 @@ class _CategoryHeader extends ConsumerWidget {
   final bool collapsed;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_CategoryHeader> createState() => _CategoryHeaderState();
+}
+
+class _CategoryHeaderState extends ConsumerState<_CategoryHeader> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
     final colors = context.colors;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 12, 4, 4),
-      child: Row(
-        children: [
-          Expanded(
-            child: GestureDetector(
-              onTap: () => ref
-                  .read(workspaceCoordinatorProvider)
-                  .toggleCategoryCollapsed(category.id),
-              child: Text(
-                category.label.toUpperCase(),
+    final category = widget.category;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => ref
+            .read(workspaceCoordinatorProvider)
+            .toggleCategoryCollapsed(category.id),
+        onSecondaryTap: () => _categoryMenu(context, ref, category),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(2, 12, 4, 4),
+          child: Row(
+            children: [
+              AnimatedRotation(
+                turns: widget.collapsed ? -0.25 : 0,
+                duration: ParleyMotion.wash,
+                child: ParleyIcon(
+                  ParleyIconName.chevronDown,
+                  size: 11,
+                  color: _hover ? colors.text : colors.textMuted,
+                ),
+              ),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Text(
+                  category.label.toUpperCase(),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: colors.typography.ui,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w500,
+                    letterSpacing: 0.84,
+                    color: _hover ? colors.text : colors.textMuted,
+                  ),
+                ),
+              ),
+              if (category.muted)
+                Padding(
+                  padding: const EdgeInsets.only(right: 4),
+                  child: ParleyIcon(
+                    ParleyIconName.mute,
+                    size: 11,
+                    color: colors.textMuted,
+                  ),
+                ),
+              Text(
+                '${widget.count}',
                 style: TextStyle(
                   fontFamily: colors.typography.ui,
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w500,
-                  letterSpacing: 0.84,
+                  fontSize: 11,
                   color: colors.textMuted,
                 ),
               ),
-            ),
+              HoverIcon(
+                icon: ParleyIconName.more,
+                tooltip: 'Category options',
+                size: 22,
+                onTap: () => _categoryMenu(context, ref, category),
+              ),
+            ],
           ),
-          Text(
-            '$count',
-            style: TextStyle(
-              fontFamily: colors.typography.ui,
-              fontSize: 11,
-              color: colors.textMuted,
-            ),
-          ),
-          HoverIcon(
-            icon: ParleyIconName.more,
-            tooltip: 'Category',
-            size: 22,
-            onTap: () => _categoryMenu(context, ref, category),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -373,7 +477,7 @@ Future<void> _categoryMenu(
       ParleyMenuRow(
         item: ParleyMenuItem(
           icon: ParleyIconName.mute,
-          label: category.muted ? 'Unmute' : 'Mute category',
+          label: category.muted ? 'Unmute category' : 'Mute category',
           onTap: () {
             Navigator.pop(context);
             ref
@@ -396,8 +500,10 @@ Future<void> _categoryMenu(
       ),
       ParleyMenuRow(
         item: ParleyMenuItem(
-          icon: ParleyIconName.threads,
-          label: 'Sort by recent',
+          icon: category.sorting == 'recent'
+              ? ParleyIconName.check
+              : ParleyIconName.clock,
+          label: 'Sort by recent activity',
           onTap: () {
             Navigator.pop(context);
             ref
@@ -408,13 +514,29 @@ Future<void> _categoryMenu(
       ),
       ParleyMenuRow(
         item: ParleyMenuItem(
-          icon: ParleyIconName.hash,
-          label: 'Sort A–Z',
+          icon: category.sorting == 'alpha'
+              ? ParleyIconName.check
+              : ParleyIconName.hash,
+          label: 'Sort alphabetically',
           onTap: () {
             Navigator.pop(context);
             ref
                 .read(workspaceCoordinatorProvider)
                 .sortCategory(category.id, 'alpha');
+          },
+        ),
+      ),
+      ParleyMenuRow(
+        item: ParleyMenuItem(
+          icon: category.sorting == 'manual'
+              ? ParleyIconName.check
+              : ParleyIconName.list,
+          label: 'Sort manually',
+          onTap: () {
+            Navigator.pop(context);
+            ref
+                .read(workspaceCoordinatorProvider)
+                .sortCategory(category.id, 'manual');
           },
         ),
       ),
@@ -462,21 +584,26 @@ Future<void> _renameCategory(
   MmChannelCategory category,
 ) async {
   final name = TextEditingController(text: category.displayName);
+  void save() {
+    if (name.text.trim().isEmpty) return;
+    Navigator.pop(context);
+    ref
+        .read(workspaceCoordinatorProvider)
+        .renameCategory(category.id, name.text.trim());
+  }
+
   await showParleyDialog<void>(
     context: context,
     title: 'Rename category',
-    child: ParleyField(controller: name, label: 'Name', autofocus: true),
+    child: ParleyField(
+      controller: name,
+      label: 'Name',
+      autofocus: true,
+      onSubmitted: (_) => save(),
+    ),
     actions: [
       ParleyGhostButton(label: 'Cancel', onTap: () => Navigator.pop(context)),
-      ParleyAccentButton(
-        label: 'Save',
-        onTap: () {
-          Navigator.pop(context);
-          ref
-              .read(workspaceCoordinatorProvider)
-              .renameCategory(category.id, name.text);
-        },
-      ),
+      ParleyAccentButton(label: 'Save', onTap: save),
     ],
   );
   name.dispose();
@@ -484,6 +611,12 @@ Future<void> _renameCategory(
 
 Future<void> _createCategory(BuildContext context, WidgetRef ref) async {
   final name = TextEditingController();
+  void create() {
+    if (name.text.trim().isEmpty) return;
+    Navigator.pop(context);
+    ref.read(workspaceCoordinatorProvider).createCategory(name.text.trim());
+  }
+
   await showParleyDialog<void>(
     context: context,
     title: 'New category',
@@ -492,16 +625,11 @@ Future<void> _createCategory(BuildContext context, WidgetRef ref) async {
       label: 'Name',
       hint: 'Clients',
       autofocus: true,
+      onSubmitted: (_) => create(),
     ),
     actions: [
       ParleyGhostButton(label: 'Cancel', onTap: () => Navigator.pop(context)),
-      ParleyAccentButton(
-        label: 'Create',
-        onTap: () {
-          Navigator.pop(context);
-          ref.read(workspaceCoordinatorProvider).createCategory(name.text);
-        },
-      ),
+      ParleyAccentButton(label: 'Create', onTap: create),
     ],
   );
   name.dispose();
@@ -682,6 +810,7 @@ class _HoverTileState extends State<_HoverTile> {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 0.5),
       child: MouseRegion(
+        cursor: SystemMouseCursors.click,
         onEnter: (_) => setState(() => _hover = true),
         onExit: (_) => setState(() => _hover = false),
         child: GestureDetector(
@@ -769,13 +898,45 @@ class _DraftRow extends ConsumerWidget {
   }
 }
 
-class _ChannelRow extends ConsumerWidget {
+class _ChannelRow extends ConsumerStatefulWidget {
   const _ChannelRow({super.key, required this.channel});
 
   final MmChannel channel;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_ChannelRow> createState() => _ChannelRowState();
+}
+
+class _ChannelRowState extends ConsumerState<_ChannelRow> {
+  bool _hover = false;
+
+  void _menu(Offset? at) {
+    RelativeRect? position;
+    if (at != null) {
+      final overlay =
+          Overlay.of(context).context.findRenderObject() as RenderBox?;
+      if (overlay != null) {
+        final local = overlay.globalToLocal(at);
+        position = RelativeRect.fromLTRB(
+          local.dx,
+          local.dy - 4,
+          overlay.size.width - local.dx,
+          overlay.size.height - local.dy,
+        );
+      }
+    }
+    showChannelMenu(
+      context,
+      ref,
+      widget.channel,
+      position: position,
+      fromSidebar: true,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final channel = widget.channel;
     final colors = context.colors;
     final sess = ref.watch(sessionControllerProvider);
     final selected = sess.selectedChannelId == channel.id;
@@ -785,80 +946,106 @@ class _ChannelRow extends ConsumerWidget {
     final members = sess.channelMembers[channel.id] ?? const <String>[];
     final user = dmPeer(channel, sess.users, me, memberIds: members);
     final mention = channel.mentionCount > 0;
+    final unread = (channel.unread || channel.msgCount > 0) && !channel.muted;
     final typing = ref
         .watch(timelineControllerProvider.select((s) => s.typingIn(channel.id)))
         .where((id) => id != me)
         .isNotEmpty;
     final label = channelLabel(channel, sess.users, me, memberIds: members);
-    return _HoverTile(
-      selected: selected,
-      focused: focused,
-      onTap: () =>
-          ref.read(workspaceCoordinatorProvider).openChannel(channel.id),
-      child: Row(
-        children: [
-          if (channel.isDm && user != null)
-            ProfileAvatar(
-              user: user,
-              size: 20,
-              radius: 10,
-              status: sess.statuses[user.id] ?? 'offline',
-              presenceBorder: colors.sidebar,
-              imageUrl: session == null || session.demo
-                  ? null
-                  : session.avatarUrl(
-                      user.id,
-                      lastPictureUpdate: user.lastPictureUpdate,
+    final dimmed = channel.muted && !selected && !mention;
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
+        onSecondaryTapUp: (details) => _menu(details.globalPosition),
+        child: Opacity(
+          opacity: dimmed ? 0.55 : 1,
+          child: _HoverTile(
+            selected: selected,
+            focused: focused,
+            onTap: () =>
+                ref.read(workspaceCoordinatorProvider).openChannel(channel.id),
+            child: Row(
+              children: [
+                if (channel.isDm && user != null)
+                  ProfileAvatar(
+                    user: user,
+                    size: 20,
+                    radius: 10,
+                    status: user.isBot
+                        ? null
+                        : sess.statuses[user.id] ?? 'offline',
+                    presenceBorder: colors.sidebar,
+                    imageUrl: session == null || session.demo
+                        ? null
+                        : session.avatarUrl(
+                            user.id,
+                            lastPictureUpdate: user.lastPictureUpdate,
+                          ),
+                  )
+                else
+                  ChannelGlyph(
+                    channel: channel,
+                    color: mention
+                        ? colors.alert
+                        : (selected ? colors.accent : colors.textMuted),
+                  ),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: colors.typography.ui,
+                      fontSize: 13.5,
+                      height: 1,
+                      fontWeight: (unread || mention)
+                          ? FontWeight.w600
+                          : FontWeight.w400,
+                      color: (unread || mention || selected)
+                          ? colors.text
+                          : colors.textIdle,
                     ),
-            )
-          else
-            ChannelGlyph(
-              channel: channel,
-              color: mention
-                  ? colors.alert
-                  : (selected ? colors.accent : colors.textMuted),
-            ),
-          const SizedBox(width: 9),
-          Expanded(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontFamily: colors.typography.ui,
-                fontSize: 13.5,
-                height: 1,
-                fontWeight: (channel.unread || mention)
-                    ? FontWeight.w600
-                    : FontWeight.w400,
-                color: (channel.unread || mention || selected)
-                    ? colors.text
-                    : colors.textIdle,
-              ),
+                  ),
+                ),
+                if (typing)
+                  const Padding(
+                    padding: EdgeInsets.only(left: 6),
+                    child: TypingDots(size: 5),
+                  ),
+                if (_hover)
+                  SizedBox(
+                    width: 20,
+                    height: 14,
+                    child: OverflowBox(
+                      maxWidth: 22,
+                      maxHeight: 22,
+                      child: HoverIcon(
+                        icon: ParleyIconName.more,
+                        tooltip: 'Channel options',
+                        size: 22,
+                        onTap: () => _menu(null),
+                      ),
+                    ),
+                  )
+                else ...[
+                  if (channel.muted)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 6),
+                      child: ParleyIcon(
+                        ParleyIconName.mute,
+                        size: 13,
+                        color: colors.textMuted,
+                      ),
+                    ),
+                  if (mention)
+                    UnreadBadge(count: channel.mentionCount, alert: true),
+                ],
+              ],
             ),
           ),
-          if (typing)
-            const Padding(
-              padding: EdgeInsets.only(left: 6),
-              child: TypingDots(size: 5),
-            ),
-          if (channel.muted)
-            Padding(
-              padding: const EdgeInsets.only(left: 6),
-              child: ParleyIcon(
-                ParleyIconName.mute,
-                size: 13,
-                color: colors.textMuted,
-              ),
-            ),
-          if (mention)
-            UnreadBadge(count: channel.mentionCount, alert: true)
-          else if (channel.msgCount > 0 || channel.unread)
-            UnreadBadge(
-              count: channel.msgCount > 0 ? channel.msgCount : 1,
-              alert: true,
-            ),
-        ],
+        ),
       ),
     );
   }

@@ -25,6 +25,7 @@ class DesktopServices {
           requestAlertPermission: true,
           requestBadgePermission: true,
           requestSoundPermission: true,
+          defaultPresentBadge: false,
         ),
       ),
       onDidReceiveNotificationResponse: _onResponse,
@@ -52,8 +53,28 @@ class DesktopServices {
 
   Future<void> setUnread(int mentions) async {
     if (!_ready) return;
+    final count = mentions < 0 ? 0 : mentions;
     try {
-      await windowManager.setBadgeLabel(mentions > 0 ? '$mentions' : '');
+      await windowManager.setBadgeLabel(count > 0 ? '$count' : '');
+    } catch (_) {}
+    if (count > 0) return;
+    try {
+      await _plugin.show(
+        id: 0x7ffffffe,
+        title: '',
+        body: '',
+        notificationDetails: const NotificationDetails(
+          macOS: DarwinNotificationDetails(
+            presentAlert: false,
+            presentBanner: false,
+            presentList: false,
+            presentSound: false,
+            presentBadge: true,
+            badgeNumber: 0,
+          ),
+        ),
+      );
+      await _plugin.cancel(id: 0x7ffffffe);
     } catch (_) {}
   }
 
@@ -72,12 +93,13 @@ class DesktopServices {
       title: mention
           ? '${author.displayName} mentioned you'
           : author.displayName,
-      body: '${channel.isDirect ? '' : '#${channel.name} · '}${post.message}',
+      body: '${channel.isDirect ? '' : '${channel.title} · '}${post.message}',
       notificationDetails: NotificationDetails(
         macOS: DarwinNotificationDetails(
           presentAlert: true,
           presentBanner: true,
           presentSound: true,
+          presentBadge: false,
           threadIdentifier: post.channelId,
         ),
       ),
@@ -104,6 +126,7 @@ class DesktopServices {
     try {
       await _plugin.cancelAll();
     } catch (_) {}
+    await setUnread(0);
   }
 
   Future<void> dispose() async {

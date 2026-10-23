@@ -738,6 +738,16 @@ class MattermostApi {
     return list.chronological;
   }
 
+  Future<List<MmPost>> flaggedPosts(String userId) async {
+    final list = MmPostList.fromJson(
+      await _get(
+        '/api/v4/users/$userId/posts/flagged',
+        query: {'per_page': 60},
+      ),
+    );
+    return [for (final id in list.order) ?list.posts[id]];
+  }
+
   Future<void> markUnread({
     required String userId,
     required String postId,

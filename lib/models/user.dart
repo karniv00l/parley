@@ -42,10 +42,20 @@ class MmUser {
     return username;
   }
 
+  /// Mattermost `display_settings/name_format`: `username`,
+  /// `nickname_full_name` or `full_name`. Set from server prefs at bootstrap.
+  static String nameFormat = 'username';
+
+  String get fullName => '$firstName $lastName'.trim();
+
   String get displayName {
-    final full = '$firstName $lastName'.trim();
-    if (full.isNotEmpty) return full;
-    if (nickname.isNotEmpty) return nickname;
+    switch (nameFormat) {
+      case 'nickname_full_name':
+        if (nickname.trim().isNotEmpty) return nickname.trim();
+        if (fullName.isNotEmpty) return fullName;
+      case 'full_name':
+        if (fullName.isNotEmpty) return fullName;
+    }
     return username;
   }
 

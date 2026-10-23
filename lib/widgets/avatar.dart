@@ -9,6 +9,7 @@ import 'channel_glyph.dart';
 import 'hover.dart';
 import 'parley_icon.dart';
 import 'popover.dart';
+import '../features/settings/settings_panel.dart';
 
 class InitialsAvatar extends ConsumerWidget {
   const InitialsAvatar({
@@ -218,42 +219,158 @@ class SelfAvatarButton extends ConsumerWidget {
 }
 
 Future<void> _selfMenu(BuildContext context, WidgetRef ref) {
+  final colors = context.colors;
+  final session = ref.read(authControllerProvider).session;
+  final me = session?.user;
+  if (me == null) return Future.value();
+  final state = ref.read(sessionControllerProvider);
+  final current = state.statuses[me.id] ?? state.ownStatus;
+  final custom = state.customStatuses[me.id];
+  final position = popoverRect(context);
+  final workspace = ref.read(workspaceCoordinatorProvider);
+
+  ParleyMenuRow statusRow(String status, VoidCallback onTap) {
+    return ParleyMenuRow(
+      item: ParleyMenuItem(
+        leading: PresenceDot(status: status, border: colors.bgRaised),
+        label: presenceLabel(status),
+        trailing: status == current ? ParleyIconName.check : null,
+        onTap: onTap,
+      ),
+    );
+  }
+
   return showParleyMenu(
     context: context,
-    position: popoverRect(context),
+    position: position,
     children: [
-      for (final status in const ['online', 'away', 'dnd', 'offline'])
-        ParleyMenuRow(
-          item: ParleyMenuItem(
-            icon: ParleyIconName.check,
-            label: status,
-            onTap: () {
-              Navigator.pop(context);
-              ref.read(workspaceCoordinatorProvider).setOwnStatus(status);
-            },
-          ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(13, 8, 13, 10),
+        child: Row(
+          children: [
+            InitialsAvatar(user: me, size: 32, radius: 16),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    me.fullName.isNotEmpty ? me.fullName : me.username,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: colors.typography.ui,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      color: colors.text,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '@${me.username}',
+                    style: TextStyle(
+                      fontFamily: colors.typography.ui,
+                      fontSize: 11.5,
+                      color: colors.textMuted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
-      const ParleyMenuDivider(),
+      ),
       ParleyMenuRow(
         item: ParleyMenuItem(
           icon: ParleyIconName.smile,
-          label: 'Custom status',
+          label: custom == null || custom.isEmpty
+              ? 'Set a custom status'
+              : custom.text,
+          subtitle: custom == null || custom.isEmpty ? null : 'Custom status',
           onTap: () {
             Navigator.pop(context);
-            ref.read(workspaceCoordinatorProvider).setSettingsOpen(true);
+            showCustomStatusEditor(context, ref);
           },
         ),
       ),
+      const ParleyMenuDivider(),
+      statusRow('online', () {
+        Navigator.pop(context);
+        workspace.setOwnStatus('online');
+      }),
+      statusRow('away', () {
+        Navigator.pop(context);
+        workspace.setOwnStatus('away');
+      }),
+      statusRow('dnd', () {
+        Navigator.pop(context);
+        _dndMenu(context, ref, position);
+      }),
+      statusRow('offline', () {
+        Navigator.pop(context);
+        workspace.setOwnStatus('offline');
+      }),
+      const ParleyMenuDivider(),
       ParleyMenuRow(
         item: ParleyMenuItem(
           icon: ParleyIconName.settings,
           label: 'Settings',
           onTap: () {
             Navigator.pop(context);
-            ref.read(workspaceCoordinatorProvider).setSettingsOpen(true);
+            workspace.setSettingsOpen(true);
           },
         ),
       ),
+      ParleyMenuRow(
+        item: ParleyMenuItem(
+          icon: ParleyIconName.leave,
+          label: 'Log out',
+          onTap: () {
+            Navigator.pop(context);
+            ref.read(authControllerProvider.notifier).logout();
+          },
+        ),
+      ),
+    ],
+  );
+}
+
+Future<void> _dndMenu(
+  BuildContext context,
+  WidgetRef ref,
+  RelativeRect position,
+) {
+  final now = DateTime.now();
+  final tomorrow = DateTime(now.year, now.month, now.day + 1, 9);
+  final options = <(String, DateTime?)>[
+    ("Don't clear", null),
+    ('30 minutes', now.add(const Duration(minutes: 30))),
+    ('1 hour', now.add(const Duration(hours: 1))),
+    ('2 hours', now.add(const Duration(hours: 2))),
+    ('Tomorrow', tomorrow),
+  ];
+  return showParleyMenu(
+    context: context,
+    position: position,
+    children: [
+      for (final (label, until) in options)
+        ParleyMenuRow(
+          item: ParleyMenuItem(
+            icon: ParleyIconName.clock,
+            label: label,
+            onTap: () {
+              Navigator.pop(context);
+              ref
+                  .read(workspaceCoordinatorProvider)
+                  .setOwnStatus(
+                    'dnd',
+                    dndEnd: until == null
+                        ? 0
+                        : until.millisecondsSinceEpoch ~/ 1000,
+                  );
+            },
+          ),
+        ),
     ],
   );
 }
