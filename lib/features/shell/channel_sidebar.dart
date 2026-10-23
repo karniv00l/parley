@@ -711,7 +711,7 @@ Future<void> _createCategory(BuildContext context, WidgetRef ref) async {
   await showParleyDialog<void>(
     context: context,
     title: 'Create new category',
-    subtitle: 'Use “Move to…” on a channel to add it to this category.',
+    subtitle: 'Drag channels into this category to organize your sidebar.',
     child: ParleyField(
       controller: name,
       label: 'Name',
