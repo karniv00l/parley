@@ -363,37 +363,39 @@ class _MemberStack extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    // Every disc is the same 28px: a 2px ring in the page colour around a
+    // 24px face, so overlaps read as cut-outs. The "+N" face is opaque.
+    Widget ring(Widget face) => Container(
+      width: 28,
+      height: 28,
+      padding: const EdgeInsets.all(2),
+      decoration: BoxDecoration(color: colors.bg, shape: BoxShape.circle),
+      child: face,
+    );
     return HoverSpreadStack(
-      childSize: 24,
-      restStep: 17,
-      hoverStep: 26,
+      childSize: 28,
+      restStep: 19,
+      hoverStep: 30,
       children: [
         for (final user in shown)
-          Container(
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(color: colors.bg, width: 2),
-            ),
-            child: ProfileAvatar(user: user, size: 24, radius: 12),
-          ),
+          ring(ProfileAvatar(user: user, size: 24, radius: 12)),
         if (extra > 0)
-          Container(
-            width: 24,
-            height: 24,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: colors.wash,
-              shape: BoxShape.circle,
-              border: Border.all(color: colors.bg, width: 2),
-            ),
-            child: Text(
-              '+$extra',
-              style: TextStyle(
-                fontFamily: colors.typography.ui,
-                fontSize: 9.5,
-                fontWeight: FontWeight.w500,
-                height: 1,
-                color: colors.textMuted,
+          ring(
+            Container(
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: Color.alphaBlend(colors.washHover, colors.bg),
+                shape: BoxShape.circle,
+              ),
+              child: Text(
+                '+$extra',
+                style: TextStyle(
+                  fontFamily: colors.typography.ui,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w600,
+                  height: 1,
+                  color: colors.textSecondary,
+                ),
               ),
             ),
           ),
