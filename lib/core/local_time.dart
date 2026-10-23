@@ -40,6 +40,7 @@ String lastOnlinePhrase(DateTime time, {DateTime? now}) {
 ({String abbreviation, String clock, String? offset})? localTimeCard(
   String? iana, {
   DateTime? now,
+  bool clock24 = false,
 }) {
   final theirs = nowInTimeZone(iana);
   if (theirs == null) return null;
@@ -53,7 +54,7 @@ String lastOnlinePhrase(DateTime time, {DateTime? now}) {
   }
   return (
     abbreviation: theirs.timeZoneName,
-    clock: DateFormat('h:mm a').format(theirs),
+    clock: clockTime(theirs, clock24: clock24),
     offset: offset,
   );
 }

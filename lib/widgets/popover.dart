@@ -225,11 +225,13 @@ RelativeRect popoverRect(BuildContext context, {Offset offset = Offset.zero}) {
     return const RelativeRect.fromLTRB(80, 80, 0, 0);
   }
   final origin = box.localToGlobal(offset, ancestor: overlay);
+  // top = anchor's bottom edge; bottom = distance from the anchor's top edge
+  // to the overlay bottom, so the layout can flip the popover above it.
   return RelativeRect.fromLTRB(
     origin.dx,
     origin.dy + box.size.height,
     overlay.size.width - origin.dx - box.size.width,
-    overlay.size.height - origin.dy - box.size.height,
+    overlay.size.height - origin.dy,
   );
 }
 
@@ -251,7 +253,9 @@ class _PopoverLayout extends SingleChildLayoutDelegate {
       x = size.width - childSize.width - 8;
     }
     if (y + childSize.height > size.height - 8) {
-      y = size.height - childSize.height - 8;
+      // Not enough room below: open above the anchor, like native menus.
+      final above = size.height - position.bottom - childSize.height - 4;
+      y = above >= 8 ? above : size.height - childSize.height - 8;
     }
     return Offset(x.clamp(8, size.width), y.clamp(8, size.height));
   }

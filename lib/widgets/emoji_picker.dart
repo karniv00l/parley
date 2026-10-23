@@ -310,41 +310,42 @@ class _EmojiPickerSheetState extends ConsumerState<EmojiPickerSheet> {
           ),
           if (_query.text.trim().isEmpty) ...[
             const SizedBox(height: 8),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  for (final tab in tabs)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 4),
-                      child: PressScale(
-                        onTap: () => setState(() => _category = tab),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 5,
-                          ),
-                          decoration: BoxDecoration(
+            // Wrap rather than a horizontal scroller: mouse wheels can't
+            // reach clipped tabs on desktop.
+            Wrap(
+              spacing: 2,
+              runSpacing: 2,
+              children: [
+                for (final tab in tabs)
+                  Padding(
+                    padding: EdgeInsets.zero,
+                    child: PressScale(
+                      onTap: () => setState(() => _category = tab),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: _category == tab
+                              ? colors.wash
+                              : Colors.transparent,
+                          borderRadius: BorderRadius.circular(7),
+                        ),
+                        child: Text(
+                          tab,
+                          style: TextStyle(
+                            fontFamily: colors.typography.ui,
+                            fontSize: 11,
                             color: _category == tab
-                                ? colors.wash
-                                : Colors.transparent,
-                            borderRadius: BorderRadius.circular(7),
-                          ),
-                          child: Text(
-                            tab,
-                            style: TextStyle(
-                              fontFamily: colors.typography.ui,
-                              fontSize: 11,
-                              color: _category == tab
-                                  ? colors.text
-                                  : colors.textMuted,
-                            ),
+                                ? colors.text
+                                : colors.textMuted,
                           ),
                         ),
                       ),
                     ),
-                ],
-              ),
+                  ),
+              ],
             ),
           ],
         ],

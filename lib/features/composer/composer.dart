@@ -423,12 +423,12 @@ class _ComposerState extends ConsumerState<Composer> {
     );
   }
 
-  Future<void> _pickEmoji() async {
+  Future<void> _pickEmoji(BuildContext anchor) async {
     final custom = [
       for (final emoji in ref.read(chromeControllerProvider).customEmoji)
         EmojiChoice(name: emoji.name, glyph: ':${emoji.name}:'),
     ];
-    final choice = await showEmojiPicker(context: context, custom: custom);
+    final choice = await showEmojiPicker(context: anchor, custom: custom);
     if (choice != null) _insertEmoji(choice);
   }
 
@@ -586,7 +586,7 @@ class _ComposerState extends ConsumerState<Composer> {
             child: Row(
               children: [
                 Text(
-                  'Scheduled ${DateFormat('MMM d, h:mm a').format(DateTime.fromMillisecondsSinceEpoch(composer.scheduledAt!))}',
+                  'Scheduled for ${DateFormat('MMM d').format(DateTime.fromMillisecondsSinceEpoch(composer.scheduledAt!))} at ${clockTime(DateTime.fromMillisecondsSinceEpoch(composer.scheduledAt!), clock24: chrome.clock24)}',
                   style: TextStyle(
                     fontFamily: colors.typography.ui,
                     fontSize: 12,
@@ -752,10 +752,12 @@ class _ComposerState extends ConsumerState<Composer> {
                                   () => _wrap('~', ''),
                                   'Link a channel',
                                 ),
-                                _iconTool(
-                                  ParleyIconName.smile,
-                                  () => unawaited(_pickEmoji()),
-                                  'Emoji',
+                                Builder(
+                                  builder: (anchor) => _iconTool(
+                                    ParleyIconName.smile,
+                                    () => unawaited(_pickEmoji(anchor)),
+                                    'Emoji',
+                                  ),
                                 ),
                                 _iconTool(
                                   ParleyIconName.clock,
@@ -793,10 +795,12 @@ class _ComposerState extends ConsumerState<Composer> {
                                   () => unawaited(_attach()),
                                   'Attach files  ⌘U',
                                 ),
-                                _iconTool(
-                                  ParleyIconName.smile,
-                                  () => unawaited(_pickEmoji()),
-                                  'Emoji',
+                                Builder(
+                                  builder: (anchor) => _iconTool(
+                                    ParleyIconName.smile,
+                                    () => unawaited(_pickEmoji(anchor)),
+                                    'Emoji',
+                                  ),
                                 ),
                                 const Spacer(),
                                 _SendButton(

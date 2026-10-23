@@ -93,7 +93,10 @@ class _UserProfileCardState extends ConsumerState<UserProfileCard> {
     final user = session.users[widget.user.id] ?? widget.user;
     final status = session.statuses[user.id];
     final lastOnline = _lastOnline(status);
-    final local = localTimeCard(user.timezone.iana);
+    final local = localTimeCard(
+      user.timezone.iana,
+      clock24: ref.watch(chromeControllerProvider.select((s) => s.clock24)),
+    );
     final badge = user.roleBadge;
     final email = user.email.trim();
     final channels = session.publicChannels;
