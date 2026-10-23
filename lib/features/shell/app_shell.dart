@@ -46,15 +46,20 @@ class AppShell extends ConsumerWidget {
               .where((c) => c.id == chrome.infoChannelId)
               .firstOrNull;
 
-    void ifNav(VoidCallback action) {
+    // Modifier shortcuts work while typing; bare keys (J/K/arrows) don't.
+    void ifNoOverlay(VoidCallback action) {
       if (chrome.searchOpen ||
           chrome.settingsOpen ||
           chrome.findOpen ||
           chrome.shortcutsOpen) {
         return;
       }
-      if (_textInputFocused()) return;
       action();
+    }
+
+    void ifNav(VoidCallback action) {
+      if (_textInputFocused()) return;
+      ifNoOverlay(action);
     }
 
     return Shortcuts(
@@ -75,16 +80,15 @@ class AppShell extends ConsumerWidget {
         const SingleActivator(LogicalKeyboardKey.arrowUp):
             const MoveSidebarIntent(-1),
         const SingleActivator(LogicalKeyboardKey.arrowUp, alt: true):
-            const MoveUnreadIntent(-1),
+            const StepChannelIntent(-1),
         const SingleActivator(LogicalKeyboardKey.arrowDown, alt: true):
-            const MoveUnreadIntent(1),
+            const StepChannelIntent(1),
         const SingleActivator(
           LogicalKeyboardKey.arrowUp,
           alt: true,
           shift: true,
         ): const MoveUnreadIntent(
           -1,
-          mentionsOnly: true,
         ),
         const SingleActivator(
           LogicalKeyboardKey.arrowDown,
@@ -92,8 +96,11 @@ class AppShell extends ConsumerWidget {
           shift: true,
         ): const MoveUnreadIntent(
           1,
-          mentionsOnly: true,
         ),
+        const SingleActivator(LogicalKeyboardKey.bracketLeft, meta: true):
+            const HistoryIntent(forward: false),
+        const SingleActivator(LogicalKeyboardKey.bracketRight, meta: true):
+            const HistoryIntent(forward: true),
         const SingleActivator(LogicalKeyboardKey.keyA, meta: true, shift: true):
             const OpenSettingsIntent(),
         const SingleActivator(LogicalKeyboardKey.keyM, meta: true, shift: true):
@@ -209,11 +216,22 @@ class AppShell extends ConsumerWidget {
           ),
           MoveUnreadIntent: CallbackAction<MoveUnreadIntent>(
             onInvoke: (intent) {
-              ifNav(
-                () => coordinator.moveUnreadSidebar(
-                  intent.delta,
-                  mentionsOnly: intent.mentionsOnly,
-                ),
+              ifNoOverlay(() => coordinator.moveUnreadSidebar(intent.delta));
+              return null;
+            },
+          ),
+          StepChannelIntent: CallbackAction<StepChannelIntent>(
+            onInvoke: (intent) {
+              ifNoOverlay(() => coordinator.moveSidebar(intent.delta));
+              return null;
+            },
+          ),
+          HistoryIntent: CallbackAction<HistoryIntent>(
+            onInvoke: (intent) {
+              ifNoOverlay(
+                () => intent.forward
+                    ? coordinator.goForward()
+                    : coordinator.goBack(),
               );
               return null;
             },

@@ -11,6 +11,7 @@ import '../../data/cache_store.dart';
 import '../../fixtures/demo_workspace.dart';
 import '../../models/models.dart';
 import '../providers.dart';
+import 'sidebar_layout.dart';
 import 'workspace_event.dart';
 
 class WorkspaceCoordinator {
@@ -1557,14 +1558,24 @@ class WorkspaceCoordinator {
     }
   }
 
+  List<MmChannel> get _sidebarOrder => sidebarOrder(
+    _session,
+    me: ref.read(authControllerProvider).session?.user.id,
+    dmLimit: _chrome.dmLimit,
+    groupUnreads: _chrome.groupUnreads,
+  );
+
   void moveSidebar(int delta) {
-    _stepChannels(_session.sidebarChannels, delta);
+    _stepChannels(_sidebarOrder, delta);
   }
 
-  void moveUnreadSidebar(int delta, {bool mentionsOnly = false}) {
+  /// ⌥⇧↑/↓: the previous/next unread channel in sidebar order.
+  void moveUnreadSidebar(int delta) {
+    final current = _session.selectedChannelId;
     final list = [
-      for (final channel in _session.unread)
-        if (!mentionsOnly || channel.mentionCount > 0) channel,
+      for (final channel in _sidebarOrder)
+        if (channel.id == current || channel.unread || channel.mentionCount > 0)
+          channel,
     ];
     _stepChannels(list, delta);
   }
@@ -1611,7 +1622,7 @@ class WorkspaceCoordinator {
       }
       return;
     }
-    final list = _session.sidebarChannels;
+    final list = _sidebarOrder;
     if (index < list.length) {
       unawaited(openChannel(list[index].id));
     }

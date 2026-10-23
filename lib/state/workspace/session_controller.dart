@@ -68,36 +68,6 @@ class SessionState {
 
   ChannelStats? statsFor(String channelId) => channelStats[channelId];
 
-  List<MmChannel> get sidebarChannels {
-    final seen = <String>{};
-    final out = <MmChannel>[];
-    void add(MmChannel channel) {
-      if (channel.isDeleted || !seen.add(channel.id)) return;
-      out.add(channel);
-    }
-
-    for (final channel in unread) {
-      add(channel);
-    }
-    if (categories.isNotEmpty) {
-      final byId = {for (final channel in channels) channel.id: channel};
-      for (final category in categories) {
-        for (final id in category.channelIds) {
-          final channel = byId[id];
-          if (channel != null) add(channel);
-        }
-      }
-    } else {
-      for (final channel in publicChannels) {
-        add(channel);
-      }
-      for (final channel in dms) {
-        add(channel);
-      }
-    }
-    return out;
-  }
-
   int get unreadChannelCount =>
       channels.where((c) => c.unread || c.mentionCount > 0).length;
 

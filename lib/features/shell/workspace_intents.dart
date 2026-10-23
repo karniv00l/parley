@@ -42,9 +42,19 @@ class MoveSidebarIntent extends Intent {
 }
 
 class MoveUnreadIntent extends Intent {
-  const MoveUnreadIntent(this.delta, {this.mentionsOnly = false});
+  const MoveUnreadIntent(this.delta);
   final int delta;
-  final bool mentionsOnly;
+}
+
+/// ⌥↑/⌥↓: previous/next channel, even while typing (Mattermost parity).
+class StepChannelIntent extends Intent {
+  const StepChannelIntent(this.delta);
+  final int delta;
+}
+
+class HistoryIntent extends Intent {
+  const HistoryIntent({required this.forward});
+  final bool forward;
 }
 
 class JumpIndexIntent extends Intent {

@@ -5,6 +5,7 @@ import '../../core/channel_label.dart';
 import '../../core/theme/parley_palette.dart';
 import '../../models/models.dart';
 import '../../state/providers.dart';
+import '../../state/workspace/sidebar_layout.dart';
 import '../profile/user_profile_popover.dart';
 import '../../widgets/channel_glyph.dart';
 import '../../widgets/dialog.dart';
@@ -227,7 +228,7 @@ class _ChannelSidebarState extends ConsumerState<ChannelSidebar> {
                             channelRow(channel),
                           if (dms.isNotEmpty) ...[
                             _label(colors, 'Direct'),
-                            for (final channel in _limitedDms(
+                            for (final channel in limitedDms(
                               dms,
                               dmLimit,
                               session,
@@ -250,94 +251,22 @@ class _ChannelSidebarState extends ConsumerState<ChannelSidebar> {
     List<MmChannel> grouped,
     Widget Function(MmChannel channel) channelRow,
   ) {
-    final groupedIds = {for (final channel in grouped) channel.id};
-    final byId = {for (final channel in session.channels) channel.id: channel};
-    final me = ref.read(authControllerProvider).session?.user.id;
-    final selectedId = session.selectedChannelId;
-    final limit = ref.watch(chromeControllerProvider.select((s) => s.dmLimit));
-    final rows = <Widget>[];
-    for (final category in session.categories) {
-      final all = [
-        for (final id in category.channelIds)
-          if (byId[id] case final channel?)
-            if (!channel.isDeleted || channel.id == selectedId)
-              if (!session.hiddenDmIds.contains(id) ||
-                  id == selectedId ||
-                  channel.unread ||
-                  channel.mentionCount > 0)
-                channel,
-      ];
-      if (category.type == 'favorites' && all.isEmpty) continue;
-      var items = _sorted(category, all, session, me);
-      if (category.type == 'direct_messages') {
-        items = _limitedDms(items, limit, session);
-      }
-      final visible = [
-        for (final channel in items)
-          if (!groupedIds.contains(channel.id)) channel,
-      ];
-      rows.add(
+    final sections = sidebarSections(
+      session,
+      me: ref.read(authControllerProvider).session?.user.id,
+      dmLimit: ref.watch(chromeControllerProvider.select((s) => s.dmLimit)),
+      grouped: {for (final channel in grouped) channel.id},
+    );
+    return [
+      for (final section in sections) ...[
         _CategoryHeader(
-          category: category,
-          count: all.length,
-          collapsed: category.collapsed,
+          category: section.category,
+          count: section.count,
+          collapsed: section.category.collapsed,
         ),
-      );
-      for (final channel in visible) {
-        if (category.collapsed &&
-            channel.id != selectedId &&
-            !channel.unread &&
-            channel.mentionCount == 0) {
-          continue;
-        }
-        rows.add(channelRow(channel));
-      }
-    }
-    return rows;
-  }
-
-  List<MmChannel> _sorted(
-    MmChannelCategory category,
-    List<MmChannel> channels,
-    SessionState session,
-    String? me,
-  ) {
-    final sorting = category.sorting.isEmpty
-        ? (category.type == 'direct_messages' ? 'recent' : 'manual')
-        : category.sorting;
-    if (sorting == 'recent') {
-      return [...channels]
-        ..sort((a, b) => b.lastPostAt.compareTo(a.lastPostAt));
-    }
-    if (sorting == 'alpha') {
-      String label(MmChannel channel) => channelLabel(
-        channel,
-        session.users,
-        me,
-        memberIds: session.channelMembers[channel.id] ?? const [],
-      ).toLowerCase();
-      return [...channels]..sort((a, b) => label(a).compareTo(label(b)));
-    }
-    return channels;
-  }
-
-  /// Applies the "direct messages to show" limit while always keeping the
-  /// open conversation and anything unread visible.
-  List<MmChannel> _limitedDms(
-    List<MmChannel> dms,
-    int limit,
-    SessionState session,
-  ) {
-    if (limit <= 0 || dms.length <= limit) return dms;
-    final kept = dms.take(limit).toList();
-    for (final channel in dms.skip(limit)) {
-      if (channel.id == session.selectedChannelId ||
-          channel.unread ||
-          channel.mentionCount > 0) {
-        kept.add(channel);
-      }
-    }
-    return kept;
+        for (final channel in section.channels) channelRow(channel),
+      ],
+    ];
   }
 
   Widget _label(ParleyColors colors, String text, {String? trailing}) {

@@ -891,7 +891,11 @@ class _ForwardListState extends ConsumerState<_ForwardList> {
     final me = ref.watch(authControllerProvider).session?.user.id;
     final needle = _query.text.trim().toLowerCase();
     final entries = [
-      for (final channel in session.sidebarChannels)
+      for (final channel in [
+        ...session.channels.where(
+          (c) => !c.isDeleted && !session.hiddenDmIds.contains(c.id),
+        ),
+      ]..sort((a, b) => b.lastPostAt.compareTo(a.lastPostAt)))
         if (!channel.isDeleted)
           (
             channel: channel,

@@ -35,13 +35,6 @@ class MmUser {
   final Map<String, dynamic> notifyProps;
   final MmUserTimezone timezone;
 
-  /// First name or username — matches Slack's "Write to konon" voice.
-  String get shortName {
-    if (firstName.trim().isNotEmpty) return firstName.trim();
-    if (nickname.trim().isNotEmpty) return nickname.trim();
-    return username;
-  }
-
   /// Mattermost `display_settings/name_format`: `username`,
   /// `nickname_full_name` or `full_name`. Set from server prefs at bootstrap.
   static String nameFormat = 'username';

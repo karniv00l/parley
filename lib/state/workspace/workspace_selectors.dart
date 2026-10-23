@@ -7,10 +7,6 @@ final selectedChannelProvider = Provider<MmChannel?>((ref) {
   return ref.watch(sessionControllerProvider).selectedChannel;
 });
 
-final sidebarChannelsProvider = Provider<List<MmChannel>>((ref) {
-  return ref.watch(sessionControllerProvider).sidebarChannels;
-});
-
 final currentTimelineProvider = Provider<List<MmPost>>((ref) {
   final id = ref.watch(
     sessionControllerProvider.select((s) => s.selectedChannelId),

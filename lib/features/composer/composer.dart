@@ -510,7 +510,7 @@ class _ComposerState extends ConsumerState<Composer> {
         (noteToSelf
             ? 'Write to yourself'
             : peer != null
-            ? 'Write to ${peer.shortName}'
+            ? 'Write to ${peer.displayName}'
             : channel == null
             ? 'Write a message…'
             : widget.rootId != null
@@ -543,8 +543,8 @@ class _ComposerState extends ConsumerState<Composer> {
                 Expanded(
                   child: Text(
                     afterHours || dnd
-                        ? '${peer.shortName} is ${dnd ? 'on DND' : 'outside working hours'} · local ${clockTime(theirTime, clock24: chrome.clock24)}'
-                        : 'The time for ${peer.shortName} is ${clockTime(theirTime, clock24: chrome.clock24)}',
+                        ? '${peer.displayName} is ${dnd ? 'on DND' : 'outside working hours'} · local ${clockTime(theirTime, clock24: chrome.clock24)}'
+                        : 'The time for ${peer.displayName} is ${clockTime(theirTime, clock24: chrome.clock24)}',
                     style: TextStyle(
                       fontFamily: colors.typography.ui,
                       fontSize: 12,

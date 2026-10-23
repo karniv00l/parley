@@ -25,8 +25,9 @@ class ShortcutsOverlay extends ConsumerWidget {
       'Channels',
       [
         ('Next / previous', 'J / K or ↑ ↓'),
-        ('Unread channel', '⌥↑ / ⌥↓'),
-        ('Unread mention', '⌥⇧↑ / ⌥⇧↓'),
+        ('Previous / next channel', '⌥↑ / ⌥↓'),
+        ('Previous / next unread', '⌥⇧↑ / ⌥⇧↓'),
+        ('Back / forward', '⌘[ / ⌘]'),
         ('Team or channel 1–9', '⌘1–9'),
       ],
     ),
