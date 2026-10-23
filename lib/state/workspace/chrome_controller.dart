@@ -4,6 +4,9 @@ import '../../models/models.dart';
 
 enum RailSection { channels, mentions, dms, threads, drafts, search, profile }
 
+/// Which right-hand channel panel is open.
+enum ChannelPanel { info, files }
+
 class DownloadItem {
   const DownloadItem({
     required this.id,
@@ -55,7 +58,8 @@ class ChromeState {
     this.customEmoji = const [],
     this.commands = const [],
     this.bookmarks = const {},
-    this.infoChannelId,
+    this.panelChannelId,
+    this.panel = ChannelPanel.info,
     this.lightbox,
   });
 
@@ -88,7 +92,8 @@ class ChromeState {
   final List<MmCustomEmoji> customEmoji;
   final List<MmSlashCommand> commands;
   final Map<String, List<MmChannelBookmark>> bookmarks;
-  final String? infoChannelId;
+  final String? panelChannelId;
+  final ChannelPanel panel;
   final MmFileInfo? lightbox;
 
   bool isFlagged(String postId) => flaggedPostIds.contains(postId);
@@ -125,8 +130,9 @@ class ChromeState {
     List<MmCustomEmoji>? customEmoji,
     List<MmSlashCommand>? commands,
     Map<String, List<MmChannelBookmark>>? bookmarks,
-    String? infoChannelId,
-    bool clearInfo = false,
+    String? panelChannelId,
+    ChannelPanel? panel,
+    bool clearPanel = false,
     MmFileInfo? lightbox,
     bool clearLightbox = false,
   }) {
@@ -160,7 +166,10 @@ class ChromeState {
       customEmoji: customEmoji ?? this.customEmoji,
       commands: commands ?? this.commands,
       bookmarks: bookmarks ?? this.bookmarks,
-      infoChannelId: clearInfo ? null : (infoChannelId ?? this.infoChannelId),
+      panelChannelId: clearPanel
+          ? null
+          : (panelChannelId ?? this.panelChannelId),
+      panel: panel ?? this.panel,
       lightbox: clearLightbox ? null : (lightbox ?? this.lightbox),
     );
   }

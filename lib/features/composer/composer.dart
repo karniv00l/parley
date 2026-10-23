@@ -529,7 +529,8 @@ class _ComposerState extends ConsumerState<Composer> {
           _EditingBanner(
             onCancel: () => ref.read(workspaceCoordinatorProvider).cancelEdit(),
           ),
-        if (peer != null && theirTime != null)
+        // Like Mattermost, only mention their clock when it matters.
+        if (peer != null && theirTime != null && (afterHours || dnd))
           Padding(
             padding: const EdgeInsets.only(bottom: 6),
             child: Row(
@@ -542,16 +543,12 @@ class _ComposerState extends ConsumerState<Composer> {
                 const SizedBox(width: 9),
                 Expanded(
                   child: Text(
-                    afterHours || dnd
-                        ? '${peer.displayName} is ${dnd ? 'on DND' : 'outside working hours'} · local ${clockTime(theirTime, clock24: chrome.clock24)}'
-                        : 'The time for ${peer.displayName} is ${clockTime(theirTime, clock24: chrome.clock24)}',
+                    '${peer.displayName} is ${dnd ? 'on Do Not Disturb' : 'outside working hours'} · it’s ${clockTime(theirTime, clock24: chrome.clock24)} for them',
                     style: TextStyle(
                       fontFamily: colors.typography.ui,
                       fontSize: 12,
                       height: 1,
-                      color: dnd || afterHours
-                          ? colors.alert
-                          : colors.textMuted,
+                      color: colors.alert,
                     ),
                   ),
                 ),

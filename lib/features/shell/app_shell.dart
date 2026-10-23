@@ -38,12 +38,12 @@ class AppShell extends ConsumerWidget {
     );
     final threadsOpen = chrome.rail == RailSection.threads;
     final coordinator = ref.read(workspaceCoordinatorProvider);
-    final infoChannel = chrome.infoChannelId == null
+    final panelChannel = chrome.panelChannelId == null
         ? null
         : ref
               .watch(sessionControllerProvider)
               .channels
-              .where((c) => c.id == chrome.infoChannelId)
+              .where((c) => c.id == chrome.panelChannelId)
               .firstOrNull;
 
     // Modifier shortcuts work while typing; bare keys (J/K/arrows) don't.
@@ -295,7 +295,10 @@ class AppShell extends ConsumerWidget {
                 if (chrome.findOpen) const FindOverlay(),
                 if (chrome.settingsOpen) const SettingsPanel(),
                 if (chrome.shortcutsOpen) const ShortcutsOverlay(),
-                if (infoChannel != null) ChannelInfoPanel(channel: infoChannel),
+                if (panelChannel != null)
+                  chrome.panel == ChannelPanel.files
+                      ? ChannelFilesPanel(channel: panelChannel)
+                      : ChannelInfoPanel(channel: panelChannel),
                 if (chrome.lightbox != null)
                   FileLightbox(file: chrome.lightbox!),
                 const ToastHost(),

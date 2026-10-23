@@ -418,41 +418,7 @@ Future<void> showChannelFiles(
   WidgetRef ref,
   MmChannel channel,
 ) async {
-  final files = await ref
-      .read(workspaceCoordinatorProvider)
-      .loadChannelFiles(channel.id);
-  if (!context.mounted) return;
-  await showParleyDialog<void>(
-    context: context,
-    title: 'Files',
-    height: 460,
-    child: files.isEmpty
-        ? const _DialogEmpty('No files yet.')
-        : ListView(
-            children: [
-              for (final file in files)
-                ParleyChoiceRow(
-                  leading: _FileThumb(file: file),
-                  label: file.name,
-                  subtitle: [
-                    file.prettySize,
-                    if (file.createAt > 0)
-                      fullTimestamp(
-                        DateTime.fromMillisecondsSinceEpoch(file.createAt),
-                        clock24: ref.read(chromeControllerProvider).clock24,
-                      ),
-                  ].join('  ·  '),
-                  onTap: () {
-                    Navigator.pop(context);
-                    ref.read(workspaceCoordinatorProvider).setLightbox(file);
-                  },
-                ),
-            ],
-          ),
-    actions: [
-      ParleyGhostButton(label: 'Close', onTap: () => Navigator.pop(context)),
-    ],
-  );
+  ref.read(workspaceCoordinatorProvider).setChannelFiles(channel.id);
 }
 
 Future<void> showInvitePeople(BuildContext context, WidgetRef ref) async {
@@ -690,166 +656,143 @@ class ChannelInfoPanel extends ConsumerWidget {
       ),
     );
 
-    return Material(
-      color: colors.shadow.withValues(alpha: 0.28),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: close,
-        child: Align(
-          alignment: Alignment.centerRight,
-          child: GestureDetector(
-            onTap: () {},
-            child: Container(
-              width: 360,
-              height: double.infinity,
-              decoration: BoxDecoration(
-                color: colors.sidebar,
-                border: Border(left: BorderSide(color: colors.hairline)),
+    return _SidePanel(
+      onClose: close,
+      children: [
+        Row(
+          children: [
+            if (peer != null)
+              InitialsAvatar(user: peer, size: 36, radius: 18)
+            else
+              Container(
+                width: 36,
+                height: 36,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: colors.wash,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: ChannelGlyph(channel: channel, size: 16),
               ),
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(14, 22, 14, 18),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      if (peer != null)
-                        InitialsAvatar(user: peer, size: 36, radius: 18)
-                      else
-                        Container(
-                          width: 36,
-                          height: 36,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: colors.wash,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: ChannelGlyph(channel: channel, size: 16),
-                        ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontFamily: colors.typography.display,
-                                fontSize: 17,
-                                fontWeight: FontWeight.w600,
-                                color: colors.text,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              kind,
-                              style: TextStyle(
-                                fontFamily: colors.typography.ui,
-                                fontSize: 12,
-                                color: colors.textMuted,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      HoverIcon(
-                        icon: ParleyIconName.close,
-                        tooltip: 'Close',
-                        size: 28,
-                        onTap: close,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  Row(
-                    children: [
-                      _InfoAction(
-                        icon: starred
-                            ? ParleyIconName.starFilled
-                            : ParleyIconName.star,
-                        label: starred ? 'Favorited' : 'Favorite',
-                        active: starred,
-                        onTap: () => workspace.toggleStar(channel.id),
-                      ),
-                      const SizedBox(width: 8),
-                      _InfoAction(
-                        icon: ParleyIconName.mute,
-                        label: channel.muted ? 'Muted' : 'Mute',
-                        active: channel.muted,
-                        onTap: () => workspace.toggleMute(channel.id),
-                      ),
-                      const SizedBox(width: 8),
-                      _InfoAction(
-                        icon: ParleyIconName.copy,
-                        label: 'Copy link',
-                        onTap: () async {
-                          await copyChannelLink(ref, channel);
-                          workspace.showNotice('Link copied');
-                        },
-                      ),
-                    ],
-                  ),
-                  if (!channel.isDirect) ...[
-                    section('About'),
-                    _InfoText(
-                      label: 'Purpose',
-                      text: channel.purpose,
-                      empty: 'No purpose set',
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: colors.typography.display,
+                      fontSize: 17,
+                      fontWeight: FontWeight.w600,
+                      color: colors.text,
                     ),
-                    const SizedBox(height: 10),
-                    _InfoText(
-                      label: 'Header',
-                      text: channel.header,
-                      empty: 'No header set',
-                      onEdit: () => showEditHeader(context, ref, channel),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    kind,
+                    style: TextStyle(
+                      fontFamily: colors.typography.ui,
+                      fontSize: 12,
+                      color: colors.textMuted,
                     ),
-                  ] else if (channel.header.trim().isNotEmpty) ...[
-                    section('Header'),
-                    _InfoText(label: '', text: channel.header, empty: ''),
-                  ],
-                  section(channel.isDirect ? 'Conversation' : 'Channel'),
-                  if (!channel.isDm)
-                    row(
-                      ParleyIconName.members,
-                      'Members',
-                      () => showMembers(context, ref, channel),
-                      count: '${stats?.memberCount ?? members.length}',
-                    ),
-                  row(
-                    ParleyIconName.pin,
-                    'Pinned messages',
-                    () => showPinned(context, ref, channel),
-                    count: stats == null ? null : '${stats.pinnedCount}',
-                  ),
-                  row(
-                    ParleyIconName.file,
-                    'Files',
-                    () => showChannelFiles(context, ref, channel),
-                    count: stats == null ? null : '${stats.filesCount}',
-                  ),
-                  row(
-                    ParleyIconName.bell,
-                    'Notification preferences',
-                    () => showNotifyPrefs(context, ref, channel),
-                  ),
-                  section('Bookmarks'),
-                  for (final bookmark in bookmarks)
-                    row(ParleyIconName.link, bookmark.displayName, () {
-                      if (bookmark.linkUrl.isNotEmpty) {
-                        launchUrl(Uri.parse(bookmark.linkUrl));
-                      }
-                    }),
-                  row(
-                    ParleyIconName.plus,
-                    'Add a bookmark',
-                    () => _addBookmark(context, ref, channel.id),
                   ),
                 ],
               ),
             ),
-          ),
+            HoverIcon(
+              icon: ParleyIconName.close,
+              tooltip: 'Close',
+              size: 28,
+              onTap: close,
+            ),
+          ],
         ),
-      ),
+        const SizedBox(height: 16),
+        Row(
+          children: [
+            _InfoAction(
+              icon: starred ? ParleyIconName.starFilled : ParleyIconName.star,
+              label: starred ? 'Favorited' : 'Favorite',
+              active: starred,
+              onTap: () => workspace.toggleStar(channel.id),
+            ),
+            const SizedBox(width: 8),
+            _InfoAction(
+              icon: ParleyIconName.mute,
+              label: channel.muted ? 'Muted' : 'Mute',
+              active: channel.muted,
+              onTap: () => workspace.toggleMute(channel.id),
+            ),
+            const SizedBox(width: 8),
+            _InfoAction(
+              icon: ParleyIconName.copy,
+              label: 'Copy link',
+              onTap: () async {
+                await copyChannelLink(ref, channel);
+                workspace.showNotice('Link copied');
+              },
+            ),
+          ],
+        ),
+        if (!channel.isDirect) ...[
+          section('About'),
+          _InfoText(
+            label: 'Purpose',
+            text: channel.purpose,
+            empty: 'No purpose set',
+          ),
+          const SizedBox(height: 10),
+          _InfoText(
+            label: 'Header',
+            text: channel.header,
+            empty: 'No header set',
+            onEdit: () => showEditHeader(context, ref, channel),
+          ),
+        ] else if (channel.header.trim().isNotEmpty) ...[
+          section('Header'),
+          _InfoText(label: '', text: channel.header, empty: ''),
+        ],
+        section(channel.isDirect ? 'Conversation' : 'Channel'),
+        if (!channel.isDm)
+          row(
+            ParleyIconName.members,
+            'Members',
+            () => showMembers(context, ref, channel),
+            count: '${stats?.memberCount ?? members.length}',
+          ),
+        row(
+          ParleyIconName.pin,
+          'Pinned messages',
+          () => showPinned(context, ref, channel),
+          count: stats == null ? null : '${stats.pinnedCount}',
+        ),
+        row(
+          ParleyIconName.file,
+          'Files',
+          () => showChannelFiles(context, ref, channel),
+          count: stats == null ? null : '${stats.filesCount}',
+        ),
+        row(
+          ParleyIconName.bell,
+          'Notification preferences',
+          () => showNotifyPrefs(context, ref, channel),
+        ),
+        section('Bookmarks'),
+        for (final bookmark in bookmarks)
+          row(ParleyIconName.link, bookmark.displayName, () {
+            if (bookmark.linkUrl.isNotEmpty) {
+              launchUrl(Uri.parse(bookmark.linkUrl));
+            }
+          }),
+        row(
+          ParleyIconName.plus,
+          'Add a bookmark',
+          () => _addBookmark(context, ref, channel.id),
+        ),
+      ],
     );
   }
 
@@ -890,6 +833,362 @@ class ChannelInfoPanel extends ConsumerWidget {
     );
     name.dispose();
     url.dispose();
+  }
+}
+
+/// Right-hand channel panel surface shared by info and files: sidebar-toned
+/// sheet with a hairline edge, a light scrim, and click-outside to close.
+class _SidePanel extends StatelessWidget {
+  const _SidePanel({required this.onClose, required this.children});
+
+  final VoidCallback onClose;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Material(
+      color: colors.shadow.withValues(alpha: 0.2),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onClose,
+        child: Align(
+          alignment: Alignment.centerRight,
+          child: GestureDetector(
+            onTap: () {},
+            child: Container(
+              width: 380,
+              height: double.infinity,
+              decoration: BoxDecoration(
+                color: colors.sidebar,
+                border: Border(left: BorderSide(color: colors.hairline)),
+                boxShadow: [
+                  BoxShadow(
+                    color: colors.shadow.withValues(alpha: 0.35),
+                    blurRadius: 30,
+                  ),
+                ],
+              ),
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(14, 22, 14, 18),
+                children: children,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class ChannelFilesPanel extends ConsumerStatefulWidget {
+  const ChannelFilesPanel({super.key, required this.channel});
+
+  final MmChannel channel;
+
+  @override
+  ConsumerState<ChannelFilesPanel> createState() => _ChannelFilesPanelState();
+}
+
+class _ChannelFilesPanelState extends ConsumerState<ChannelFilesPanel> {
+  late Future<List<MmFileInfo>> _files;
+  final _filter = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant ChannelFilesPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.channel.id != widget.channel.id) _load();
+  }
+
+  @override
+  void dispose() {
+    _filter.dispose();
+    super.dispose();
+  }
+
+  void _load() {
+    _files = ref
+        .read(workspaceCoordinatorProvider)
+        .loadChannelFiles(widget.channel.id);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final session = ref.watch(sessionControllerProvider);
+    final me = ref.watch(authControllerProvider).session?.user.id;
+    final workspace = ref.read(workspaceCoordinatorProvider);
+    final where = channelLabel(
+      widget.channel,
+      session.users,
+      me,
+      memberIds: session.channelMembers[widget.channel.id] ?? const [],
+    );
+    return _SidePanel(
+      onClose: () => workspace.setChannelFiles(null),
+      children: [
+        Row(
+          children: [
+            HoverIcon(
+              icon: ParleyIconName.chevronLeft,
+              tooltip: 'Channel info',
+              size: 28,
+              onTap: () => workspace.setChannelInfo(widget.channel.id),
+            ),
+            const SizedBox(width: 4),
+            Text(
+              'Files',
+              style: TextStyle(
+                fontFamily: colors.typography.display,
+                fontSize: 17,
+                fontWeight: FontWeight.w600,
+                color: colors.text,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                where,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: colors.typography.ui,
+                  fontSize: 12.5,
+                  color: colors.textMuted,
+                ),
+              ),
+            ),
+            HoverIcon(
+              icon: ParleyIconName.close,
+              tooltip: 'Close',
+              size: 28,
+              onTap: () => workspace.setChannelFiles(null),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        Container(
+          height: 34,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          decoration: BoxDecoration(
+            color: colors.wash,
+            borderRadius: BorderRadius.circular(9),
+          ),
+          child: Row(
+            children: [
+              ParleyIcon(
+                ParleyIconName.search,
+                size: 13,
+                color: colors.textMuted,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: TextField(
+                  controller: _filter,
+                  onChanged: (_) => setState(() {}),
+                  style: TextStyle(
+                    fontFamily: colors.typography.ui,
+                    fontSize: 13,
+                    color: colors.text,
+                  ),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    border: InputBorder.none,
+                    hintText: 'Filter files',
+                    hintStyle: TextStyle(color: colors.textMuted),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 18, 4, 8),
+          child: Text(
+            'RECENT FILES',
+            style: TextStyle(
+              fontFamily: colors.typography.ui,
+              fontSize: 10.5,
+              fontWeight: FontWeight.w500,
+              letterSpacing: 0.84,
+              color: colors.textMuted,
+            ),
+          ),
+        ),
+        FutureBuilder<List<MmFileInfo>>(
+          future: _files,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState != ConnectionState.done) {
+              return const Padding(
+                padding: EdgeInsets.all(20),
+                child: Center(
+                  child: SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                ),
+              );
+            }
+            final needle = _filter.text.trim().toLowerCase();
+            final files = [
+              for (final file in snapshot.data ?? const <MmFileInfo>[])
+                if (needle.isEmpty || file.name.toLowerCase().contains(needle))
+                  file,
+            ];
+            if (files.isEmpty) {
+              return Padding(
+                padding: const EdgeInsets.all(20),
+                child: Text(
+                  needle.isEmpty
+                      ? 'No files shared yet.'
+                      : 'No matching files.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: colors.typography.ui,
+                    color: colors.textMuted,
+                  ),
+                ),
+              );
+            }
+            return Column(
+              children: [
+                for (final file in files)
+                  _FileCard(
+                    file: file,
+                    where: where,
+                    onTap: () => workspace.setLightbox(file),
+                  ),
+              ],
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+class _FileCard extends ConsumerStatefulWidget {
+  const _FileCard({
+    required this.file,
+    required this.where,
+    required this.onTap,
+  });
+
+  final MmFileInfo file;
+  final String where;
+  final VoidCallback onTap;
+
+  @override
+  ConsumerState<_FileCard> createState() => _FileCardState();
+}
+
+class _FileCardState extends ConsumerState<_FileCard> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final clock24 = ref.watch(
+      chromeControllerProvider.select((s) => s.clock24),
+    );
+    final file = widget.file;
+    final at = file.createAt > 0
+        ? DateTime.fromMillisecondsSinceEpoch(file.createAt)
+        : null;
+    final when = at == null
+        ? ''
+        : '${dayLabel(at)} at ${clockTime(at, clock24: clock24)}';
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hover = true),
+        onExit: (_) => setState(() => _hover = false),
+        child: GestureDetector(
+          onTap: widget.onTap,
+          child: AnimatedContainer(
+            duration: ParleyMotion.wash,
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: _hover ? colors.washHover : colors.wash,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: colors.hairline),
+            ),
+            child: Row(
+              children: [
+                _FileThumb(file: file),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        file.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: colors.typography.ui,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: colors.text,
+                        ),
+                      ),
+                      const SizedBox(height: 5),
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: colors.input,
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              child: Text(
+                                widget.where,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontFamily: colors.typography.ui,
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w500,
+                                  color: colors.textSecondary,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            [
+                              file.prettySize,
+                              if (when.isNotEmpty) when,
+                            ].join('  ·  '),
+                            style: TextStyle(
+                              fontFamily: colors.typography.ui,
+                              fontSize: 11.5,
+                              color: colors.textMuted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -1024,11 +1323,11 @@ class _FileThumb extends ConsumerWidget {
     final colors = context.colors;
     final session = ref.watch(authControllerProvider).session;
     final icon = Container(
-      width: 40,
-      height: 40,
+      width: 44,
+      height: 44,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: colors.wash,
+        color: colors.input,
         borderRadius: BorderRadius.circular(8),
       ),
       child: ParleyIcon(ParleyIconName.file, size: 18, color: colors.textMuted),
@@ -1037,8 +1336,8 @@ class _FileThumb extends ConsumerWidget {
     return ClipRRect(
       borderRadius: BorderRadius.circular(8),
       child: SizedBox(
-        width: 40,
-        height: 40,
+        width: 44,
+        height: 44,
         child: ParleyCachedImage(
           url: session.fileThumbnailUrl(file.id),
           headers: {'Authorization': 'Bearer ${session.token}'},

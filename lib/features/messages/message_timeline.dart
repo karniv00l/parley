@@ -293,12 +293,14 @@ class _MessageTimelineState extends ConsumerState<MessageTimeline> {
           controller: _controller,
           listController: _listController,
           reverse: true,
-          padding: const EdgeInsets.fromLTRB(18, 14, 18, 6),
+          // Rows run edge to edge so the hover highlight spans the full
+          // width; each row insets its own content.
+          padding: const EdgeInsets.fromLTRB(0, 14, 0, 6),
           itemCount: newestFirst.length + (timeline.loadingMore ? 1 : 0),
           itemBuilder: (context, index) {
             if (timeline.loadingMore && index == newestFirst.length) {
               return const Padding(
-                padding: EdgeInsets.symmetric(vertical: 16),
+                padding: EdgeInsets.symmetric(horizontal: 18, vertical: 16),
                 child: MessageListSkeleton(count: 2, padded: false),
               );
             }
@@ -315,15 +317,28 @@ class _MessageTimelineState extends ConsumerState<MessageTimeline> {
                 (older == null || older.createAt <= cutoff);
             return Column(
               children: [
-                if (showDate) DateDivider(date: post.createdAt),
-                if (showNew) const _NewMessagesDivider(),
+                if (showDate)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 18),
+                    child: DateDivider(date: post.createdAt),
+                  ),
+                if (showNew)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 18),
+                    child: _NewMessagesDivider(),
+                  ),
                 MessageRow(
                   post: post,
                   grouped: !showDate && !showNew && isContinuation(post, older),
                   sameAuthor: !showNew && isSamePoster(post, older),
                   compact: compact,
+                  inset: 26,
                 ),
-                if (index == 0 && typing.isNotEmpty) _TypingLine(names: typing),
+                if (index == 0 && typing.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 26),
+                    child: _TypingLine(names: typing),
+                  ),
               ],
             );
           },

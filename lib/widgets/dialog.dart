@@ -105,24 +105,26 @@ class ParleyDialog extends StatelessWidget {
                 maxWidth: width,
                 maxHeight: height ?? 560,
               ),
-              child: Material(
-                color: colors.bgRaised,
-                borderRadius: BorderRadius.circular(16),
+              // The shadow belongs outside the solid surface; inside a clip it
+              // bled through and smudged the dialog's own background.
+              child: Container(
                 clipBehavior: Clip.antiAlias,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: colors.hairline),
-                    boxShadow: [
-                      BoxShadow(
-                        color: colors.shadow.withValues(
-                          alpha: colors.id.isDark ? 0.5 : 0.18,
-                        ),
-                        blurRadius: 40,
-                        offset: const Offset(0, 18),
+                decoration: BoxDecoration(
+                  color: colors.bgRaised,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: colors.hairline),
+                  boxShadow: [
+                    BoxShadow(
+                      color: colors.shadow.withValues(
+                        alpha: colors.id.isDark ? 0.5 : 0.18,
                       ),
-                    ],
-                  ),
+                      blurRadius: 40,
+                      offset: const Offset(0, 18),
+                    ),
+                  ],
+                ),
+                child: Material(
+                  type: MaterialType.transparency,
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
                     child: Column(

@@ -31,6 +31,7 @@ class MessageRow extends ConsumerWidget {
     this.grouped = false,
     this.sameAuthor = false,
     this.highlight,
+    this.inset = 8,
   });
 
   final MmPost post;
@@ -38,6 +39,10 @@ class MessageRow extends ConsumerWidget {
   final bool grouped;
   final bool sameAuthor;
   final String? highlight;
+
+  /// Horizontal padding inside the hover highlight. The channel timeline runs
+  /// rows edge to edge and insets here, so hover spans the full width.
+  final double inset;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -89,255 +94,250 @@ class MessageRow extends ConsumerWidget {
     final name = post.authorName(user);
 
     final avatarSize = compact ? 26.0 : 36.0;
+    // The gap between authors sits outside the hover highlight, and the
+    // highlight pads evenly above and below, like Mattermost.
+    final gap = grouped || sameAuthor ? 0.0 : (compact ? 2.0 : 8.0);
+    final vertical = grouped
+        ? 2.0
+        : sameAuthor
+        ? 3.0
+        : (compact ? 4.0 : 8.0);
     return _HoverPost(
       post: post,
       compact: compact,
       highlighted: saved || editing,
-      tight: grouped || sameAuthor,
-      child: Padding(
-        padding: EdgeInsets.only(
-          top: grouped
-              ? 1
-              : sameAuthor
-              ? 3
-              : (compact ? 0 : 16),
-          bottom: grouped
-              ? 1
-              : sameAuthor
-              ? 0
-              : 0,
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (grouped)
-              _GroupedGutter(
-                time: post.createdAt,
-                width: avatarSize,
-                clock24: clock24,
-              )
-            else if (post.fromWebhook && !post.useUserIcon)
-              IntegrationAvatar(
-                size: avatarSize,
-                radius: compact ? 9 : 11,
-                iconUrl: _absoluteUrl(
-                  session,
-                  post.overrideIconUrl.isEmpty
-                      ? '/static/images/webhook_icon.jpg'
-                      : post.overrideIconUrl,
-                ),
-              )
-            else
-              ProfileAvatar(
-                user: author,
-                size: avatarSize,
-                radius: compact ? 9 : 11,
-                imageUrl: imageUrl,
-                status: bot ? null : statuses[author.id] ?? 'offline',
-                presenceBorder: colors.bg,
+      gap: gap,
+      padding: EdgeInsets.fromLTRB(inset, vertical, inset, vertical),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (grouped)
+            _GroupedGutter(
+              time: post.createdAt,
+              width: avatarSize,
+              clock24: clock24,
+            )
+          else if (post.fromWebhook && !post.useUserIcon)
+            IntegrationAvatar(
+              size: avatarSize,
+              radius: compact ? 9 : 11,
+              iconUrl: _absoluteUrl(
+                session,
+                post.overrideIconUrl.isEmpty
+                    ? '/static/images/webhook_icon.jpg'
+                    : post.overrideIconUrl,
               ),
-            SizedBox(width: compact ? 10 : 13),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (post.isPinned || saved)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 6),
-                      child: Row(
-                        children: [
-                          if (post.isPinned)
-                            _PostFlag(
-                              icon: ParleyIconName.pin,
-                              label: 'Pinned',
-                              color: colors.textMuted,
-                            ),
-                          if (post.isPinned && saved) const SizedBox(width: 12),
-                          if (saved)
-                            _PostFlag(
-                              icon: ParleyIconName.bookmarkFilled,
-                              label: 'Saved',
-                              color: colors.accent,
-                            ),
-                        ],
-                      ),
-                    ),
-                  if (!grouped)
-                    Row(
+            )
+          else
+            ProfileAvatar(
+              user: author,
+              size: avatarSize,
+              radius: compact ? 9 : 11,
+              imageUrl: imageUrl,
+              status: bot ? null : statuses[author.id] ?? 'offline',
+              presenceBorder: colors.bg,
+            ),
+          SizedBox(width: compact ? 10 : 13),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (post.isPinned || saved)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Row(
                       children: [
-                        Text(
-                          name,
+                        if (post.isPinned)
+                          _PostFlag(
+                            icon: ParleyIconName.pin,
+                            label: 'Pinned',
+                            color: colors.textMuted,
+                          ),
+                        if (post.isPinned && saved) const SizedBox(width: 12),
+                        if (saved)
+                          _PostFlag(
+                            icon: ParleyIconName.bookmarkFilled,
+                            label: 'Saved',
+                            color: colors.accent,
+                          ),
+                      ],
+                    ),
+                  ),
+                if (!grouped)
+                  Row(
+                    children: [
+                      Text(
+                        name,
+                        style: TextStyle(
+                          fontFamily: colors.typography.ui,
+                          fontSize: compact ? 13.5 : 13.5,
+                          fontWeight: FontWeight.w600,
+                          color: colors.text,
+                          height: 1,
+                        ),
+                      ),
+                      if (bot) ...[
+                        const SizedBox(width: 6),
+                        _BotBadge(compact: compact),
+                      ],
+                      const SizedBox(width: 8),
+                      Tooltip(
+                        message: fullTimestamp(
+                          post.createdAt,
+                          clock24: clock24,
+                        ),
+                        waitDuration: const Duration(milliseconds: 400),
+                        child: Text(
+                          clockTime(post.createdAt, clock24: clock24),
                           style: TextStyle(
-                            fontFamily: colors.typography.ui,
-                            fontSize: compact ? 13.5 : 13.5,
-                            fontWeight: FontWeight.w600,
-                            color: colors.text,
+                            fontFamily: colors.typography.mono,
+                            fontSize: 11,
+                            color: colors.textMuted,
                             height: 1,
                           ),
                         ),
-                        if (bot) ...[
-                          const SizedBox(width: 6),
-                          _BotBadge(compact: compact),
-                        ],
+                      ),
+                      if (post.isUrgent) ...[
                         const SizedBox(width: 8),
-                        Tooltip(
-                          message: fullTimestamp(
-                            post.createdAt,
-                            clock24: clock24,
+                        Container(
+                          padding: const EdgeInsets.fromLTRB(5, 3, 5, 3),
+                          decoration: BoxDecoration(
+                            color: colors.alert.withValues(alpha: 0.16),
+                            borderRadius: BorderRadius.circular(4),
                           ),
-                          waitDuration: const Duration(milliseconds: 400),
                           child: Text(
-                            clockTime(post.createdAt, clock24: clock24),
+                            'URGENT',
                             style: TextStyle(
-                              fontFamily: colors.typography.mono,
-                              fontSize: 11,
-                              color: colors.textMuted,
+                              fontFamily: colors.typography.ui,
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w600,
+                              letterSpacing: 0.67,
                               height: 1,
+                              color: colors.alert,
                             ),
                           ),
                         ),
-                        if (post.isUrgent) ...[
-                          const SizedBox(width: 8),
-                          Container(
-                            padding: const EdgeInsets.fromLTRB(5, 3, 5, 3),
-                            decoration: BoxDecoration(
-                              color: colors.alert.withValues(alpha: 0.16),
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                            child: Text(
-                              'URGENT',
-                              style: TextStyle(
-                                fontFamily: colors.typography.ui,
-                                fontSize: 9.5,
-                                fontWeight: FontWeight.w600,
-                                letterSpacing: 0.67,
-                                height: 1,
-                                color: colors.alert,
-                              ),
-                            ),
-                          ),
-                        ],
                       ],
+                    ],
+                  ),
+                if (!grouped && post.message.trim().isNotEmpty)
+                  const SizedBox(height: 5),
+                if (post.isDeleted)
+                  Text(
+                    '(message deleted)',
+                    style: TextStyle(
+                      fontFamily: colors.typography.ui,
+                      fontSize: compact ? 12.5 : 14,
+                      height: 1.55,
+                      fontStyle: FontStyle.italic,
+                      color: colors.textMuted,
                     ),
-                  if (!grouped && post.message.trim().isNotEmpty)
-                    const SizedBox(height: 5),
-                  if (post.isDeleted)
-                    Text(
-                      '(message deleted)',
-                      style: TextStyle(
-                        fontFamily: colors.typography.ui,
-                        fontSize: compact ? 12.5 : 14,
-                        height: 1.55,
-                        fontStyle: FontStyle.italic,
-                        color: colors.textMuted,
-                      ),
-                    )
-                  else
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (post.message.trim().isNotEmpty)
-                          _MessageBody(
-                            post: post,
-                            child: MmMarkdown(
-                              data: post.message,
-                              myUsername: session?.user.username,
-                              compact: compact,
-                              onSurface: !compact,
-                              highlight:
-                                  highlight ??
-                                  (findQuery.trim().isEmpty ? null : findQuery),
-                              resolveImageUrl: (src) {
-                                if (src.startsWith('http')) return src;
-                                final base = session?.normalizedUrl ?? '';
-                                if (src.startsWith('/')) return '$base$src';
-                                return src;
-                              },
-                              onMention: (name) {
-                                final match = users.values.where(
-                                  (u) => u.username == name,
-                                );
-                                if (match.isNotEmpty) {
-                                  showUserProfile(
-                                    context: context,
-                                    ref: ref,
-                                    user: match.first,
-                                  );
-                                }
-                              },
-                              onChannel: (name) {
-                                final match = channels.where(
-                                  (c) => c.name == name,
-                                );
-                                if (match.isNotEmpty) {
-                                  ref
-                                      .read(workspaceCoordinatorProvider)
-                                      .openChannel(match.first.id);
-                                } else {
-                                  ref
-                                      .read(workspaceCoordinatorProvider)
-                                      .searchHashtag(name);
-                                }
-                              },
-                              onLink: (href) => ref
-                                  .read(workspaceCoordinatorProvider)
-                                  .openPermalink(href),
-                            ),
-                          ),
-                        for (final attachment in post.attachments)
-                          AttachmentCard(attachment: attachment),
-                        _PostFiles(
+                  )
+                else
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (post.message.trim().isNotEmpty)
+                        _MessageBody(
                           post: post,
-                          padTop: post.message.trim().isNotEmpty,
+                          child: MmMarkdown(
+                            data: post.message,
+                            myUsername: session?.user.username,
+                            compact: compact,
+                            onSurface: !compact,
+                            highlight:
+                                highlight ??
+                                (findQuery.trim().isEmpty ? null : findQuery),
+                            resolveImageUrl: (src) {
+                              if (src.startsWith('http')) return src;
+                              final base = session?.normalizedUrl ?? '';
+                              if (src.startsWith('/')) return '$base$src';
+                              return src;
+                            },
+                            onMention: (name) {
+                              final match = users.values.where(
+                                (u) => u.username == name,
+                              );
+                              if (match.isNotEmpty) {
+                                showUserProfile(
+                                  context: context,
+                                  ref: ref,
+                                  user: match.first,
+                                );
+                              }
+                            },
+                            onChannel: (name) {
+                              final match = channels.where(
+                                (c) => c.name == name,
+                              );
+                              if (match.isNotEmpty) {
+                                ref
+                                    .read(workspaceCoordinatorProvider)
+                                    .openChannel(match.first.id);
+                              } else {
+                                ref
+                                    .read(workspaceCoordinatorProvider)
+                                    .searchHashtag(name);
+                              }
+                            },
+                            onLink: (href) => ref
+                                .read(workspaceCoordinatorProvider)
+                                .openPermalink(href),
+                          ),
                         ),
-                        for (final embed in post.embeds)
-                          if (embed.isOpenGraph)
-                            LinkPreviewCard(embed: embed)
-                          else if (embed.type == 'image' &&
-                              embed.imageUrl.isNotEmpty)
-                            Padding(
-                              padding: EdgeInsets.only(
-                                top: post.message.trim().isNotEmpty ? 10 : 0,
-                              ),
-                              child: AuthImage(
-                                url: embed.imageUrl.startsWith('/')
-                                    ? '${session?.normalizedUrl ?? ''}${embed.imageUrl}'
-                                    : embed.imageUrl,
-                              ),
+                      for (final attachment in post.attachments)
+                        AttachmentCard(attachment: attachment),
+                      _PostFiles(
+                        post: post,
+                        padTop: post.message.trim().isNotEmpty,
+                      ),
+                      for (final embed in post.embeds)
+                        if (embed.isOpenGraph)
+                          LinkPreviewCard(embed: embed)
+                        else if (embed.type == 'image' &&
+                            embed.imageUrl.isNotEmpty)
+                          Padding(
+                            padding: EdgeInsets.only(
+                              top: post.message.trim().isNotEmpty ? 10 : 0,
                             ),
+                            child: AuthImage(
+                              url: embed.imageUrl.startsWith('/')
+                                  ? '${session?.normalizedUrl ?? ''}${embed.imageUrl}'
+                                  : embed.imageUrl,
+                            ),
+                          ),
+                    ],
+                  ),
+                if (post.isFailed) _FailedSend(post: post),
+                if (groups.isNotEmpty && !post.isFailed && !post.isDeleted)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Wrap(
+                      spacing: 6,
+                      children: [
+                        for (final group in groups)
+                          _ReactionPill(
+                            group: group,
+                            mine:
+                                session != null &&
+                                group.reactedBy(session.user.id),
+                            onTap: () => ref
+                                .read(workspaceCoordinatorProvider)
+                                .toggleReaction(post, group.emojiName),
+                          ),
+                        _AddReaction(post: post),
                       ],
                     ),
-                  if (post.isFailed) _FailedSend(post: post),
-                  if (groups.isNotEmpty && !post.isFailed && !post.isDeleted)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 10),
-                      child: Wrap(
-                        spacing: 6,
-                        children: [
-                          for (final group in groups)
-                            _ReactionPill(
-                              group: group,
-                              mine:
-                                  session != null &&
-                                  group.reactedBy(session.user.id),
-                              onTap: () => ref
-                                  .read(workspaceCoordinatorProvider)
-                                  .toggleReaction(post, group.emojiName),
-                            ),
-                          _AddReaction(post: post),
-                        ],
-                      ),
-                    ),
-                  if (post.hasThread &&
-                      !compact &&
-                      !post.isFailed &&
-                      !post.isDeleted)
-                    _ThreadFoot(post: post),
-                ],
-              ),
+                  ),
+                if (post.hasThread &&
+                    !compact &&
+                    !post.isFailed &&
+                    !post.isDeleted)
+                  _ThreadFoot(post: post),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -454,15 +454,17 @@ class _HoverPost extends ConsumerStatefulWidget {
     required this.post,
     required this.child,
     this.compact = false,
-    this.tight = false,
     this.highlighted = false,
+    this.gap = 0,
+    this.padding = const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
   });
 
   final MmPost post;
   final Widget child;
   final bool compact;
-  final bool tight;
   final bool highlighted;
+  final double gap;
+  final EdgeInsets padding;
 
   @override
   ConsumerState<_HoverPost> createState() => _HoverPostState();
@@ -489,52 +491,52 @@ class _HoverPostState extends ConsumerState<_HoverPost> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return MouseRegion(
-      onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() => _hover = false),
-      child: GestureDetector(
-        behavior: HitTestBehavior.translucent,
-        onTap: _canOpenThread ? _openThread : null,
-        child: Listener(
-          onPointerDown: (event) {
-            if (event.buttons != kSecondaryMouseButton) return;
-            if (widget.post.isFailed ||
-                widget.post.isDeleted ||
-                MmMarkdown.hasSelection) {
-              return;
-            }
-            MmMarkdown.claimContextMenu();
-            showPostMenu(context, ref, widget.post, at: event.position);
-          },
-          child: _PostHover(
-            hover: _hover,
-            child: Container(
-              padding: EdgeInsets.fromLTRB(
-                8,
-                widget.tight ? 1 : 4,
-                8,
-                widget.tight ? 1 : 4,
-              ),
-              decoration: BoxDecoration(
-                color: widget.highlighted
-                    ? colors.accent.withValues(alpha: _hover ? 0.12 : 0.07)
-                    : _hover
-                    ? colors.text.withValues(
-                        alpha: colors.id.isDark ? 0.045 : 0.04,
-                      )
-                    : Colors.transparent,
-              ),
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  widget.child,
-                  if (!widget.post.isFailed && !widget.post.isDeleted && _hover)
-                    Positioned(
-                      top: widget.compact ? 0 : 2,
-                      right: 0,
-                      child: _MessageActions(post: widget.post),
-                    ),
-                ],
+    return Padding(
+      padding: EdgeInsets.only(top: widget.gap),
+      child: MouseRegion(
+        onEnter: (_) => setState(() => _hover = true),
+        onExit: (_) => setState(() => _hover = false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onTap: _canOpenThread ? _openThread : null,
+          child: Listener(
+            onPointerDown: (event) {
+              if (event.buttons != kSecondaryMouseButton) return;
+              if (widget.post.isFailed ||
+                  widget.post.isDeleted ||
+                  MmMarkdown.hasSelection) {
+                return;
+              }
+              MmMarkdown.claimContextMenu();
+              showPostMenu(context, ref, widget.post, at: event.position);
+            },
+            child: _PostHover(
+              hover: _hover,
+              child: Container(
+                padding: widget.padding,
+                decoration: BoxDecoration(
+                  color: widget.highlighted
+                      ? colors.accent.withValues(alpha: _hover ? 0.12 : 0.07)
+                      : _hover
+                      ? colors.text.withValues(
+                          alpha: colors.id.isDark ? 0.045 : 0.04,
+                        )
+                      : Colors.transparent,
+                ),
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    widget.child,
+                    if (!widget.post.isFailed &&
+                        !widget.post.isDeleted &&
+                        _hover)
+                      Positioned(
+                        top: widget.compact ? 0 : 2,
+                        right: 0,
+                        child: _MessageActions(post: widget.post),
+                      ),
+                  ],
+                ),
               ),
             ),
           ),

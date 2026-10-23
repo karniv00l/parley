@@ -1431,7 +1431,7 @@ class WorkspaceCoordinator {
       setLightbox(null);
     } else if (chrome.shortcutsOpen) {
       setShortcutsOpen(false);
-    } else if (chrome.infoChannelId != null) {
+    } else if (chrome.panelChannelId != null) {
       setChannelInfo(null);
     } else if (chrome.findOpen) {
       setFindOpen(false);
@@ -2276,10 +2276,20 @@ class WorkspaceCoordinator {
     _setChrome((s) => s.copyWith(shortcutsOpen: open));
   }
 
-  void setChannelInfo(String? channelId) {
+  void setChannelInfo(String? channelId) =>
+      _setPanel(ChannelPanel.info, channelId);
+
+  void setChannelFiles(String? channelId) =>
+      _setPanel(ChannelPanel.files, channelId);
+
+  void _setPanel(ChannelPanel panel, String? channelId) {
     if (channelId == null) focusComposer();
     _setChrome(
-      (s) => s.copyWith(infoChannelId: channelId, clearInfo: channelId == null),
+      (s) => s.copyWith(
+        panelChannelId: channelId,
+        panel: panel,
+        clearPanel: channelId == null,
+      ),
     );
   }
 
