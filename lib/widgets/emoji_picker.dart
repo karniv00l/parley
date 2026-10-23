@@ -152,10 +152,11 @@ List<EmojiChoice> emojiChoicesFor(
 Future<EmojiChoice?> showEmojiPicker({
   required BuildContext context,
   List<EmojiChoice> custom = const [],
+  RelativeRect? position,
 }) {
   return showParleyPopover<EmojiChoice>(
     context: context,
-    position: popoverRect(context, offset: const Offset(0, 4)),
+    position: position ?? popoverRect(context, offset: const Offset(0, 4)),
     width: 288,
     child: EmojiPickerSheet(custom: custom),
   );

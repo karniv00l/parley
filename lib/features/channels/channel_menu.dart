@@ -23,6 +23,10 @@ Future<void> showChannelMenu(
   final starred = session.isStarred(channel.id);
   final unread = channel.unread || channel.mentionCount > 0;
   final at = position ?? popoverRect(context);
+  // A hover-only trigger (sidebar "⋯") unmounts once the pointer enters the
+  // menu, so pop and open follow-ups via the navigator's own context.
+  final navigator = Navigator.of(context);
+  final host = navigator.context;
 
   ParleyMenuRow row(
     ParleyIconName icon,
@@ -36,7 +40,7 @@ Future<void> showChannelMenu(
         label: label,
         danger: danger,
         onTap: () {
-          Navigator.of(context).pop();
+          navigator.pop();
           onTap();
         },
       ),
@@ -44,7 +48,7 @@ Future<void> showChannelMenu(
   }
 
   await showParleyMenu(
-    context: context,
+    context: host,
     position: at,
     children: [
       if (fromSidebar)
@@ -79,20 +83,20 @@ Future<void> showChannelMenu(
         row(
           ParleyIconName.bell,
           'Notification preferences',
-          () => showNotifyPrefs(context, ref, channel),
+          () => showNotifyPrefs(host, ref, channel),
         ),
         if (!channel.isDm)
           row(
             ParleyIconName.drafts,
             'Edit header',
-            () => showEditHeader(context, ref, channel),
+            () => showEditHeader(host, ref, channel),
           ),
       ],
       const ParleyMenuDivider(),
       row(
         ParleyIconName.folder,
         'Move to…',
-        () => showMoveToCategory(context, ref, channel, position: at),
+        () => showMoveToCategory(host, ref, channel, position: at),
       ),
       row(ParleyIconName.copy, 'Copy link', () async {
         await copyChannelLink(ref, channel);
@@ -125,7 +129,7 @@ Future<void> showChannelMenu(
         row(
           ParleyIconName.leave,
           'Leave channel',
-          () => _confirmLeave(context, ref, channel),
+          () => _confirmLeave(host, ref, channel),
           danger: true,
         ),
       if (!fromSidebar && !channel.isDirect)
@@ -134,7 +138,7 @@ Future<void> showChannelMenu(
           channel.isDeleted ? 'Unarchive channel' : 'Archive channel',
           () => channel.isDeleted
               ? workspace.restoreChannel(channel.id)
-              : _confirmArchive(context, ref, channel),
+              : _confirmArchive(host, ref, channel),
           danger: !channel.isDeleted,
         ),
     ],

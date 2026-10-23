@@ -986,6 +986,7 @@ class _ChannelRowState extends ConsumerState<_ChannelRow> {
                 else
                   ChannelGlyph(
                     channel: channel,
+                    groupSize: members.where((id) => id != me).length,
                     color: mention
                         ? colors.alert
                         : (selected ? colors.accent : colors.textMuted),

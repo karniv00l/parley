@@ -748,6 +748,11 @@ class MattermostApi {
     return [for (final id in list.order) ?list.posts[id]];
   }
 
+  Future<MmEmbed> openGraph(String url) async {
+    final data = await _post('/api/v4/opengraph', {'url': url});
+    return MmEmbed.fromJson({...data, 'type': 'opengraph', 'url': url});
+  }
+
   Future<void> markUnread({
     required String userId,
     required String postId,

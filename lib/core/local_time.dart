@@ -68,16 +68,16 @@ String fullTimestamp(DateTime time, {required bool clock24}) {
   return '${DateFormat('EEEE, MMMM d, y').format(time)} at ${clockTime(time, clock24: clock24)}';
 }
 
-/// Day separator label: "Today", "Yesterday", "Wed, Oct 22", or with the year
-/// when it differs from the current one.
+/// Day separator label like Mattermost's: "Today", "Yesterday",
+/// "September 30", or "December 31, 2025" for other years.
 String dayLabel(DateTime date, {DateTime? now}) {
   final today = now ?? DateTime.now();
   final day = DateTime(date.year, date.month, date.day);
   final diff = DateTime(today.year, today.month, today.day).difference(day);
   if (diff.inDays == 0) return 'Today';
   if (diff.inDays == 1) return 'Yesterday';
-  if (date.year == today.year) return DateFormat('EEE, MMM d').format(date);
-  return DateFormat('EEE, MMM d, y').format(date);
+  if (date.year == today.year) return DateFormat('MMMM d').format(date);
+  return DateFormat('MMMM d, y').format(date);
 }
 
 /// Compact stamp for lists that mix days: the clock for today, else the date.

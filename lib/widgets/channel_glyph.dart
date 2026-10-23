@@ -10,16 +10,41 @@ class ChannelGlyph extends StatelessWidget {
     required this.channel,
     this.size = 14,
     this.color,
+    this.groupSize = 0,
   });
 
   final MmChannel channel;
   final double size;
   final Color? color;
 
+  /// Other members of a group DM; shown as a count badge like Mattermost.
+  final int groupSize;
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     final tint = color ?? colors.textMuted;
+    if (channel.isGm && groupSize > 0) {
+      return Container(
+        width: size + 4,
+        height: size + 4,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: colors.wash,
+          borderRadius: BorderRadius.circular(4),
+        ),
+        child: Text(
+          '$groupSize',
+          style: TextStyle(
+            fontFamily: colors.typography.ui,
+            fontSize: size * 0.75,
+            fontWeight: FontWeight.w600,
+            height: 1,
+            color: tint,
+          ),
+        ),
+      );
+    }
     final icon = channel.isGm
         ? ParleyIconName.members
         : channel.isPrivate

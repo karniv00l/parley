@@ -37,8 +37,11 @@ class AuthImage extends ConsumerWidget {
     this.fit = BoxFit.cover,
     this.radius = 12,
     this.maxHeight = 280,
+    this.hideOnError = false,
   });
 
+  /// Collapse instead of showing a broken-image box (e.g. link previews).
+  final bool hideOnError;
   final String url;
   final double? width;
   final double? height;
@@ -83,17 +86,19 @@ class AuthImage extends ConsumerWidget {
                       height: height ?? 140,
                       radius: radius,
                     ),
-                    error: Container(
-                      width: width ?? 180,
-                      height: 72,
-                      alignment: Alignment.center,
-                      color: colors.input,
-                      child: Icon(
-                        Icons.broken_image_outlined,
-                        color: colors.textFaint,
-                        size: 20,
-                      ),
-                    ),
+                    error: hideOnError
+                        ? const SizedBox.shrink()
+                        : Container(
+                            width: width ?? 180,
+                            height: 72,
+                            alignment: Alignment.center,
+                            color: colors.input,
+                            child: Icon(
+                              Icons.broken_image_outlined,
+                              color: colors.textFaint,
+                              size: 20,
+                            ),
+                          ),
                   ),
                 ),
               ),

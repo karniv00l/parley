@@ -39,8 +39,8 @@ void main() {
     final now = DateTime(2026, 10, 23, 18);
     expect(dayLabel(DateTime(2026, 10, 23, 8), now: now), 'Today');
     expect(dayLabel(DateTime(2026, 10, 22, 23), now: now), 'Yesterday');
-    expect(dayLabel(DateTime(2026, 10, 20), now: now), 'Tue, Oct 20');
-    expect(dayLabel(DateTime(2025, 12, 31), now: now), 'Wed, Dec 31, 2025');
+    expect(dayLabel(DateTime(2026, 9, 30), now: now), 'September 30');
+    expect(dayLabel(DateTime(2025, 12, 31), now: now), 'December 31, 2025');
   });
 
   test('clockTime honours the 24-hour preference', () {

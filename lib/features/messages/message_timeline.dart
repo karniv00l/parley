@@ -264,7 +264,7 @@ class _MessageTimelineState extends ConsumerState<MessageTimeline>
     final users = ref.watch(sessionControllerProvider.select((s) => s.users));
     final posts = ref
         .watch(currentTimelineProvider)
-        .where((p) => p.isRoot && !p.isDeleted)
+        .where((p) => p.isRoot && (!p.isDeleted || p.isTombstone))
         .toList();
     final newestFirst = posts.reversed.toList();
     _orderedIds = [for (final post in newestFirst) post.id];

@@ -2848,6 +2848,24 @@ class WorkspaceCoordinator {
     }
   }
 
+  final Map<String, Future<MmEmbed?>> _openGraph = {};
+
+  /// Link preview for [url], fetched once per session. Live `posted` events
+  /// usually arrive without OpenGraph data, so cards fill it in lazily.
+  Future<MmEmbed?> openGraph(String url) {
+    return _openGraph.putIfAbsent(url, () async {
+      final api = _api;
+      if (api == null) return null;
+      try {
+        final embed = await api.openGraph(url);
+        return embed.hasPreview ? embed : null;
+      } catch (error) {
+        logger.w('openGraph $url failed: $error');
+        return null;
+      }
+    });
+  }
+
   Future<List<MmPost>> loadPinned(String channelId) async {
     try {
       return await _api?.pinnedPosts(channelId) ?? const [];

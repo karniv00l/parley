@@ -130,7 +130,7 @@ class CacheStore {
     return [
       for (final row in rows)
         MmPost.fromJson(jsonDecode(row.json) as Map<String, dynamic>),
-    ].where((post) => !post.isOptimistic).toList();
+    ].where((post) => !post.isOptimistic && !post.isDeleted).toList();
   }
 
   Future<Map<String, MmUser>> users() async {

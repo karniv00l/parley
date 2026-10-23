@@ -93,6 +93,9 @@ class MmPost {
 
   bool get isRoot => rootId.isEmpty || rootId == id;
   bool get isDeleted => deleteAt > 0 || type == 'system_fake_parent_deleted';
+
+  /// A real post removed during this session; shown as "(message deleted)".
+  bool get isTombstone => deleteAt > 0 && type != 'system_fake_parent_deleted';
   bool get isSystem => type.startsWith('system_');
   bool get hasThread => replyCount > 0;
   bool get isEdited => editAt > 0;
@@ -328,43 +331,58 @@ class MmPostMetadata {
 }
 
 class MmEmbed {
-  const MmEmbed({this.type = '', this.url = '', this.imageUrl = ''});
+  const MmEmbed({
+    this.type = '',
+    this.url = '',
+    this.imageUrl = '',
+    this.title = '',
+    this.description = '',
+    this.siteName = '',
+  });
 
   final String type;
   final String url;
   final String imageUrl;
+  final String title;
+  final String description;
+  final String siteName;
+
+  bool get isOpenGraph => type == 'opengraph';
+  bool get hasPreview => title.isNotEmpty || description.isNotEmpty;
 
   Map<String, dynamic> toJson() => {
     'type': type,
     'url': url,
-    if (imageUrl.isNotEmpty)
-      'data': {
+    'data': {
+      'title': title,
+      'description': description,
+      'site_name': siteName,
+      if (imageUrl.isNotEmpty)
         'images': [
           {'url': imageUrl, 'secure_url': imageUrl},
         ],
-      },
+    },
   };
 
+  /// Accepts a post-metadata embed (`{type, url, data}`) or a bare
+  /// `/api/v4/opengraph` response.
   factory MmEmbed.fromJson(Map<String, dynamic> json) {
-    var imageUrl = '';
-    if (json['type'] == 'image') {
-      imageUrl = json['url'] as String? ?? '';
-    }
-    final data = json['data'];
-    if (data is Map) {
-      final images = data['images'];
-      if (images is List && images.isNotEmpty && images.first is Map) {
-        final first = Map<String, dynamic>.from(images.first as Map);
-        imageUrl =
-            first['secure_url'] as String? ??
-            first['url'] as String? ??
-            imageUrl;
-      }
+    final raw = json['data'];
+    final data = raw is Map ? Map<String, dynamic>.from(raw) : json;
+    var imageUrl = json['type'] == 'image' ? json['url'] as String? ?? '' : '';
+    final images = data['images'];
+    if (images is List && images.isNotEmpty && images.first is Map) {
+      final first = Map<String, dynamic>.from(images.first as Map);
+      final secure = first['secure_url'] as String? ?? '';
+      imageUrl = secure.isNotEmpty ? secure : first['url'] as String? ?? '';
     }
     return MmEmbed(
       type: json['type'] as String? ?? '',
       url: json['url'] as String? ?? '',
       imageUrl: imageUrl,
+      title: data['title'] as String? ?? '',
+      description: data['description'] as String? ?? '',
+      siteName: data['site_name'] as String? ?? '',
     );
   }
 }

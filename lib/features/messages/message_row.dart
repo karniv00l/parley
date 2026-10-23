@@ -20,6 +20,7 @@ import '../../widgets/markdown/mm_markdown.dart';
 import '../../widgets/parley_icon.dart';
 import '../../widgets/popover.dart';
 import '../../widgets/skeleton.dart';
+import 'link_preview.dart';
 import 'message_timeline.dart';
 
 class MessageRow extends ConsumerWidget {
@@ -54,6 +55,9 @@ class MessageRow extends ConsumerWidget {
     final clock24 = ref.watch(
       chromeControllerProvider.select((s) => s.clock24),
     );
+    final saved = ref.watch(
+      chromeControllerProvider.select((s) => s.isFlagged(post.id)),
+    );
     final session = ref.watch(authControllerProvider).session;
     final user = users[post.userId];
     final groups = ReactionGroup.group(post.reactions);
@@ -85,6 +89,7 @@ class MessageRow extends ConsumerWidget {
     return _HoverPost(
       post: post,
       compact: compact,
+      highlighted: saved,
       tight: grouped || sameAuthor,
       child: Padding(
         padding: EdgeInsets.only(
@@ -133,27 +138,24 @@ class MessageRow extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (!grouped && post.isPinned)
+                  if (post.isPinned || saved)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 6),
                       child: Row(
                         children: [
-                          ParleyIcon(
-                            ParleyIconName.pin,
-                            size: 12,
-                            color: colors.textMuted,
-                          ),
-                          const SizedBox(width: 7),
-                          Text(
-                            'Pinned',
-                            style: TextStyle(
-                              fontFamily: colors.typography.ui,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w500,
-                              height: 1,
+                          if (post.isPinned)
+                            _PostFlag(
+                              icon: ParleyIconName.pin,
+                              label: 'Pinned',
                               color: colors.textMuted,
                             ),
-                          ),
+                          if (post.isPinned && saved) const SizedBox(width: 12),
+                          if (saved)
+                            _PostFlag(
+                              icon: ParleyIconName.bookmarkFilled,
+                              label: 'Saved',
+                              color: colors.accent,
+                            ),
                         ],
                       ),
                     ),
@@ -216,79 +218,94 @@ class MessageRow extends ConsumerWidget {
                     ),
                   if (!grouped && post.message.trim().isNotEmpty)
                     const SizedBox(height: 5),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (post.message.trim().isNotEmpty)
-                        _MessageBody(
-                          post: post,
-                          child: MmMarkdown(
-                            data: post.message,
-                            myUsername: session?.user.username,
-                            compact: compact,
-                            onSurface: !compact,
-                            highlight:
-                                highlight ??
-                                (findQuery.trim().isEmpty ? null : findQuery),
-                            resolveImageUrl: (src) {
-                              if (src.startsWith('http')) return src;
-                              final base = session?.normalizedUrl ?? '';
-                              if (src.startsWith('/')) return '$base$src';
-                              return src;
-                            },
-                            onMention: (name) {
-                              final match = users.values.where(
-                                (u) => u.username == name,
-                              );
-                              if (match.isNotEmpty) {
-                                showUserProfile(
-                                  context: context,
-                                  ref: ref,
-                                  user: match.first,
-                                );
-                              }
-                            },
-                            onChannel: (name) {
-                              final match = channels.where(
-                                (c) => c.name == name,
-                              );
-                              if (match.isNotEmpty) {
-                                ref
-                                    .read(workspaceCoordinatorProvider)
-                                    .openChannel(match.first.id);
-                              } else {
-                                ref
-                                    .read(workspaceCoordinatorProvider)
-                                    .searchHashtag(name);
-                              }
-                            },
-                            onLink: (href) => ref
-                                .read(workspaceCoordinatorProvider)
-                                .openPermalink(href),
-                          ),
-                        ),
-                      for (final attachment in post.attachments)
-                        AttachmentCard(attachment: attachment),
-                      _PostFiles(
-                        post: post,
-                        padTop: post.message.trim().isNotEmpty,
+                  if (post.isDeleted)
+                    Text(
+                      '(message deleted)',
+                      style: TextStyle(
+                        fontFamily: colors.typography.ui,
+                        fontSize: compact ? 12.5 : 14,
+                        height: 1.55,
+                        fontStyle: FontStyle.italic,
+                        color: colors.textMuted,
                       ),
-                      for (final embed in post.embeds)
-                        if (embed.imageUrl.isNotEmpty)
-                          Padding(
-                            padding: EdgeInsets.only(
-                              top: post.message.trim().isNotEmpty ? 10 : 0,
-                            ),
-                            child: AuthImage(
-                              url: embed.imageUrl.startsWith('/')
-                                  ? '${session?.normalizedUrl ?? ''}${embed.imageUrl}'
-                                  : embed.imageUrl,
+                    )
+                  else
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (post.message.trim().isNotEmpty)
+                          _MessageBody(
+                            post: post,
+                            child: MmMarkdown(
+                              data: post.message,
+                              myUsername: session?.user.username,
+                              compact: compact,
+                              onSurface: !compact,
+                              highlight:
+                                  highlight ??
+                                  (findQuery.trim().isEmpty ? null : findQuery),
+                              resolveImageUrl: (src) {
+                                if (src.startsWith('http')) return src;
+                                final base = session?.normalizedUrl ?? '';
+                                if (src.startsWith('/')) return '$base$src';
+                                return src;
+                              },
+                              onMention: (name) {
+                                final match = users.values.where(
+                                  (u) => u.username == name,
+                                );
+                                if (match.isNotEmpty) {
+                                  showUserProfile(
+                                    context: context,
+                                    ref: ref,
+                                    user: match.first,
+                                  );
+                                }
+                              },
+                              onChannel: (name) {
+                                final match = channels.where(
+                                  (c) => c.name == name,
+                                );
+                                if (match.isNotEmpty) {
+                                  ref
+                                      .read(workspaceCoordinatorProvider)
+                                      .openChannel(match.first.id);
+                                } else {
+                                  ref
+                                      .read(workspaceCoordinatorProvider)
+                                      .searchHashtag(name);
+                                }
+                              },
+                              onLink: (href) => ref
+                                  .read(workspaceCoordinatorProvider)
+                                  .openPermalink(href),
                             ),
                           ),
-                    ],
-                  ),
+                        for (final attachment in post.attachments)
+                          AttachmentCard(attachment: attachment),
+                        _PostFiles(
+                          post: post,
+                          padTop: post.message.trim().isNotEmpty,
+                        ),
+                        for (final embed in post.embeds)
+                          if (embed.isOpenGraph)
+                            LinkPreviewCard(embed: embed)
+                          else if (embed.type == 'image' &&
+                              embed.imageUrl.isNotEmpty)
+                            Padding(
+                              padding: EdgeInsets.only(
+                                top: post.message.trim().isNotEmpty ? 10 : 0,
+                              ),
+                              child: AuthImage(
+                                url: embed.imageUrl.startsWith('/')
+                                    ? '${session?.normalizedUrl ?? ''}${embed.imageUrl}'
+                                    : embed.imageUrl,
+                              ),
+                            ),
+                      ],
+                    ),
                   if (post.isFailed) _FailedSend(post: post),
-                  if (groups.isNotEmpty && !post.isFailed)
+                  if (groups.isNotEmpty && !post.isFailed && !post.isDeleted)
                     Padding(
                       padding: const EdgeInsets.only(top: 10),
                       child: Wrap(
@@ -308,7 +325,10 @@ class MessageRow extends ConsumerWidget {
                         ],
                       ),
                     ),
-                  if (post.hasThread && !compact && !post.isFailed)
+                  if (post.hasThread &&
+                      !compact &&
+                      !post.isFailed &&
+                      !post.isDeleted)
                     _ThreadFoot(post: post),
                 ],
               ),
@@ -316,6 +336,40 @@ class MessageRow extends ConsumerWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _PostFlag extends StatelessWidget {
+  const _PostFlag({
+    required this.icon,
+    required this.label,
+    required this.color,
+  });
+
+  final ParleyIconName icon;
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ParleyIcon(icon, size: 12, color: color),
+        const SizedBox(width: 6),
+        Text(
+          label,
+          style: TextStyle(
+            fontFamily: colors.typography.ui,
+            fontSize: 11,
+            fontWeight: FontWeight.w500,
+            height: 1,
+            color: color,
+          ),
+        ),
+      ],
     );
   }
 }
@@ -398,12 +452,14 @@ class _HoverPost extends ConsumerStatefulWidget {
     required this.child,
     this.compact = false,
     this.tight = false,
+    this.highlighted = false,
   });
 
   final MmPost post;
   final Widget child;
   final bool compact;
   final bool tight;
+  final bool highlighted;
 
   @override
   ConsumerState<_HoverPost> createState() => _HoverPostState();
@@ -413,7 +469,9 @@ class _HoverPostState extends ConsumerState<_HoverPost> {
   bool _hover = false;
 
   bool get _canOpenThread {
-    if (widget.compact || widget.post.isFailed) return false;
+    if (widget.compact || widget.post.isFailed || widget.post.isDeleted) {
+      return false;
+    }
     final me = ref.read(authControllerProvider).session?.user.id;
     return me == null || widget.post.userId != me;
   }
@@ -437,7 +495,11 @@ class _HoverPostState extends ConsumerState<_HoverPost> {
         child: Listener(
           onPointerDown: (event) {
             if (event.buttons != kSecondaryMouseButton) return;
-            if (widget.post.isFailed || MmMarkdown.hasSelection) return;
+            if (widget.post.isFailed ||
+                widget.post.isDeleted ||
+                MmMarkdown.hasSelection) {
+              return;
+            }
             MmMarkdown.claimContextMenu();
             showPostMenu(context, ref, widget.post, at: event.position);
           },
@@ -451,7 +513,9 @@ class _HoverPostState extends ConsumerState<_HoverPost> {
                 widget.tight ? 1 : 4,
               ),
               decoration: BoxDecoration(
-                color: _hover
+                color: widget.highlighted
+                    ? colors.accent.withValues(alpha: _hover ? 0.12 : 0.07)
+                    : _hover
                     ? colors.text.withValues(
                         alpha: colors.id.isDark ? 0.045 : 0.04,
                       )
@@ -461,7 +525,7 @@ class _HoverPostState extends ConsumerState<_HoverPost> {
                 clipBehavior: Clip.none,
                 children: [
                   widget.child,
-                  if (!widget.post.isFailed && _hover)
+                  if (!widget.post.isFailed && !widget.post.isDeleted && _hover)
                     Positioned(
                       top: widget.compact ? 0 : 2,
                       right: 0,
@@ -612,6 +676,10 @@ Future<void> showPostMenu(
   final flagged = ref.read(chromeControllerProvider).isFlagged(post.id);
   final position = _rectAt(context, at);
   final rootId = post.isRoot ? post.id : post.rootId;
+  // The hover toolbar that opened this menu unmounts as soon as the pointer
+  // moves into the menu, so pop and open follow-ups via the navigator.
+  final navigator = Navigator.of(context);
+  final host = navigator.context;
 
   ParleyMenuRow row(
     ParleyIconName icon,
@@ -625,7 +693,7 @@ Future<void> showPostMenu(
         label: label,
         danger: danger,
         onTap: () {
-          Navigator.of(context).pop();
+          navigator.pop();
           onTap();
         },
       ),
@@ -633,14 +701,14 @@ Future<void> showPostMenu(
   }
 
   await showParleyMenu(
-    context: context,
+    context: host,
     position: position,
     children: [
       row(ParleyIconName.reply, 'Reply', () => workspace.openThread(rootId)),
       row(
         ParleyIconName.react,
         'Add reaction',
-        () => _pickReaction(context, ref, post),
+        () => _pickReaction(host, ref, post, position: position),
       ),
       const ParleyMenuDivider(),
       row(
@@ -658,7 +726,7 @@ Future<void> showPostMenu(
       row(
         ParleyIconName.clock,
         'Remind me…',
-        () => _remindMenu(context, ref, post, position),
+        () => _remindMenu(host, ref, post, position),
       ),
       row(
         flagged ? ParleyIconName.bookmarkFilled : ParleyIconName.bookmark,
@@ -670,7 +738,7 @@ Future<void> showPostMenu(
         post.isPinned ? 'Unpin from channel' : 'Pin to channel',
         () => workspace.togglePin(post),
       ),
-      row(ParleyIconName.send, 'Forward…', () => _forward(context, ref, post)),
+      row(ParleyIconName.send, 'Forward…', () => _forward(host, ref, post)),
       const ParleyMenuDivider(),
       row(ParleyIconName.link, 'Copy link', () async {
         await Clipboard.setData(
@@ -689,7 +757,7 @@ Future<void> showPostMenu(
         row(
           ParleyIconName.trash,
           'Delete',
-          () => confirmDeletePost(context, ref, post),
+          () => confirmDeletePost(host, ref, post),
           danger: true,
         ),
       ],
@@ -718,18 +786,22 @@ Future<void> confirmDeletePost(
 Future<void> _pickReaction(
   BuildContext context,
   WidgetRef ref,
-  MmPost post,
-) async {
+  MmPost post, {
+  RelativeRect? position,
+}) async {
   final custom = [
     for (final emoji in ref.read(chromeControllerProvider).customEmoji)
       EmojiChoice(name: emoji.name, glyph: ':${emoji.name}:'),
   ];
-  final choice = await showEmojiPicker(context: context, custom: custom);
-  if (choice != null) {
-    await ref
-        .read(workspaceCoordinatorProvider)
-        .toggleReaction(post, choice.name);
-  }
+  // Read before awaiting: the hover toolbar that called this may be gone
+  // by the time an emoji is picked.
+  final workspace = ref.read(workspaceCoordinatorProvider);
+  final choice = await showEmojiPicker(
+    context: context,
+    custom: custom,
+    position: position,
+  );
+  if (choice != null) await workspace.toggleReaction(post, choice.name);
 }
 
 Future<void> _remindMenu(
