@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -162,57 +164,199 @@ Future<void> showOpenDirect(BuildContext context, WidgetRef ref) async {
   );
 }
 
-Future<void> showEditHeader(
+/// Mattermost's Channel Settings: name, URL, privacy, purpose, header, and
+/// archiving.
+Future<void> showChannelSettings(
   BuildContext context,
   WidgetRef ref,
   MmChannel channel,
 ) async {
-  final header = TextEditingController(text: channel.header);
-  final purpose = TextEditingController(text: channel.purpose);
-  final displayName = TextEditingController(text: channel.displayName);
-  final name = TextEditingController(text: channel.name);
-  await showParleyDialog<void>(
+  final saved = await showParleyDialog<bool>(
     context: context,
-    title: 'Edit channel',
-    child: Column(
+    title: 'Channel settings',
+    subtitle: channel.title,
+    width: 500,
+    child: _ChannelSettingsSheet(channel: channel),
+  );
+  if (saved == true) {
+    ref.read(workspaceCoordinatorProvider).showNotice('Channel updated');
+  }
+}
+
+class _ChannelSettingsSheet extends ConsumerStatefulWidget {
+  const _ChannelSettingsSheet({required this.channel});
+
+  final MmChannel channel;
+
+  @override
+  ConsumerState<_ChannelSettingsSheet> createState() =>
+      _ChannelSettingsSheetState();
+}
+
+class _ChannelSettingsSheetState extends ConsumerState<_ChannelSettingsSheet> {
+  late final _displayName = TextEditingController(
+    text: widget.channel.displayName,
+  );
+  late final _name = TextEditingController(text: widget.channel.name);
+  late final _purpose = TextEditingController(text: widget.channel.purpose);
+  late final _header = TextEditingController(text: widget.channel.header);
+  late bool _private = widget.channel.isPrivate;
+  bool _editUrl = false;
+
+  @override
+  void dispose() {
+    _displayName.dispose();
+    _name.dispose();
+    _purpose.dispose();
+    _header.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final channel = widget.channel;
+    final workspace = ref.read(workspaceCoordinatorProvider);
+    String? changed(TextEditingController c, String old) =>
+        c.text.trim() == old ? null : c.text.trim();
+    final displayName = changed(_displayName, channel.displayName);
+    final name = changed(_name, channel.name);
+    final purpose = changed(_purpose, channel.purpose);
+    final header = changed(_header, channel.header);
+    Navigator.of(context).pop(true);
+    if ([displayName, name, purpose, header].any((v) => v != null)) {
+      await workspace.patchChannel(
+        channelId: channel.id,
+        displayName: displayName,
+        name: name,
+        purpose: purpose,
+        header: header,
+      );
+    }
+    if (_private != channel.isPrivate) {
+      await workspace.setChannelPrivacy(channel.id, private: _private);
+    }
+  }
+
+  Future<void> _archive() async {
+    final channel = widget.channel;
+    final navigator = Navigator.of(context);
+    final ok = await confirmDanger(
+      context,
+      title: 'Archive channel',
+      message:
+          'Archiving ${channel.title} removes it from the sidebar for '
+          'everyone. New messages can\u2019t be posted, but its contents stay '
+          'searchable.',
+      action: 'Archive',
+    );
+    if (!ok) return;
+    navigator.pop();
+    await ref.read(workspaceCoordinatorProvider).archiveChannel(channel.id);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final channel = widget.channel;
+    final base = ref.read(authControllerProvider).session?.normalizedUrl ?? '';
+    final team = ref.read(sessionControllerProvider).team?.name ?? '';
+    final caption = TextStyle(
+      fontFamily: colors.typography.ui,
+      fontSize: 11.5,
+      height: 1.4,
+      color: colors.textMuted,
+    );
+    return Column(
       mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        ParleyField(controller: _displayName, label: 'Channel name'),
+        const SizedBox(height: 6),
+        if (_editUrl)
+          ParleyField(controller: _name, label: 'URL', hint: 'channel-name')
+        else
+          Row(
+            children: [
+              Flexible(
+                child: Text(
+                  'URL: $base/$team/channels/${_name.text}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: caption,
+                ),
+              ),
+              const SizedBox(width: 6),
+              MouseRegion(
+                cursor: SystemMouseCursors.click,
+                child: GestureDetector(
+                  onTap: () => setState(() => _editUrl = true),
+                  child: Text(
+                    'Edit',
+                    style: caption.copyWith(color: colors.accent),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        const SizedBox(height: 14),
+        Row(
+          children: [
+            for (final (private, label, hint, icon) in const [
+              (false, 'Public', 'Anyone can join', ParleyIconName.globe),
+              (true, 'Private', 'Only invited members', ParleyIconName.lock),
+            ])
+              Expanded(
+                child: Padding(
+                  padding: EdgeInsets.only(left: private ? 6 : 0),
+                  child: ParleyChoiceRow(
+                    leading: ParleyIcon(
+                      icon,
+                      size: 16,
+                      color: colors.textMuted,
+                    ),
+                    label: label,
+                    subtitle: hint,
+                    selected: _private == private,
+                    onTap: () => setState(() => _private = private),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 14),
         ParleyField(
-          controller: displayName,
-          label: 'Display name',
-          autofocus: true,
+          controller: _purpose,
+          label: 'Purpose',
+          hint: 'Describe how this channel should be used.',
+          maxLines: 2,
         ),
         const SizedBox(height: 10),
-        ParleyField(controller: name, label: 'URL name'),
-        const SizedBox(height: 10),
-        ParleyField(controller: purpose, label: 'Purpose'),
-        const SizedBox(height: 10),
-        ParleyField(controller: header, label: 'Header', maxLines: 3),
+        ParleyField(
+          controller: _header,
+          label: 'Header',
+          hint: 'Shown next to the channel name. Markdown links work.',
+          maxLines: 3,
+        ),
+        const SizedBox(height: 16),
+        Row(
+          children: [
+            if (!channel.isDeleted)
+              ParleyGhostButton(
+                label: 'Archive channel',
+                danger: true,
+                onTap: _archive,
+              ),
+            const Spacer(),
+            ParleyGhostButton(
+              label: 'Cancel',
+              onTap: () => Navigator.of(context).pop(),
+            ),
+            const SizedBox(width: 8),
+            ParleyAccentButton(label: 'Save', onTap: _save),
+          ],
+        ),
       ],
-    ),
-    actions: [
-      ParleyGhostButton(label: 'Cancel', onTap: () => Navigator.pop(context)),
-      ParleyAccentButton(
-        label: 'Save',
-        onTap: () {
-          Navigator.pop(context);
-          ref
-              .read(workspaceCoordinatorProvider)
-              .patchChannel(
-                channelId: channel.id,
-                header: header.text,
-                purpose: purpose.text,
-                displayName: displayName.text,
-                name: name.text,
-              );
-        },
-      ),
-    ],
-  );
-  header.dispose();
-  purpose.dispose();
-  displayName.dispose();
-  name.dispose();
+    );
+  }
 }
 
 Future<void> showMoveToCategory(
@@ -304,95 +448,397 @@ Future<void> showMembers(
   BuildContext context,
   WidgetRef ref,
   MmChannel channel,
-) async {
-  final session = ref.read(sessionControllerProvider);
-  final me = ref.read(authControllerProvider).session?.user.id;
-  final ids = session.channelMembers[channel.id] ?? const <String>[];
-  var people =
-      [
-        for (final id in ids)
-          if (session.users[id] != null) session.users[id]!,
-      ]..sort((a, b) {
-        if (a.id == me) return -1;
-        if (b.id == me) return 1;
-        return a.displayName.toLowerCase().compareTo(
-          b.displayName.toLowerCase(),
-        );
-      });
-  // Mattermost never lets anyone be removed from DMs or the default channel;
-  // leaving yourself goes through "Leave channel".
-  final removable = !channel.isDirect && channel.name != 'town-square';
-  await showParleyDialog<void>(
+) {
+  return showParleyDialog<void>(
     context: context,
-    title: '${people.length} members',
-    height: 460,
-    child: StatefulBuilder(
-      builder: (context, setState) {
-        if (people.isEmpty) return const _DialogEmpty('No members yet.');
-        return ListView(
-          children: [
-            for (final user in people)
-              Builder(
-                builder: (rowContext) => ParleyChoiceRow(
-                  leading: ProfileAvatar(
-                    user: user,
-                    size: 28,
-                    status: user.isBot ? null : session.statuses[user.id],
-                    presenceBorder: rowContext.colors.bgRaised,
-                  ),
-                  label: user.id == me
-                      ? '${user.displayName} (you)'
-                      : user.displayName,
-                  subtitle: [
-                    '@${user.username}',
-                    if (user.position.isNotEmpty) user.position,
-                  ].join(' · '),
-                  onTap: () => showUserProfile(
-                    context: rowContext,
-                    ref: ref,
-                    user: user,
-                  ),
-                  trailing: !removable || user.id == me
-                      ? null
-                      : ParleyGhostButton(
-                          label: 'Remove',
-                          danger: true,
-                          onTap: () async {
-                            final ok = await confirmDanger(
-                              context,
-                              title: 'Remove ${user.displayName}?',
-                              message:
-                                  '${user.displayName} will be removed from '
-                                  '${channel.title} and lose access to its '
-                                  'messages.',
-                              action: 'Remove',
-                            );
-                            if (!ok) return;
-                            final removed = await ref
-                                .read(workspaceCoordinatorProvider)
-                                .removeChannelMember(
-                                  channelId: channel.id,
-                                  userId: user.id,
-                                );
-                            if (!removed) return;
-                            setState(
-                              () => people = [
-                                for (final person in people)
-                                  if (person.id != user.id) person,
-                              ],
-                            );
-                          },
-                        ),
+    title: 'Members',
+    subtitle: channel.title,
+    height: 500,
+    child: _MembersSheet(channel: channel),
+  );
+}
+
+class _MembersSheet extends ConsumerStatefulWidget {
+  const _MembersSheet({required this.channel});
+
+  final MmChannel channel;
+
+  @override
+  ConsumerState<_MembersSheet> createState() => _MembersSheetState();
+}
+
+class _MembersSheetState extends ConsumerState<_MembersSheet> {
+  Map<String, bool>? _roles;
+  bool _managing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final roles = await ref
+        .read(workspaceCoordinatorProvider)
+        .channelMemberRoles(widget.channel.id);
+    if (mounted) setState(() => _roles = roles);
+  }
+
+  Future<void> _add() async {
+    await showAddMembers(context, ref, widget.channel);
+    await _load();
+  }
+
+  Future<void> _roleMenu(BuildContext anchor, MmUser user, bool admin) {
+    final channel = widget.channel;
+    final workspace = ref.read(workspaceCoordinatorProvider);
+    final navigator = Navigator.of(anchor);
+    ParleyMenuRow item(
+      String label,
+      VoidCallback onTap, {
+      bool danger = false,
+      bool checked = false,
+    }) => ParleyMenuRow(
+      item: ParleyMenuItem(
+        label: label,
+        danger: danger,
+        trailing: checked ? ParleyIconName.check : null,
+        onTap: () {
+          navigator.pop();
+          onTap();
+        },
+      ),
+    );
+    Future<void> setAdmin(bool value) async {
+      if (value == admin) return;
+      final ok = await workspace.setChannelAdmin(
+        channelId: channel.id,
+        userId: user.id,
+        admin: value,
+      );
+      if (ok && mounted) setState(() => _roles = {..._roles!, user.id: value});
+    }
+
+    return showParleyMenu(
+      context: anchor,
+      position: popoverRect(anchor),
+      width: 200,
+      children: [
+        item('Admin', () => setAdmin(true), checked: admin),
+        item('Member', () => setAdmin(false), checked: !admin),
+        const ParleyMenuDivider(),
+        item('Remove from channel', () async {
+          final ok = await confirmDanger(
+            context,
+            title: 'Remove ${user.displayName}?',
+            message:
+                '${user.displayName} will be removed from ${channel.title} '
+                'and lose access to its messages.',
+            action: 'Remove',
+          );
+          if (!ok) return;
+          final removed = await workspace.removeChannelMember(
+            channelId: channel.id,
+            userId: user.id,
+          );
+          if (removed && mounted) {
+            setState(() => _roles = {..._roles!}..remove(user.id));
+          }
+        }, danger: true),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final channel = widget.channel;
+    final roles = _roles;
+    final session = ref.watch(sessionControllerProvider);
+    final me = ref.watch(authControllerProvider).session?.user.id;
+    if (roles == null) {
+      return const Center(child: CircularProgressIndicator(strokeWidth: 2));
+    }
+    // Only channel and system admins manage members, and Mattermost never
+    // removes anyone from DMs or Town Square.
+    final systemAdmin =
+        session.users[me]?.roles.contains('system_admin') ?? false;
+    final manageable =
+        !channel.isDirect &&
+        channel.name != 'town-square' &&
+        (roles[me] == true || systemAdmin);
+    List<MmUser> people(bool admins) =>
+        [
+          for (final entry in roles.entries)
+            if (entry.value == admins && session.users[entry.key] != null)
+              session.users[entry.key]!,
+        ]..sort((a, b) {
+          if (a.id == me) return -1;
+          if (b.id == me) return 1;
+          return a.displayName.toLowerCase().compareTo(
+            b.displayName.toLowerCase(),
+          );
+        });
+    Widget heading(String text) => Padding(
+      padding: const EdgeInsets.fromLTRB(4, 14, 4, 6),
+      child: Text(
+        text.toUpperCase(),
+        style: TextStyle(
+          fontFamily: colors.typography.ui,
+          fontSize: 10.5,
+          fontWeight: FontWeight.w500,
+          letterSpacing: 0.84,
+          color: colors.textMuted,
+        ),
+      ),
+    );
+    Widget person(MmUser user, bool admin) => Builder(
+      builder: (rowContext) => ParleyChoiceRow(
+        leading: ProfileAvatar(
+          user: user,
+          size: 28,
+          status: user.isBot ? null : session.statuses[user.id],
+          presenceBorder: rowContext.colors.bgRaised,
+        ),
+        label: user.id == me ? '${user.displayName} (you)' : user.displayName,
+        subtitle: [
+          '@${user.username}',
+          if (user.position.isNotEmpty) user.position,
+        ].join(' · '),
+        onTap: () => showUserProfile(context: rowContext, ref: ref, user: user),
+        trailing: _managing && manageable
+            ? Builder(
+                builder: (anchor) => ParleyGhostButton(
+                  label: admin ? 'Admin ▾' : 'Member ▾',
+                  onTap: () => _roleMenu(anchor, user, admin),
                 ),
+              )
+            : null,
+      ),
+    );
+    final admins = people(true);
+    final members = people(false);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Text(
+              _managing
+                  ? 'Managing members'
+                  : '${roles.length} member${roles.length == 1 ? '' : 's'}',
+              style: TextStyle(
+                fontFamily: colors.typography.ui,
+                fontSize: 13.5,
+                fontWeight: FontWeight.w600,
+                color: colors.text,
+              ),
+            ),
+            const Spacer(),
+            if (manageable)
+              ParleyGhostButton(
+                label: _managing ? 'Done' : 'Manage',
+                onTap: () => setState(() => _managing = !_managing),
+              ),
+            if (!_managing && !channel.isDirect && !channel.isDeleted) ...[
+              const SizedBox(width: 8),
+              ParleyAccentButton(label: 'Add', onTap: _add),
+            ],
+          ],
+        ),
+        Expanded(
+          child: ListView(
+            children: [
+              if (admins.isNotEmpty) ...[
+                heading('Channel admins'),
+                for (final user in admins) person(user, true),
+              ],
+              if (members.isNotEmpty) ...[
+                heading('Members'),
+                for (final user in members) person(user, false),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Mattermost's "Add people to ~channel": search, pick several, add.
+Future<void> showAddMembers(
+  BuildContext context,
+  WidgetRef ref,
+  MmChannel channel,
+) async {
+  final picked = await showParleyDialog<List<String>>(
+    context: context,
+    title: 'Add people to ${channel.title}',
+    height: 480,
+    child: _AddMembersSheet(channel: channel),
+  );
+  if (picked == null || picked.isEmpty) return;
+  final workspace = ref.read(workspaceCoordinatorProvider);
+  final added = await workspace.addUsersToChannel(channel.id, picked);
+  if (added > 0) {
+    workspace.showNotice(
+      'Added $added ${added == 1 ? 'person' : 'people'} to ${channel.title}',
+    );
+  }
+}
+
+class _AddMembersSheet extends ConsumerStatefulWidget {
+  const _AddMembersSheet({required this.channel});
+
+  final MmChannel channel;
+
+  @override
+  ConsumerState<_AddMembersSheet> createState() => _AddMembersSheetState();
+}
+
+class _AddMembersSheetState extends ConsumerState<_AddMembersSheet> {
+  final _query = TextEditingController();
+  final _selected = <String, MmUser>{};
+  List<MmUser> _results = const [];
+  Timer? _debounce;
+  int _seq = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _search();
+    // Membership is only kept for the open channel; load it so existing
+    // members show "Already in channel".
+    ref
+        .read(workspaceCoordinatorProvider)
+        .channelMemberRoles(widget.channel.id);
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _query.dispose();
+    super.dispose();
+  }
+
+  void _onChanged(String _) {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 200), _search);
+  }
+
+  Future<void> _search() async {
+    final seq = ++_seq;
+    final term = _query.text.trim();
+    final workspace = ref.read(workspaceCoordinatorProvider);
+    final results = term.isEmpty
+        ? (ref.read(sessionControllerProvider).users.values.toList()..sort(
+            (a, b) => a.displayName.toLowerCase().compareTo(
+              b.displayName.toLowerCase(),
+            ),
+          ))
+        : await workspace.searchPeople(term);
+    if (!mounted || seq != _seq) return;
+    setState(
+      () => _results = [
+        for (final user in results)
+          if (!user.isBot && user.deleteAt == 0) user,
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final session = ref.watch(sessionControllerProvider);
+    final members = {...?session.channelMembers[widget.channel.id]};
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ParleyField(
+          controller: _query,
+          label: 'Search for people',
+          autofocus: true,
+          onChanged: _onChanged,
+        ),
+        if (_selected.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final user in _selected.values)
+                InputChip(
+                  label: Text(user.displayName),
+                  onDeleted: () => setState(() => _selected.remove(user.id)),
+                ),
+            ],
+          ),
+        ],
+        const SizedBox(height: 10),
+        Expanded(
+          child: _results.isEmpty
+              ? const _DialogEmpty('No one matches.')
+              : ListView(
+                  children: [
+                    for (final user in _results)
+                      Builder(
+                        builder: (rowContext) {
+                          final already = members.contains(user.id);
+                          return Opacity(
+                            opacity: already ? 0.6 : 1,
+                            child: ParleyChoiceRow(
+                              leading: ProfileAvatar(
+                                user: user,
+                                size: 28,
+                                status: session.statuses[user.id],
+                                presenceBorder: rowContext.colors.bgRaised,
+                              ),
+                              label: user.displayName,
+                              subtitle: '@${user.username}',
+                              selected: _selected.containsKey(user.id),
+                              trailing: already
+                                  ? Text(
+                                      'Already in channel',
+                                      style: TextStyle(
+                                        fontFamily: colors.typography.ui,
+                                        fontSize: 12,
+                                        color: colors.textMuted,
+                                      ),
+                                    )
+                                  : null,
+                              onTap: already
+                                  ? null
+                                  : () => setState(() {
+                                      if (_selected.remove(user.id) == null) {
+                                        _selected[user.id] = user;
+                                      }
+                                    }),
+                            ),
+                          );
+                        },
+                      ),
+                  ],
+                ),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            const Spacer(),
+            ParleyGhostButton(
+              label: 'Cancel',
+              onTap: () => Navigator.of(context).pop(),
+            ),
+            const SizedBox(width: 8),
+            if (_selected.isNotEmpty)
+              ParleyAccentButton(
+                label: 'Add ${_selected.length}',
+                onTap: () => Navigator.of(context).pop(_selected.keys.toList()),
               ),
           ],
-        );
-      },
-    ),
-    actions: [
-      ParleyGhostButton(label: 'Close', onTap: () => Navigator.pop(context)),
-    ],
-  );
+        ),
+      ],
+    );
+  }
 }
 
 Future<void> showPinned(
@@ -727,6 +1173,14 @@ class ChannelInfoPanel extends ConsumerWidget {
               onTap: () => workspace.toggleMute(channel.id),
             ),
             const SizedBox(width: 8),
+            if (!channel.isDirect && !channel.isDeleted) ...[
+              _InfoAction(
+                icon: ParleyIconName.invite,
+                label: 'Add people',
+                onTap: () => showAddMembers(context, ref, channel),
+              ),
+              const SizedBox(width: 8),
+            ],
             _InfoAction(
               icon: ParleyIconName.copy,
               label: 'Copy link',
@@ -749,7 +1203,7 @@ class ChannelInfoPanel extends ConsumerWidget {
             label: 'Header',
             text: channel.header,
             empty: 'No header set',
-            onEdit: () => showEditHeader(context, ref, channel),
+            onEdit: () => showChannelSettings(context, ref, channel),
           ),
         ] else if (channel.header.trim().isNotEmpty) ...[
           section('Header'),

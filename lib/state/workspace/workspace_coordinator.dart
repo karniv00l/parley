@@ -2606,6 +2606,98 @@ class WorkspaceCoordinator {
     }
   }
 
+  /// Channel members (user id → is channel admin), loading any unknown
+  /// users so the members panel can show them.
+  Future<Map<String, bool>> channelMemberRoles(String channelId) async {
+    final api = _api;
+    if (api == null || ref.read(authControllerProvider).isDemo) {
+      return {
+        for (final id in _session.channelMembers[channelId] ?? const [])
+          id: false,
+      };
+    }
+    try {
+      final roles = await api.channelMemberRoles(channelId);
+      final missing = [
+        for (final id in roles.keys)
+          if (!_session.users.containsKey(id)) id,
+      ];
+      final fetched = missing.isEmpty
+          ? const <MmUser>[]
+          : await api.usersByIds(missing);
+      _setSession(
+        (s) => s.copyWith(
+          users: {...s.users, for (final user in fetched) user.id: user},
+          channelMembers: {...s.channelMembers, channelId: roles.keys.toList()},
+        ),
+      );
+      return roles;
+    } catch (error) {
+      _setChrome((s) => s.copyWith(error: '$error'));
+      return const {};
+    }
+  }
+
+  Future<bool> setChannelAdmin({
+    required String channelId,
+    required String userId,
+    required bool admin,
+  }) async {
+    final api = _api;
+    if (api == null) return false;
+    try {
+      await api.setChannelAdmin(
+        channelId: channelId,
+        userId: userId,
+        admin: admin,
+      );
+      return true;
+    } catch (error) {
+      _setChrome((s) => s.copyWith(error: '$error'));
+      return false;
+    }
+  }
+
+  Future<void> setChannelPrivacy(
+    String channelId, {
+    required bool private,
+  }) async {
+    final api = _api;
+    if (api == null) return;
+    try {
+      _replaceChannel(
+        await api.updateChannelPrivacy(channelId, private: private),
+      );
+    } catch (error) {
+      _setChrome((s) => s.copyWith(error: '$error'));
+    }
+  }
+
+  /// Adds several people to a channel; reports how many made it.
+  Future<int> addUsersToChannel(String channelId, List<String> userIds) async {
+    final api = _api;
+    if (api == null || ref.read(authControllerProvider).isDemo) return 0;
+    final added = <String>[];
+    for (final userId in userIds) {
+      try {
+        await api.addChannelMember(channelId: channelId, userId: userId);
+        added.add(userId);
+      } catch (error) {
+        _setChrome((s) => s.copyWith(error: '$error'));
+      }
+    }
+    final existing = _session.channelMembers[channelId] ?? const <String>[];
+    _setSession(
+      (s) => s.copyWith(
+        channelMembers: {
+          ...s.channelMembers,
+          channelId: {...existing, ...added}.toList(),
+        },
+      ),
+    );
+    return added.length;
+  }
+
   Future<void> setChannelNotify({
     required String channelId,
     required String desktop,

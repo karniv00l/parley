@@ -422,7 +422,7 @@ Future<void> _categoryMenu(
       ParleyMenuRow(
         item: ParleyMenuItem(
           icon: ParleyIconName.check,
-          label: 'Mark as read',
+          label: 'Mark category as read',
           onTap: () {
             Navigator.pop(context);
             ref
@@ -473,20 +473,21 @@ Future<void> _categoryMenu(
           },
         ),
       ),
-      ParleyMenuRow(
-        item: ParleyMenuItem(
-          icon: ParleyIconName.edit,
-          label: 'Rename',
-          onTap: () {
-            Navigator.pop(context);
-            _renameCategory(context, ref, category);
-          },
+      if (category.type == 'custom')
+        ParleyMenuRow(
+          item: ParleyMenuItem(
+            icon: ParleyIconName.edit,
+            label: 'Rename category',
+            onTap: () {
+              Navigator.pop(context);
+              _renameCategory(context, ref, category);
+            },
+          ),
         ),
-      ),
       ParleyMenuRow(
         item: ParleyMenuItem(
           icon: ParleyIconName.plus,
-          label: 'New category',
+          label: 'Create new category',
           onTap: () {
             Navigator.pop(context);
             _createCategory(context, ref);
@@ -497,7 +498,7 @@ Future<void> _categoryMenu(
         ParleyMenuRow(
           item: ParleyMenuItem(
             icon: ParleyIconName.trash,
-            label: 'Delete',
+            label: 'Delete category',
             danger: true,
             onTap: () {
               Navigator.pop(context);
@@ -552,7 +553,8 @@ Future<void> _createCategory(BuildContext context, WidgetRef ref) async {
 
   await showParleyDialog<void>(
     context: context,
-    title: 'New category',
+    title: 'Create new category',
+    subtitle: 'Use “Move to…” on a channel to add it to this category.',
     child: ParleyField(
       controller: name,
       label: 'Name',

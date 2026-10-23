@@ -87,9 +87,15 @@ Future<void> showChannelMenu(
         ),
         if (!channel.isDm)
           row(
-            ParleyIconName.drafts,
-            'Edit header',
-            () => showEditHeader(host, ref, channel),
+            ParleyIconName.members,
+            'Members',
+            () => showMembers(host, ref, channel),
+          ),
+        if (!channel.isDirect)
+          row(
+            ParleyIconName.settings,
+            'Channel settings',
+            () => showChannelSettings(host, ref, channel),
           ),
       ],
       const ParleyMenuDivider(),
@@ -102,6 +108,12 @@ Future<void> showChannelMenu(
         await copyChannelLink(ref, channel);
         workspace.showNotice('Link copied');
       }),
+      if (!channel.isDirect && !channel.isDeleted)
+        row(
+          ParleyIconName.invite,
+          'Add members',
+          () => showAddMembers(host, ref, channel),
+        ),
       if (!fromSidebar && !channel.isDirect)
         row(
           ParleyIconName.video,
@@ -132,14 +144,11 @@ Future<void> showChannelMenu(
           () => _confirmLeave(host, ref, channel),
           danger: true,
         ),
-      if (!fromSidebar && !channel.isDirect)
+      if (!fromSidebar && channel.isDeleted)
         row(
           ParleyIconName.trash,
-          channel.isDeleted ? 'Unarchive channel' : 'Archive channel',
-          () => channel.isDeleted
-              ? workspace.restoreChannel(channel.id)
-              : _confirmArchive(host, ref, channel),
-          danger: !channel.isDeleted,
+          'Unarchive channel',
+          () => workspace.restoreChannel(channel.id),
         ),
     ],
   );
@@ -164,24 +173,6 @@ Future<void> _confirmLeave(
     action: 'Leave',
   );
   if (ok) await workspace.leaveChannel(channel.id);
-}
-
-Future<void> _confirmArchive(
-  BuildContext context,
-  WidgetRef ref,
-  MmChannel channel,
-) async {
-  final ok = await confirmDanger(
-    context,
-    title: 'Archive channel',
-    message:
-        'Archiving ${channelDisplayName(ref, channel)} removes it from the '
-        'sidebar for everyone. Its contents stay searchable.',
-    action: 'Archive',
-  );
-  if (ok) {
-    await ref.read(workspaceCoordinatorProvider).archiveChannel(channel.id);
-  }
 }
 
 String channelDisplayName(WidgetRef ref, MmChannel channel) {

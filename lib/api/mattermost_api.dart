@@ -220,6 +220,42 @@ class MattermostApi {
     ];
   }
 
+  /// Member user ids mapped to whether they're a channel admin.
+  Future<Map<String, bool>> channelMemberRoles(String channelId) async {
+    final data = await _getList(
+      '/api/v4/channels/$channelId/members',
+      query: {'per_page': 200},
+    );
+    return {
+      for (final row in data)
+        if ((row['user_id'] as String? ?? '').isNotEmpty)
+          row['user_id'] as String: row['scheme_admin'] == true,
+    };
+  }
+
+  Future<void> setChannelAdmin({
+    required String channelId,
+    required String userId,
+    required bool admin,
+  }) async {
+    await _put('/api/v4/channels/$channelId/members/$userId/schemeRoles', {
+      'scheme_admin': admin,
+      'scheme_user': true,
+    });
+  }
+
+  /// Switches a channel between public (`O`) and private (`P`).
+  Future<MmChannel> updateChannelPrivacy(
+    String channelId, {
+    required bool private,
+  }) async {
+    return MmChannel.fromJson(
+      await _put('/api/v4/channels/$channelId/privacy', {
+        'privacy': private ? 'P' : 'O',
+      }),
+    );
+  }
+
   Future<List<MmUser>> searchUsers(String term, {String? teamId}) async {
     final data = await _postList('/api/v4/users/search', {
       'term': term,
