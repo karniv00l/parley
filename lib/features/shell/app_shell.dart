@@ -339,6 +339,11 @@ class _FocusKeeperState extends State<_FocusKeeper> {
   }
 
   void _check() {
+    // While the window is inactive Flutter parks focus and restores it on
+    // return; grabbing it here would steal it from the composer.
+    if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      return;
+    }
     final primary = FocusManager.instance.primaryFocus;
     final lost = primary == null || primary == FocusManager.instance.rootScope;
     if (!lost || _queued) return;
@@ -346,7 +351,10 @@ class _FocusKeeperState extends State<_FocusKeeper> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _queued = false;
       final now = FocusManager.instance.primaryFocus;
-      if (!mounted) return;
+      if (!mounted ||
+          WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+        return;
+      }
       if (now == null || now == FocusManager.instance.rootScope) {
         _node.requestFocus();
       }

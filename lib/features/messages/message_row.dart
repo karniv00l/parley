@@ -58,6 +58,9 @@ class MessageRow extends ConsumerWidget {
     final saved = ref.watch(
       chromeControllerProvider.select((s) => s.isFlagged(post.id)),
     );
+    final editing = ref.watch(
+      composerControllerProvider.select((s) => s.editingPostId == post.id),
+    );
     final session = ref.watch(authControllerProvider).session;
     final user = users[post.userId];
     final groups = ReactionGroup.group(post.reactions);
@@ -89,7 +92,7 @@ class MessageRow extends ConsumerWidget {
     return _HoverPost(
       post: post,
       compact: compact,
-      highlighted: saved,
+      highlighted: saved || editing,
       tight: grouped || sameAuthor,
       child: Padding(
         padding: EdgeInsets.only(
