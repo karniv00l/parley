@@ -94,6 +94,10 @@ class MmMarkdown extends StatefulWidget {
         DateTime.now().difference(at) < const Duration(milliseconds: 600);
   }
 
+  /// Whether [data] renders as jumbo emoji (an emoji-only message).
+  static bool isJumbo(String data, {bool emoticons = false}) =>
+      _MmMarkdownState._jumbo(data, emoticons: emoticons) != null;
+
   @override
   State<MmMarkdown> createState() => _MmMarkdownState();
 }
@@ -174,7 +178,9 @@ class _MmMarkdownState extends State<MmMarkdown> {
       return _selectable(_text(_tokenize(colors, widget.data), base));
     }
     // Emoji-only messages render "jumbo", like Mattermost.
-    final jumbo = widget.maxLines == null ? _jumbo(widget.data) : null;
+    final jumbo = widget.maxLines == null
+        ? _jumbo(widget.data, emoticons: widget.emoticons)
+        : null;
     if (jumbo != null) {
       return _selectable(
         Text(
@@ -183,7 +189,7 @@ class _MmMarkdownState extends State<MmMarkdown> {
           // leave a tall empty band under the row otherwise.
           strutStyle: StrutStyle(
             fontSize: widget.compact ? 24 : 32,
-            height: 1.1,
+            height: 1,
             leadingDistribution: TextLeadingDistribution.even,
             forceStrutHeight: true,
           ),
@@ -596,9 +602,9 @@ class _MmMarkdownState extends State<MmMarkdown> {
 
   /// The message as emoji glyphs when it holds nothing but emoji (shortcodes,
   /// Unicode, or emoticons when enabled); null otherwise.
-  String? _jumbo(String text) {
+  static String? _jumbo(String text, {required bool emoticons}) {
     var unknown = false;
-    final source = widget.emoticons ? _emojify(text.trim()) : text.trim();
+    final source = emoticons ? _emojify(text.trim()) : text.trim();
     final expanded = source.replaceAllMapped(_shortcode, (m) {
       final glyph = emojiGlyph(m[1]!);
       if (glyph.startsWith(':')) unknown = true;
@@ -722,7 +728,7 @@ class _MmMarkdownState extends State<MmMarkdown> {
     '(?<=^|\\s)(${(_emoticonMap.keys.toList()..sort((a, b) => b.length - a.length)).map(RegExp.escape).join('|')})(?=\$|\\s|[.,!?])',
   );
 
-  String _emojify(String input) {
+  static String _emojify(String input) {
     final out = StringBuffer();
     var fenced = false;
     for (final line in input.split('\n')) {

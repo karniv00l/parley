@@ -104,12 +104,22 @@ class MessageRow extends ConsumerWidget {
         : sameAuthor
         ? 3.0
         : (compact ? 4.0 : 8.0);
+    // A bare jumbo-emoji line has no text descent below it, so the usual
+    // bottom padding reads as a gap; Mattermost keeps it tight.
+    final emojiOnly =
+        prefs.formatting &&
+        post.reactions.isEmpty &&
+        post.fileIds.isEmpty &&
+        post.embeds.isEmpty &&
+        post.attachments.isEmpty &&
+        MmMarkdown.isJumbo(post.message, emoticons: prefs.renderEmoticons);
+    final bottom = emojiOnly ? vertical / 2 : vertical;
     return _HoverPost(
       post: post,
       compact: compact,
       highlighted: saved || editing,
       gap: gap,
-      padding: EdgeInsets.fromLTRB(inset, vertical, inset, vertical),
+      padding: EdgeInsets.fromLTRB(inset, vertical, inset, bottom),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
