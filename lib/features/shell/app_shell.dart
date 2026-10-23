@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
@@ -302,17 +304,22 @@ class _FocusKeeper extends StatefulWidget {
 
 class _FocusKeeperState extends State<_FocusKeeper> {
   final _node = FocusNode(debugLabel: 'shell');
+  late final AppLifecycleListener _lifecycle;
   bool _queued = false;
 
   @override
   void initState() {
     super.initState();
     FocusManager.instance.addListener(_check);
+    // Coming back to the app may restore nothing (the parked node is gone)
+    // without any focus-change notification, so re-check on resume too.
+    _lifecycle = AppLifecycleListener(onResume: _check);
   }
 
   @override
   void dispose() {
     FocusManager.instance.removeListener(_check);
+    _lifecycle.dispose();
     _node.dispose();
     super.dispose();
   }
@@ -324,20 +331,29 @@ class _FocusKeeperState extends State<_FocusKeeper> {
       return;
     }
     final primary = FocusManager.instance.primaryFocus;
-    final lost = primary == null || primary == FocusManager.instance.rootScope;
+    final lost = _lost(primary);
     if (!lost || _queued) return;
     _queued = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    // A short grace period lets in-flight requests (e.g. a freshly built
+    // composer claiming focus after a channel switch) win before reclaiming.
+    Timer(const Duration(milliseconds: 80), () {
       _queued = false;
       final now = FocusManager.instance.primaryFocus;
       if (!mounted ||
           WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
         return;
       }
-      if (now == null || now == FocusManager.instance.rootScope) {
-        _node.requestFocus();
-      }
+      if (_lost(now)) _node.requestFocus();
     });
+  }
+
+  /// Focus is "lost" when nothing holds it, or when it fell back to this
+  /// page's own scope (e.g. clicking outside a text field on desktop), which
+  /// sits above the shell's shortcuts. Dialog scopes are left alone.
+  bool _lost(FocusNode? primary) {
+    return primary == null ||
+        primary == FocusManager.instance.rootScope ||
+        primary == _node.enclosingScope;
   }
 
   @override
