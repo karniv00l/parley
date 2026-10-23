@@ -76,8 +76,6 @@ class WorkspaceCoordinator {
   Future<void> bootstrap() async {
     final session = ref.read(authControllerProvider).session;
     if (session == null) return;
-    final notify = await ref.read(sessionStoreProvider).readDesktopNotify();
-    _setChrome((s) => s.copyWith(desktopNotify: notify));
     if (session.demo) {
       _loadDemo();
       unawaited(refreshDrafts());
@@ -146,7 +144,9 @@ class WorkspaceCoordinator {
 
   void _loadDemo() {
     MmUser.nameFormat = 'full_name';
-    _setChrome((s) => s.copyWith(nameDisplay: 'full_name'));
+    _setChrome(
+      (s) => s.copyWith(prefs: s.prefs.copyWith(nameFormat: 'full_name')),
+    );
     final users = {for (final user in DemoWorkspace.users) user.id: user};
     final posts = {
       for (final entry in DemoWorkspace.posts.entries)
@@ -565,18 +565,7 @@ class WorkspaceCoordinator {
     _setChrome(
       (s) => s.copyWith(
         flaggedPostIds: flagged,
-        nameDisplay: nameFormat,
-        clock24: values['display_settings/use_military_time'] == 'true',
-        compact: values['display_settings/message_display'] == 'compact',
-        sendOnCtrlEnter:
-            values['advanced_settings/send_on_ctrl_enter'] == 'true',
-        groupUnreads: values['sidebar_settings/show_unread_section'] == 'true',
-        dmLimit: int.tryParse(values['sidebar_settings/limit_dcs'] ?? '') ?? 40,
-        desktopSound:
-            values['notifications/desktop_notification_sound'] != 'false',
-        firstNameMention: values['notifications/first_name'] != 'false',
-        channelWideMentions: values['notifications/channel'] != 'false',
-        mentionKeywords: values['notifications/custom'],
+        prefs: UserPrefs.fromValues(values, nameFormat: nameFormat),
       ),
     );
   }
@@ -1568,8 +1557,8 @@ class WorkspaceCoordinator {
   List<MmChannel> get _sidebarOrder => sidebarOrder(
     _session,
     me: ref.read(authControllerProvider).session?.user.id,
-    dmLimit: _chrome.dmLimit,
-    groupUnreads: _chrome.groupUnreads,
+    dmLimit: _chrome.prefs.dmLimit,
+    groupUnreads: _chrome.prefs.groupUnreads,
   );
 
   void moveSidebar(int delta) {
@@ -1613,7 +1602,7 @@ class WorkspaceCoordinator {
     String rootId = '',
   }) async {
     final me = ref.read(authControllerProvider).session?.user.id;
-    if (me == null) return;
+    if (me == null || !_chrome.prefs.syncDrafts) return;
     await _api?.upsertDraft(
       userId: me,
       channelId: channelId,
@@ -1633,11 +1622,6 @@ class WorkspaceCoordinator {
     if (index < list.length) {
       unawaited(openChannel(list[index].id));
     }
-  }
-
-  Future<void> setDesktopNotify(bool enabled) async {
-    _setChrome((s) => s.copyWith(desktopNotify: enabled));
-    await ref.read(sessionStoreProvider).saveDesktopNotify(enabled);
   }
 
   Future<void> _persistLocation() async {
@@ -3312,89 +3296,63 @@ class WorkspaceCoordinator {
     _setChrome((s) => s.copyWith(unreadOnly: value));
   }
 
-  void setGroupUnreads(bool value) {
-    _setChrome((s) => s.copyWith(groupUnreads: value));
-    unawaited(
-      savePref('sidebar_settings', 'show_unread_section', value.toString()),
-    );
-  }
-
-  void setDmLimit(int value) {
-    _setChrome((s) => s.copyWith(dmLimit: value));
-    unawaited(savePref('sidebar_settings', 'limit_dcs', '$value'));
-  }
-
-  void setDisplayPref({
-    bool? clock24,
-    bool? compact,
-    bool? sendOnCtrlEnter,
-    String? nameDisplay,
-    bool? desktopSound,
-    bool? firstNameMention,
-    bool? channelWideMentions,
-    String? mentionKeywords,
-  }) {
-    _setChrome(
-      (s) => s.copyWith(
-        clock24: clock24,
-        compact: compact,
-        sendOnCtrlEnter: sendOnCtrlEnter,
-        nameDisplay: nameDisplay,
-        desktopSound: desktopSound,
-        firstNameMention: firstNameMention,
-        channelWideMentions: channelWideMentions,
-        mentionKeywords: mentionKeywords,
-      ),
-    );
-    if (clock24 != null) {
-      unawaited(
-        savePref('display_settings', 'use_military_time', clock24.toString()),
-      );
-    }
-    if (compact != null) {
-      unawaited(
-        savePref(
-          'display_settings',
-          'message_display',
-          compact ? 'compact' : 'clean',
-        ),
-      );
-    }
-    if (sendOnCtrlEnter != null) {
-      unawaited(
-        savePref(
-          'advanced_settings',
-          'send_on_ctrl_enter',
-          sendOnCtrlEnter.toString(),
-        ),
-      );
-    }
-    if (nameDisplay != null) {
-      MmUser.nameFormat = nameDisplay;
+  /// Applies a preferences change locally and saves only what changed.
+  void updatePrefs(UserPrefs Function(UserPrefs current) fn) {
+    final before = _chrome.prefs;
+    final next = fn(before);
+    _setChrome((s) => s.copyWith(prefs: next));
+    if (next.nameFormat != before.nameFormat) {
+      MmUser.nameFormat = next.nameFormat;
       _setSession((s) => s.copyWith(users: {...s.users}));
-      unawaited(savePref('display_settings', 'name_format', nameDisplay));
     }
-    if (desktopSound != null) {
-      unawaited(
-        savePref(
-          'notifications',
-          'desktop_notification_sound',
-          desktopSound.toString(),
-        ),
+    final old = before.toPreferences().toSet();
+    final changed = [
+      for (final pref in next.toPreferences())
+        if (!old.contains(pref)) pref,
+    ];
+    final me = ref.read(authControllerProvider).session?.user.id;
+    final api = _api;
+    if (me == null || api == null || changed.isEmpty) return;
+    unawaited(
+      api.savePreferences(userId: me, preferences: changed).catchError((
+        Object error,
+      ) {
+        _setChrome((s) => s.copyWith(error: '$error'));
+      }),
+    );
+  }
+
+  /// Patches the user's Mattermost notification settings (`notify_props`).
+  Future<void> updateNotifyProps(Map<String, String> changes) async {
+    final session = ref.read(authControllerProvider).session;
+    if (session == null) return;
+    final merged = {...session.user.notifyProps, ...changes};
+    final auth = ref.read(authControllerProvider.notifier);
+    auth.updateUser(_withNotifyProps(session.user, merged));
+    final api = _api;
+    if (api == null || session.demo) return;
+    try {
+      final user = await api.patchUser(
+        userId: session.user.id,
+        notifyProps: merged,
       );
+      auth.updateUser(user);
+      _setSession((s) => s.copyWith(users: {...s.users, user.id: user}));
+    } catch (error) {
+      _setChrome((s) => s.copyWith(error: '$error'));
     }
-    if (firstNameMention != null) {
-      unawaited(
-        savePref('notifications', 'first_name', firstNameMention.toString()),
-      );
-    }
-    if (channelWideMentions != null) {
-      unawaited(
-        savePref('notifications', 'channel', channelWideMentions.toString()),
-      );
-    }
-    if (mentionKeywords != null) {
-      unawaited(savePref('notifications', 'custom', mentionKeywords));
+  }
+
+  MmUser _withNotifyProps(MmUser user, Map<String, dynamic> props) {
+    return MmUser.fromJson({...user.toJson(), 'notify_props': props});
+  }
+
+  Future<void> sendTestNotification() async {
+    try {
+      await _api?.sendTestNotification();
+      showNotice('Test notification sent');
+    } catch (error) {
+      _setChrome((s) => s.copyWith(error: '$error'));
     }
   }
 

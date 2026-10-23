@@ -14,6 +14,8 @@ class NotifyCandidate {
   final bool mention;
 }
 
+/// Which incoming posts deserve a desktop banner, following the user's
+/// Mattermost notification settings (`desktop`, `desktop_threads`).
 List<NotifyCandidate> postsToNotify({
   required Iterable<MmPost> incoming,
   required ParleySession session,
@@ -21,13 +23,14 @@ List<NotifyCandidate> postsToNotify({
   required Map<String, MmUser> users,
   required String? selectedChannelId,
   required bool focused,
-  required bool desktopNotify,
   required int nowMs,
+  Set<String> followedThreadIds = const {},
 }) {
-  if (!desktopNotify || incoming.isEmpty) return const [];
-  final desktopPref = '${session.user.notifyProps['desktop'] ?? 'mention'}'
-      .toLowerCase();
+  if (incoming.isEmpty) return const [];
+  final props = session.user.notifyProps;
+  final desktopPref = '${props['desktop'] ?? 'mention'}'.toLowerCase();
   if (desktopPref == 'none') return const [];
+  final threadReplies = '${props['desktop_threads'] ?? 'all'}' == 'all';
 
   final out = <NotifyCandidate>[];
   for (final post in incoming) {
@@ -38,7 +41,14 @@ List<NotifyCandidate> postsToNotify({
     final mention = post.mentionsUser(session.user);
     final isDm = channel?.isDirect == true;
     if (channel?.muted == true && !mention) continue;
-    if (desktopPref != 'all' && !mention && !isDm) continue;
+    if (!post.isRoot) {
+      // Thread replies: mentions always; otherwise only followed threads,
+      // and only when the user wants thread-reply notifications.
+      final followed = followedThreadIds.contains(post.rootId);
+      if (!mention && !(followed && threadReplies)) continue;
+    } else if (desktopPref != 'all' && !mention && !isDm) {
+      continue;
+    }
     out.add(
       NotifyCandidate(
         post: post,

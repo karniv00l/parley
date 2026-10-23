@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -169,9 +170,9 @@ class _MessageTimelineState extends ConsumerState<MessageTimeline> {
       if (_listController.isAttached && _orderedIds.isNotEmpty) break;
     }
 
-    final newLineId = _postIdAtNewLine(
-      ref.read(timelineControllerProvider).newLineAt,
-    );
+    final newLineId = ref.read(chromeControllerProvider).prefs.scrollToNewest
+        ? null
+        : _postIdAtNewLine(ref.read(timelineControllerProvider).newLineAt);
     if (newLineId != null &&
         _jumpToPost(newLineId, animate: false, alignment: 0.25)) {
       _needsRestore = false;
@@ -195,15 +196,19 @@ class _MessageTimelineState extends ConsumerState<MessageTimeline> {
       sessionControllerProvider.select((s) => s.selectedChannelId),
     );
     final users = ref.watch(sessionControllerProvider.select((s) => s.users));
+    final prefs = ref.watch(chromeControllerProvider.select((s) => s.prefs));
     final posts = ref
         .watch(currentTimelineProvider)
-        .where((p) => p.isRoot && (!p.isDeleted || p.isTombstone))
+        .where(
+          (p) =>
+              p.isRoot &&
+              (!p.isDeleted || p.isTombstone) &&
+              (prefs.joinLeave || !p.isJoinLeave),
+        )
         .toList();
     final newestFirst = posts.reversed.toList();
     _orderedIds = [for (final post in newestFirst) post.id];
-    final compact = ref.watch(
-      chromeControllerProvider.select((s) => s.compact),
-    );
+    final compact = prefs.compact;
     final me = ref.watch(authControllerProvider).session?.user;
     final typing = timeline
         .typingIn(channelId)
@@ -287,6 +292,34 @@ class _MessageTimelineState extends ConsumerState<MessageTimeline> {
       );
     }
 
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // "Fixed width, centered" caps the message column like Mattermost.
+        final inset = prefs.centered
+            ? math.max(26.0, (constraints.maxWidth - _centeredWidth) / 2)
+            : 26.0;
+        return _list(
+          context,
+          timeline: timeline,
+          newestFirst: newestFirst,
+          typing: typing,
+          compact: compact,
+          inset: inset,
+        );
+      },
+    );
+  }
+
+  static const _centeredWidth = 1000.0;
+
+  Widget _list(
+    BuildContext context, {
+    required TimelineState timeline,
+    required List<MmPost> newestFirst,
+    required List<String> typing,
+    required bool compact,
+    required double inset,
+  }) {
     return Stack(
       children: [
         SuperListView.builder(
@@ -319,24 +352,24 @@ class _MessageTimelineState extends ConsumerState<MessageTimeline> {
               children: [
                 if (showDate)
                   Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 18),
+                    padding: EdgeInsets.symmetric(horizontal: inset - 8),
                     child: DateDivider(date: post.createdAt),
                   ),
                 if (showNew)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 18),
-                    child: _NewMessagesDivider(),
+                  Padding(
+                    padding: EdgeInsets.symmetric(horizontal: inset - 8),
+                    child: const _NewMessagesDivider(),
                   ),
                 MessageRow(
                   post: post,
                   grouped: !showDate && !showNew && isContinuation(post, older),
                   sameAuthor: !showNew && isSamePoster(post, older),
                   compact: compact,
-                  inset: 26,
+                  inset: inset,
                 ),
                 if (index == 0 && typing.isNotEmpty)
                   Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 26),
+                    padding: EdgeInsets.symmetric(horizontal: inset),
                     child: _TypingLine(names: typing),
                   ),
               ],

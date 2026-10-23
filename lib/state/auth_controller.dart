@@ -209,6 +209,22 @@ class AuthController extends Notifier<AuthState> {
     state = AuthState(phase: AuthPhase.signedIn, session: session);
   }
 
+  /// Swaps in a fresher copy of the signed-in user (e.g. after a profile or
+  /// notification-settings patch) without touching the stored token.
+  void updateUser(MmUser user) {
+    final session = state.session;
+    if (session == null || session.user.id != user.id) return;
+    state = state.copyWith(
+      session: ParleySession(
+        baseUrl: session.baseUrl,
+        token: session.token,
+        user: user,
+        trustBadCertificates: session.trustBadCertificates,
+        demo: session.demo,
+      ),
+    );
+  }
+
   Future<void> logout() async {
     await ref.read(sessionStoreProvider).clear();
     try {

@@ -40,19 +40,9 @@ class ChromeState {
     this.error,
     this.notice,
     this.downloads = const [],
-    this.desktopNotify = true,
     this.flaggedPostIds = const {},
-    this.clock24 = false,
-    this.compact = false,
-    this.sendOnCtrlEnter = false,
     this.unreadOnly = false,
-    this.groupUnreads = false,
-    this.dmLimit = 40,
-    this.desktopSound = true,
-    this.firstNameMention = true,
-    this.channelWideMentions = true,
-    this.mentionKeywords = '',
-    this.nameDisplay = 'username',
+    this.prefs = const UserPrefs(),
     this.shortcutsOpen = false,
     this.scheduled = const [],
     this.customEmoji = const [],
@@ -74,19 +64,9 @@ class ChromeState {
   final String? error;
   final String? notice;
   final List<DownloadItem> downloads;
-  final bool desktopNotify;
   final Set<String> flaggedPostIds;
-  final bool clock24;
-  final bool compact;
-  final bool sendOnCtrlEnter;
   final bool unreadOnly;
-  final bool groupUnreads;
-  final int dmLimit;
-  final bool desktopSound;
-  final bool firstNameMention;
-  final bool channelWideMentions;
-  final String mentionKeywords;
-  final String nameDisplay;
+  final UserPrefs prefs;
   final bool shortcutsOpen;
   final List<MmScheduledPost> scheduled;
   final List<MmCustomEmoji> customEmoji;
@@ -112,19 +92,9 @@ class ChromeState {
     String? notice,
     bool clearNotice = false,
     List<DownloadItem>? downloads,
-    bool? desktopNotify,
     Set<String>? flaggedPostIds,
-    bool? clock24,
-    bool? compact,
-    bool? sendOnCtrlEnter,
     bool? unreadOnly,
-    bool? groupUnreads,
-    int? dmLimit,
-    bool? desktopSound,
-    bool? firstNameMention,
-    bool? channelWideMentions,
-    String? mentionKeywords,
-    String? nameDisplay,
+    UserPrefs? prefs,
     bool? shortcutsOpen,
     List<MmScheduledPost>? scheduled,
     List<MmCustomEmoji>? customEmoji,
@@ -148,19 +118,9 @@ class ChromeState {
       error: clearError ? null : (error ?? this.error),
       notice: clearNotice ? null : (notice ?? this.notice),
       downloads: downloads ?? this.downloads,
-      desktopNotify: desktopNotify ?? this.desktopNotify,
       flaggedPostIds: flaggedPostIds ?? this.flaggedPostIds,
-      clock24: clock24 ?? this.clock24,
-      compact: compact ?? this.compact,
-      sendOnCtrlEnter: sendOnCtrlEnter ?? this.sendOnCtrlEnter,
       unreadOnly: unreadOnly ?? this.unreadOnly,
-      groupUnreads: groupUnreads ?? this.groupUnreads,
-      dmLimit: dmLimit ?? this.dmLimit,
-      desktopSound: desktopSound ?? this.desktopSound,
-      firstNameMention: firstNameMention ?? this.firstNameMention,
-      channelWideMentions: channelWideMentions ?? this.channelWideMentions,
-      mentionKeywords: mentionKeywords ?? this.mentionKeywords,
-      nameDisplay: nameDisplay ?? this.nameDisplay,
+      prefs: prefs ?? this.prefs,
       shortcutsOpen: shortcutsOpen ?? this.shortcutsOpen,
       scheduled: scheduled ?? this.scheduled,
       customEmoji: customEmoji ?? this.customEmoji,

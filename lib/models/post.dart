@@ -97,6 +97,18 @@ class MmPost {
   /// A real post removed during this session; shown as "(message deleted)".
   bool get isTombstone => deleteAt > 0 && type != 'system_fake_parent_deleted';
   bool get isSystem => type.startsWith('system_');
+
+  /// Membership churn hidden by the "join/leave messages" preference.
+  bool get isJoinLeave => const {
+    'system_join_channel',
+    'system_leave_channel',
+    'system_add_to_channel',
+    'system_remove_from_channel',
+    'system_join_team',
+    'system_leave_team',
+    'system_add_to_team',
+    'system_remove_from_team',
+  }.contains(type);
   bool get hasThread => replyCount > 0;
   bool get isEdited => editAt > 0;
 

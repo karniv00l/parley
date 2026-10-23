@@ -24,7 +24,6 @@ class SecureSessionStore {
   static const _lastThreadKey = 'parley.lastThreadId';
   static const _categoriesPrefix = 'parley.categories.';
   static const _prefsKey = 'parley.preferences';
-  static const _notifyKey = 'parley.desktopNotify';
 
   final FlutterSecureStorage _storage;
 
@@ -236,16 +235,6 @@ class SecureSessionStore {
     } catch (_) {
       return null;
     }
-  }
-
-  Future<void> saveDesktopNotify(bool enabled) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_notifyKey, enabled);
-  }
-
-  Future<bool> readDesktopNotify() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(_notifyKey) ?? true;
   }
 
   Future<void> clearWorkspaceNav() async {

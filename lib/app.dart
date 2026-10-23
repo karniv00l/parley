@@ -139,7 +139,6 @@ class _ParleyAppState extends ConsumerState<ParleyApp> with WindowListener {
       final session = ref.read(authControllerProvider).session;
       if (session == null) return;
       final sess = ref.read(sessionControllerProvider);
-      final chrome = ref.read(chromeControllerProvider);
       for (final hit in postsToNotify(
         incoming: incoming,
         session: session,
@@ -147,7 +146,9 @@ class _ParleyAppState extends ConsumerState<ParleyApp> with WindowListener {
         users: sess.users,
         selectedChannelId: sess.selectedChannelId,
         focused: sess.focused,
-        desktopNotify: chrome.desktopNotify,
+        followedThreadIds: ref
+            .read(threadsControllerProvider)
+            .followingThreadIds,
         nowMs: DateTime.now().millisecondsSinceEpoch,
       )) {
         _desktop?.notifyPost(
@@ -155,6 +156,9 @@ class _ParleyAppState extends ConsumerState<ParleyApp> with WindowListener {
           channel: hit.channel,
           post: hit.post,
           mention: hit.mention,
+          sound:
+              '${session.user.notifyProps['desktop_sound'] ?? 'true'}' !=
+              'false',
         );
       }
     });

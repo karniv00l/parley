@@ -57,9 +57,8 @@ class MessageRow extends ConsumerWidget {
     final findQuery = ref.watch(
       chromeControllerProvider.select((s) => s.findQuery),
     );
-    final clock24 = ref.watch(
-      chromeControllerProvider.select((s) => s.clock24),
-    );
+    final prefs = ref.watch(chromeControllerProvider.select((s) => s.prefs));
+    final clock24 = prefs.clock24;
     final saved = ref.watch(
       chromeControllerProvider.select((s) => s.isFlagged(post.id)),
     );
@@ -134,7 +133,9 @@ class MessageRow extends ConsumerWidget {
               size: avatarSize,
               radius: compact ? 9 : 11,
               imageUrl: imageUrl,
-              status: bot ? null : statuses[author.id] ?? 'offline',
+              status: bot || !prefs.showAvailability
+                  ? null
+                  : statuses[author.id] ?? 'offline',
               presenceBorder: colors.bg,
             ),
           SizedBox(width: compact ? 10 : 13),
@@ -245,6 +246,8 @@ class MessageRow extends ConsumerWidget {
                             myUsername: session?.user.username,
                             compact: compact,
                             onSurface: !compact,
+                            formatting: prefs.formatting,
+                            emoticons: prefs.renderEmoticons,
                             highlight:
                                 highlight ??
                                 (findQuery.trim().isEmpty ? null : findQuery),
@@ -292,18 +295,25 @@ class MessageRow extends ConsumerWidget {
                         padTop: post.message.trim().isNotEmpty,
                       ),
                       for (final embed in post.embeds)
-                        if (embed.isOpenGraph)
-                          LinkPreviewCard(embed: embed)
-                        else if (embed.type == 'image' &&
+                        if (embed.isOpenGraph) ...[
+                          if (prefs.linkPreviews) LinkPreviewCard(embed: embed),
+                        ] else if (embed.type == 'image' &&
                             embed.imageUrl.isNotEmpty)
                           Padding(
                             padding: EdgeInsets.only(
                               top: post.message.trim().isNotEmpty ? 10 : 0,
                             ),
-                            child: AuthImage(
-                              url: embed.imageUrl.startsWith('/')
-                                  ? '${session?.normalizedUrl ?? ''}${embed.imageUrl}'
-                                  : embed.imageUrl,
+                            child: _CollapsibleImages(
+                              label:
+                                  Uri.tryParse(embed.imageUrl)
+                                      ?.pathSegments
+                                      .lastOrNull ??
+                                  'Image',
+                              child: AuthImage(
+                                url: embed.imageUrl.startsWith('/')
+                                    ? '${session?.normalizedUrl ?? ''}${embed.imageUrl}'
+                                    : embed.imageUrl,
+                              ),
                             ),
                           ),
                     ],
@@ -477,6 +487,7 @@ class _HoverPostState extends ConsumerState<_HoverPost> {
     if (widget.compact || widget.post.isFailed || widget.post.isDeleted) {
       return false;
     }
+    if (!ref.read(chromeControllerProvider).prefs.clickToReply) return false;
     final me = ref.read(authControllerProvider).session?.user.id;
     return me == null || widget.post.userId != me;
   }
@@ -569,6 +580,9 @@ class _MessageActions extends ConsumerWidget {
     final flagged = ref.watch(
       chromeControllerProvider.select((s) => s.isFlagged(post.id)),
     );
+    final quickReactions = ref.watch(
+      chromeControllerProvider.select((s) => s.prefs.quickReactions),
+    );
     final me = ref.watch(authControllerProvider).session?.user.id;
     return Material(
       color: colors.bgRaised,
@@ -591,8 +605,10 @@ class _MessageActions extends ConsumerWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            _QuickEmoji(label: '👍', name: '+1', post: post),
-            _QuickEmoji(label: '✅', name: 'white_check_mark', post: post),
+            if (quickReactions) ...[
+              _QuickEmoji(label: '👍', name: '+1', post: post),
+              _QuickEmoji(label: '✅', name: 'white_check_mark', post: post),
+            ],
             HoverIcon(
               icon: ParleyIconName.react,
               tooltip: 'Add reaction',
@@ -817,7 +833,7 @@ Future<void> _remindMenu(
 ) {
   final now = DateTime.now();
   final tomorrow = DateTime(now.year, now.month, now.day + 1, 9);
-  final clock24 = ref.read(chromeControllerProvider).clock24;
+  final clock24 = ref.read(chromeControllerProvider).prefs.clock24;
   final options = [
     ('In 30 minutes', now.add(const Duration(minutes: 30))),
     ('In 1 hour', now.add(const Duration(hours: 1))),
@@ -1382,20 +1398,25 @@ class _PostFiles extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (images.isNotEmpty)
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final file in images)
-                  AuthImage(
-                    url: _imageUrl(session, file),
-                    width: images.length == 1 ? 420 : 210,
-                    height: images.length == 1 ? 280 : 160,
-                    onTap: () => ref
-                        .read(workspaceCoordinatorProvider)
-                        .setLightbox(file),
-                  ),
-              ],
+            _CollapsibleImages(
+              label: images.length == 1
+                  ? images.single.name
+                  : '${images.length} images',
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final file in images)
+                    AuthImage(
+                      url: _imageUrl(session, file),
+                      width: images.length == 1 ? 420 : 210,
+                      height: images.length == 1 ? 280 : 160,
+                      onTap: () => ref
+                          .read(workspaceCoordinatorProvider)
+                          .setLightbox(file),
+                    ),
+                ],
+              ),
             ),
           if (others.isNotEmpty) ...[
             if (images.isNotEmpty) const SizedBox(height: 8),
@@ -1413,6 +1434,69 @@ class _PostFiles extends ConsumerWidget {
   String _imageUrl(ParleySession? session, MmFileInfo file) {
     if (session == null) return '';
     return session.fileUrl(file.id);
+  }
+}
+
+/// With "image previews: collapsed", images start hidden behind a
+/// name + chevron toggle, as in Mattermost.
+class _CollapsibleImages extends ConsumerStatefulWidget {
+  const _CollapsibleImages({required this.label, required this.child});
+
+  final String label;
+  final Widget child;
+
+  @override
+  ConsumerState<_CollapsibleImages> createState() => _CollapsibleImagesState();
+}
+
+class _CollapsibleImagesState extends ConsumerState<_CollapsibleImages> {
+  bool? _open;
+
+  @override
+  Widget build(BuildContext context) {
+    final collapsible = ref.watch(
+      chromeControllerProvider.select((s) => s.prefs.collapsePreviews),
+    );
+    if (!collapsible) return widget.child;
+    final colors = context.colors;
+    final open = _open ?? false;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            onTap: () => setState(() => _open = !open),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: Text(
+                    widget.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: colors.typography.ui,
+                      fontSize: 12.5,
+                      color: colors.textMuted,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                ParleyIcon(
+                  open
+                      ? ParleyIconName.chevronDown
+                      : ParleyIconName.chevronRight,
+                  size: 13,
+                  color: colors.textMuted,
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (open) ...[const SizedBox(height: 6), widget.child],
+      ],
+    );
   }
 }
 

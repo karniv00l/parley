@@ -513,14 +513,30 @@ class MattermostApi {
     required String category,
     required String name,
     required String value,
+  }) => savePreferences(userId: userId, preferences: [(category, name, value)]);
+
+  Future<void> savePreferences({
+    required String userId,
+    required List<(String, String, String)> preferences,
   }) async {
+    if (preferences.isEmpty) return;
     await dio.put(
       '/api/v4/users/$userId/preferences',
       data: [
-        {'user_id': userId, 'category': category, 'name': name, 'value': value},
+        for (final (category, name, value) in preferences)
+          {
+            'user_id': userId,
+            'category': category,
+            'name': name,
+            'value': value,
+          },
       ],
       options: Options(contentType: Headers.jsonContentType),
     );
+  }
+
+  Future<void> sendTestNotification() async {
+    await _post('/api/v4/notifications/test', const {});
   }
 
   Future<List<Map<String, dynamic>>> preferences(String userId) async {
@@ -934,6 +950,7 @@ class MattermostApi {
     String? nickname,
     String? position,
     String? username,
+    Map<String, dynamic>? notifyProps,
   }) async {
     return MmUser.fromJson(
       await _put('/api/v4/users/$userId/patch', {
@@ -942,6 +959,7 @@ class MattermostApi {
         'nickname': ?nickname,
         'position': ?position,
         'username': ?username,
+        'notify_props': ?notifyProps,
       }),
     );
   }

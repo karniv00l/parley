@@ -507,7 +507,7 @@ class _SearchOverlayState extends ConsumerState<SearchOverlay> {
 
   Widget _results(ParleyColors colors) {
     final chrome = ref.watch(chromeControllerProvider);
-    final clock24 = chrome.clock24;
+    final clock24 = chrome.prefs.clock24;
     final hits = _tab == SearchTab.messages
         ? chrome.searchResults.messages
         : chrome.searchResults.filePosts;

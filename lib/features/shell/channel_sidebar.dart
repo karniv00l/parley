@@ -65,7 +65,7 @@ class _ChannelSidebarState extends ConsumerState<ChannelSidebar> {
     final chrome = ref.watch(chromeControllerProvider);
     final rail = chrome.rail;
     final unreadOnly = chrome.unreadOnly;
-    final dmLimit = chrome.dmLimit;
+    final dmLimit = chrome.prefs.dmLimit;
     final threadCount = ref.watch(threadCountProvider);
     final drafts = ref.watch(
       composerControllerProvider.select((s) => s.drafts),
@@ -205,7 +205,7 @@ class _ChannelSidebarState extends ConsumerState<ChannelSidebar> {
                         ] else
                           _label(colors, 'No unreads'),
                       ] else ...[
-                        if (chrome.groupUnreads && unread.isNotEmpty) ...[
+                        if (chrome.prefs.groupUnreads && unread.isNotEmpty) ...[
                           _label(colors, 'Unread'),
                           for (final channel in unread) channelRow(channel),
                         ],
@@ -213,7 +213,7 @@ class _ChannelSidebarState extends ConsumerState<ChannelSidebar> {
                           ..._categoryRows(
                             colors,
                             session,
-                            chrome.groupUnreads ? unread : const [],
+                            chrome.prefs.groupUnreads ? unread : const [],
                             channelRow,
                           )
                         else ...[
@@ -223,7 +223,9 @@ class _ChannelSidebarState extends ConsumerState<ChannelSidebar> {
                             trailing: '${channels.length}',
                           ),
                           for (final channel in channels.where(
-                            (c) => !chrome.groupUnreads || !unread.contains(c),
+                            (c) =>
+                                !chrome.prefs.groupUnreads ||
+                                !unread.contains(c),
                           ))
                             channelRow(channel),
                           if (dms.isNotEmpty) ...[
@@ -254,7 +256,9 @@ class _ChannelSidebarState extends ConsumerState<ChannelSidebar> {
     final sections = sidebarSections(
       session,
       me: ref.read(authControllerProvider).session?.user.id,
-      dmLimit: ref.watch(chromeControllerProvider.select((s) => s.dmLimit)),
+      dmLimit: ref.watch(
+        chromeControllerProvider.select((s) => s.prefs.dmLimit),
+      ),
       grouped: {for (final channel in grouped) channel.id},
     );
     return [

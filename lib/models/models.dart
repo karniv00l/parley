@@ -9,3 +9,4 @@ export 'session.dart';
 export 'team.dart';
 export 'user.dart';
 export 'user_thread.dart';
+export 'user_prefs.dart';

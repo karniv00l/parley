@@ -1096,7 +1096,7 @@ class _FileCardState extends ConsumerState<_FileCard> {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final clock24 = ref.watch(
-      chromeControllerProvider.select((s) => s.clock24),
+      chromeControllerProvider.select((s) => s.prefs.clock24),
     );
     final file = widget.file;
     final at = file.createAt > 0

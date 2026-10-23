@@ -83,6 +83,7 @@ class DesktopServices {
     required MmChannel channel,
     required MmPost post,
     required bool mention,
+    bool sound = true,
   }) async {
     if (!_ready) return;
     final id = post.id.hashCode & 0x7fffffff;
@@ -98,7 +99,7 @@ class DesktopServices {
         macOS: DarwinNotificationDetails(
           presentAlert: true,
           presentBanner: true,
-          presentSound: true,
+          presentSound: sound,
           presentBadge: false,
           threadIdentifier: post.channelId,
         ),

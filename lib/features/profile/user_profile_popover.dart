@@ -95,7 +95,9 @@ class _UserProfileCardState extends ConsumerState<UserProfileCard> {
     final lastOnline = _lastOnline(status);
     final local = localTimeCard(
       user.timezone.iana,
-      clock24: ref.watch(chromeControllerProvider.select((s) => s.clock24)),
+      clock24: ref.watch(
+        chromeControllerProvider.select((s) => s.prefs.clock24),
+      ),
     );
     final badge = user.roleBadge;
     final email = user.email.trim();

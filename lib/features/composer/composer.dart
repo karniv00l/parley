@@ -136,10 +136,13 @@ class _ComposerState extends ConsumerState<Composer> {
       return KeyEventResult.handled;
     }
     if (event.logicalKey == LogicalKeyboardKey.enter && !keys.isShiftPressed) {
-      final sendOnCtrl = ref.read(chromeControllerProvider).sendOnCtrlEnter;
-      if (sendOnCtrl && !keys.isMetaPressed && !keys.isControlPressed) {
-        return KeyEventResult.ignored;
-      }
+      final mode = ref.read(chromeControllerProvider).prefs.ctrlEnter;
+      final modified = keys.isMetaPressed || keys.isControlPressed;
+      final needsModifier =
+          mode == CtrlEnterMode.all ||
+          (mode == CtrlEnterMode.codeBlocks &&
+              _controller.text.trimLeft().startsWith('```'));
+      if (needsModifier && !modified) return KeyEventResult.ignored;
       _send();
       return KeyEventResult.handled;
     }
@@ -543,7 +546,7 @@ class _ComposerState extends ConsumerState<Composer> {
                 const SizedBox(width: 9),
                 Expanded(
                   child: Text(
-                    '${peer.displayName} is ${dnd ? 'on Do Not Disturb' : 'outside working hours'} · it’s ${clockTime(theirTime, clock24: chrome.clock24)} for them',
+                    '${peer.displayName} is ${dnd ? 'on Do Not Disturb' : 'outside working hours'} · it’s ${clockTime(theirTime, clock24: chrome.prefs.clock24)} for them',
                     style: TextStyle(
                       fontFamily: colors.typography.ui,
                       fontSize: 12,
@@ -585,7 +588,7 @@ class _ComposerState extends ConsumerState<Composer> {
             child: Row(
               children: [
                 Text(
-                  'Scheduled for ${DateFormat('MMM d').format(DateTime.fromMillisecondsSinceEpoch(composer.scheduledAt!))} at ${clockTime(DateTime.fromMillisecondsSinceEpoch(composer.scheduledAt!), clock24: chrome.clock24)}',
+                  'Scheduled for ${DateFormat('MMM d').format(DateTime.fromMillisecondsSinceEpoch(composer.scheduledAt!))} at ${clockTime(DateTime.fromMillisecondsSinceEpoch(composer.scheduledAt!), clock24: chrome.prefs.clock24)}',
                   style: TextStyle(
                     fontFamily: colors.typography.ui,
                     fontSize: 12,

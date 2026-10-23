@@ -66,7 +66,6 @@ void main() {
       users: {other.id: other},
       selectedChannelId: 'other',
       focused: false,
-      desktopNotify: true,
       nowMs: now,
     );
     expect(hits, isEmpty);
@@ -100,7 +99,6 @@ void main() {
       users: {other.id: other},
       selectedChannelId: open.id,
       focused: false,
-      desktopNotify: true,
       nowMs: now,
     );
     expect(hits.map((h) => h.post.id), ['m', 'd']);
@@ -123,7 +121,6 @@ void main() {
       users: {other.id: other},
       selectedChannelId: open.id,
       focused: true,
-      desktopNotify: true,
       nowMs: now,
     );
     expect(hits, isEmpty);

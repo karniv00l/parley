@@ -41,6 +41,8 @@ class MmMarkdown extends StatefulWidget {
     this.maxLines,
     this.overflow,
     this.selectable = true,
+    this.formatting = true,
+    this.emoticons = false,
   });
 
   final String data;
@@ -57,6 +59,12 @@ class MmMarkdown extends StatefulWidget {
   final int? maxLines;
   final TextOverflow? overflow;
   final bool selectable;
+
+  /// False renders the raw message text, keeping only links and mentions.
+  final bool formatting;
+
+  /// Converts text emoticons like `:)` and `<3` into emoji.
+  final bool emoticons;
 
   /// The markdown block currently holding a non-empty text selection.
   static State<MmMarkdown>? _selectionOwner;
@@ -136,13 +144,16 @@ class _MmMarkdownState extends State<MmMarkdown> {
       encodeHtml: false,
       extensionSet: md.ExtensionSet.gitHubFlavored,
     );
-    final nodes = document.parse(_prepare(widget.data));
     final base = TextStyle(
       fontFamily: colors.typography.ui,
       fontSize: widget.compact ? 12.5 : 14,
       height: widget.compact ? 1.35 : 1.55,
       color: widget.onSurface ? colors.text : colors.textSecondary,
     );
+    if (!widget.formatting) {
+      return _selectable(_text(_tokenize(colors, widget.data), base));
+    }
+    final nodes = document.parse(_prepare(widget.data));
     if (widget.maxLines != null) {
       final spans = <InlineSpan>[];
       for (final node in nodes) {
@@ -607,10 +618,79 @@ class _MmMarkdownState extends State<MmMarkdown> {
   }
 
   String _prepare(String input) {
-    return input.replaceAllMapped(
+    final struck = input.replaceAllMapped(
       RegExp(r'(?<!~)~([^~\n]+)~(?!~)'),
       (m) => '~~${m[1]}~~',
     );
+    return widget.emoticons ? _emojify(struck) : struck;
+  }
+
+  /// Mattermost's emoticon set, matched only as whole words and never inside
+  /// code spans or fences.
+  static const _emoticonMap = {
+    ':)': '🙂',
+    ':-)': '🙂',
+    ';)': '😉',
+    ';-)': '😉',
+    ':o': '😮',
+    ':-o': '😮',
+    ':O': '😮',
+    ':D': '😄',
+    ':-D': '😄',
+    ':p': '😛',
+    ':-p': '😛',
+    ':P': '😛',
+    ':-P': '😛',
+    ':(': '🙁',
+    ':-(': '🙁',
+    ":'(": '😢',
+    ':/': '😕',
+    ':-/': '😕',
+    ':|': '😐',
+    ':-|': '😐',
+    ':*': '😗',
+    ':-*': '😗',
+    'B-)': '😎',
+    '>:(': '😠',
+    ':s': '😖',
+    ':S': '😖',
+    '<3': '❤️',
+    '</3': '💔',
+  };
+
+  static final _emoticonPattern = RegExp(
+    '(?<=^|\\s)(${(_emoticonMap.keys.toList()..sort((a, b) => b.length - a.length)).map(RegExp.escape).join('|')})(?=\$|\\s|[.,!?])',
+  );
+
+  String _emojify(String input) {
+    final out = StringBuffer();
+    var fenced = false;
+    for (final line in input.split('\n')) {
+      if (out.isNotEmpty) out.write('\n');
+      if (line.trimLeft().startsWith('```')) {
+        fenced = !fenced;
+        out.write(line);
+        continue;
+      }
+      if (fenced) {
+        out.write(line);
+        continue;
+      }
+      // Odd segments are inside `code` spans.
+      final parts = line.split('`');
+      for (var i = 0; i < parts.length; i++) {
+        if (i > 0) out.write('`');
+        out.write(
+          i.isOdd
+              ? parts[i]
+              : parts[i].replaceAllMapped(
+                  _emoticonPattern,
+                  (m) => _emoticonMap[m[1]]!,
+                ),
+        );
+      }
+    }
+    return out.toString();
   }
 }
 

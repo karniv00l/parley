@@ -213,7 +213,7 @@ class _PostHitState extends ConsumerState<_PostHit> {
                 shortStamp(
                   widget.post.createdAt,
                   clock24: ref.watch(
-                    chromeControllerProvider.select((s) => s.clock24),
+                    chromeControllerProvider.select((s) => s.prefs.clock24),
                   ),
                 ),
                 style: TextStyle(

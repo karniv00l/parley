@@ -37,6 +37,7 @@ class AppShell extends ConsumerWidget {
       sessionControllerProvider.select((s) => s.selectedChannelId),
     );
     final threadsOpen = chrome.rail == RailSection.threads;
+    final centered = chrome.prefs.centered;
     final coordinator = ref.read(workspaceCoordinatorProvider);
     final panelChannel = chrome.panelChannelId == null
         ? null
@@ -265,7 +266,18 @@ class AppShell extends ConsumerWidget {
                                   children: [
                                     const ChannelHeader(),
                                     const Expanded(child: MessageTimeline()),
-                                    Composer(key: ValueKey(selectedChannelId)),
+                                    Center(
+                                      child: ConstrainedBox(
+                                        constraints: BoxConstraints(
+                                          maxWidth: centered
+                                              ? 1052
+                                              : double.infinity,
+                                        ),
+                                        child: Composer(
+                                          key: ValueKey(selectedChannelId),
+                                        ),
+                                      ),
+                                    ),
                                   ],
                                 ),
                               ),
@@ -293,7 +305,8 @@ class AppShell extends ConsumerWidget {
                 ),
                 if (chrome.searchOpen) const SearchOverlay(),
                 if (chrome.findOpen) const FindOverlay(),
-                if (chrome.settingsOpen) const SettingsPanel(),
+                if (chrome.settingsOpen)
+                  const Positioned.fill(child: SettingsPanel()),
                 if (chrome.shortcutsOpen) const ShortcutsOverlay(),
                 if (panelChannel != null)
                   chrome.panel == ChannelPanel.files
