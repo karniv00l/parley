@@ -1381,15 +1381,13 @@ class _PostFiles extends ConsumerWidget {
               runSpacing: 8,
               children: [
                 for (final file in images)
-                  GestureDetector(
+                  AuthImage(
+                    url: _imageUrl(session, file),
+                    width: images.length == 1 ? 420 : 210,
+                    height: images.length == 1 ? 280 : 160,
                     onTap: () => ref
                         .read(workspaceCoordinatorProvider)
                         .setLightbox(file),
-                    child: AuthImage(
-                      url: _imageUrl(session, file),
-                      width: images.length == 1 ? 420 : 210,
-                      height: images.length == 1 ? 280 : 160,
-                    ),
                   ),
               ],
             ),

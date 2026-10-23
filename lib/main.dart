@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,6 +14,13 @@ Future<void> main() async {
   // Debug builds expose Marionette so agents can drive the app for QA.
   if (kDebugMode) {
     MarionetteBinding.ensureInitialized();
+    // macOS stops rendering hidden windows; agents driving a backgrounded
+    // QA instance opt in to forced frames with --dart-define=QA_KEEP_RENDERING=true.
+    if (const bool.fromEnvironment('QA_KEEP_RENDERING')) {
+      Timer.periodic(const Duration(milliseconds: 250), (_) {
+        WidgetsBinding.instance.scheduleForcedFrame();
+      });
+    }
   } else {
     WidgetsFlutterBinding.ensureInitialized();
   }

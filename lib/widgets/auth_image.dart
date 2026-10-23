@@ -38,7 +38,12 @@ class AuthImage extends ConsumerWidget {
     this.radius = 12,
     this.maxHeight = 280,
     this.hideOnError = false,
+    this.onTap,
   });
+
+  /// Overrides the default full-screen preview (e.g. to open the file
+  /// lightbox with name and download for post attachments).
+  final VoidCallback? onTap;
 
   /// Collapse instead of showing a broken-image box (e.g. link previews).
   final bool hideOnError;
@@ -65,8 +70,9 @@ class AuthImage extends ConsumerWidget {
         child: MouseRegion(
           cursor: SystemMouseCursors.click,
           child: GestureDetector(
-            onTap: () =>
-                showAuthImagePreview(context, url: url, headers: headers),
+            onTap:
+                onTap ??
+                () => showAuthImagePreview(context, url: url, headers: headers),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(radius),
               child: ConstrainedBox(

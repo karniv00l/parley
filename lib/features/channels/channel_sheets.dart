@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/channel_label.dart';
+import '../../core/local_time.dart';
 import '../../core/theme/parley_palette.dart';
 import '../../models/models.dart';
 import '../../state/providers.dart';
@@ -431,8 +432,16 @@ Future<void> showChannelFiles(
             children: [
               for (final file in files)
                 ParleyChoiceRow(
+                  leading: _FileThumb(file: file),
                   label: file.name,
-                  subtitle: file.prettySize,
+                  subtitle: [
+                    file.prettySize,
+                    if (file.createAt > 0)
+                      fullTimestamp(
+                        DateTime.fromMillisecondsSinceEpoch(file.createAt),
+                        clock24: ref.read(chromeControllerProvider).clock24,
+                      ),
+                  ].join('  ·  '),
                   onTap: () {
                     Navigator.pop(context);
                     ref.read(workspaceCoordinatorProvider).setLightbox(file);
@@ -1005,6 +1014,44 @@ class _InfoText extends StatelessWidget {
   }
 }
 
+class _FileThumb extends ConsumerWidget {
+  const _FileThumb({required this.file});
+
+  final MmFileInfo file;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.colors;
+    final session = ref.watch(authControllerProvider).session;
+    final icon = Container(
+      width: 40,
+      height: 40,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: colors.wash,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: ParleyIcon(ParleyIconName.file, size: 18, color: colors.textMuted),
+    );
+    if (!file.isImage || session == null || session.demo) return icon;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(8),
+      child: SizedBox(
+        width: 40,
+        height: 40,
+        child: ParleyCachedImage(
+          url: session.fileThumbnailUrl(file.id),
+          headers: {'Authorization': 'Bearer ${session.token}'},
+          fit: BoxFit.cover,
+          pending: icon,
+          placeholder: icon,
+          error: icon,
+        ),
+      ),
+    );
+  }
+}
+
 class _DialogEmpty extends StatelessWidget {
   const _DialogEmpty(this.text);
 
@@ -1031,76 +1078,203 @@ class FileLightbox extends ConsumerWidget {
 
   final MmFileInfo file;
 
+  Future<void> _download(WidgetRef ref) async {
+    final workspace = ref.read(workspaceCoordinatorProvider);
+    final bytes = await workspace.downloadFile(file.id);
+    if (bytes == null) return;
+    final saved = await FilePicker.saveFile(
+      fileName: file.name,
+      bytes: Uint8List.fromList(bytes),
+    );
+    if (saved == null) return;
+    workspace.recordDownload(
+      DownloadItem(
+        id: file.id,
+        name: file.name,
+        size: file.size,
+        image: file.isImage,
+      ),
+    );
+    workspace.showNotice('Saved ${file.name}');
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
     final session = ref.watch(authControllerProvider).session;
-    return Material(
-      color: Colors.black54,
-      child: Stack(
-        children: [
-          GestureDetector(
-            onTap: () =>
-                ref.read(workspaceCoordinatorProvider).setLightbox(null),
-            child: const SizedBox.expand(),
-          ),
-          Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 860, maxHeight: 640),
-              child: file.isImage && session != null
-                  ? AuthImage(url: session.fileUrl(file.id))
-                  : Container(
-                      padding: const EdgeInsets.all(24),
-                      color: colors.bgRaised,
-                      child: Text(
-                        file.name,
-                        style: TextStyle(color: colors.text),
-                      ),
-                    ),
+    void close() => ref.read(workspaceCoordinatorProvider).setLightbox(null);
+    const fg = Color(0xFFF2F2F2);
+    Widget body;
+    if (file.isImage && session != null && !session.demo) {
+      body = InteractiveViewer(
+        maxScale: 6,
+        child: Center(
+          child: GestureDetector(
+            onTap: () {},
+            child: ParleyCachedImage(
+              url: session.fileUrl(file.id),
+              headers: {'Authorization': 'Bearer ${session.token}'},
+              fit: BoxFit.contain,
+              pending: const SizedBox.shrink(),
+              placeholder: const Center(
+                child: SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ),
+              error: const Icon(Icons.broken_image_outlined, color: fg),
             ),
           ),
-          Positioned(
-            top: 24,
-            right: 24,
-            child: Row(
+        ),
+      );
+    } else {
+      body = Center(
+        child: GestureDetector(
+          onTap: () {},
+          child: Container(
+            width: 320,
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              color: colors.bgRaised,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: colors.hairline),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                IconButton(
-                  onPressed: () async {
-                    final bytes = await ref
-                        .read(workspaceCoordinatorProvider)
-                        .downloadFile(file.id);
-                    if (bytes == null || !context.mounted) return;
-                    final saved = await FilePicker.saveFile(
-                      fileName: file.name,
-                      bytes: Uint8List.fromList(bytes),
-                    );
-                    if (saved == null) return;
-                    ref
-                        .read(workspaceCoordinatorProvider)
-                        .recordDownload(
-                          DownloadItem(
-                            id: file.id,
-                            name: file.name,
-                            size: file.size,
-                            image: file.isImage,
-                          ),
-                        );
-                    if (!context.mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('Saved ${file.name}')),
-                    );
-                  },
-                  icon: const Icon(Icons.download, color: Colors.white),
+                ParleyIcon(
+                  ParleyIconName.file,
+                  size: 36,
+                  color: colors.textMuted,
                 ),
-                IconButton(
-                  onPressed: () =>
-                      ref.read(workspaceCoordinatorProvider).setLightbox(null),
-                  icon: const Icon(Icons.close, color: Colors.white),
+                const SizedBox(height: 12),
+                Text(
+                  file.name,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: colors.typography.ui,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: colors.text,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  file.prettySize,
+                  style: TextStyle(
+                    fontFamily: colors.typography.ui,
+                    fontSize: 12,
+                    color: colors.textMuted,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                ParleyAccentButton(
+                  label: 'Download',
+                  onTap: () => _download(ref),
                 ),
               ],
             ),
           ),
+        ),
+      );
+    }
+    return Material(
+      color: Colors.black.withValues(alpha: 0.88),
+      child: Column(
+        children: [
+          Container(
+            height: 56,
+            // Clear the macOS traffic lights drawn over the top-left corner.
+            padding: const EdgeInsets.fromLTRB(
+              ParleySpacing.trafficLights,
+              0,
+              12,
+              0,
+            ),
+            child: Row(
+              children: [
+                ParleyIcon(ParleyIconName.file, size: 16, color: fg),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text.rich(
+                    TextSpan(
+                      text: file.name,
+                      children: [
+                        TextSpan(
+                          text: '   ${file.prettySize}',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w400,
+                            color: fg.withValues(alpha: 0.6),
+                          ),
+                        ),
+                      ],
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: colors.typography.ui,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      color: fg,
+                    ),
+                  ),
+                ),
+                _LightboxButton(
+                  icon: ParleyIconName.download,
+                  tooltip: 'Download',
+                  onTap: () => _download(ref),
+                ),
+                _LightboxButton(
+                  icon: ParleyIconName.close,
+                  tooltip: 'Close  esc',
+                  onTap: close,
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: close,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(40, 8, 40, 40),
+                child: body,
+              ),
+            ),
+          ),
         ],
+      ),
+    );
+  }
+}
+
+class _LightboxButton extends StatelessWidget {
+  const _LightboxButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  final ParleyIconName icon;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          onTap: onTap,
+          child: Container(
+            width: 36,
+            height: 36,
+            alignment: Alignment.center,
+            child: ParleyIcon(icon, size: 18, color: const Color(0xFFF2F2F2)),
+          ),
+        ),
       ),
     );
   }

@@ -34,9 +34,6 @@ class AppShell extends ConsumerWidget {
     final selectedChannelId = ref.watch(
       sessionControllerProvider.select((s) => s.selectedChannelId),
     );
-    final editingPostId = ref.watch(
-      composerControllerProvider.select((s) => s.editingPostId),
-    );
     final threadsOpen = chrome.rail == RailSection.threads;
     final coordinator = ref.read(workspaceCoordinatorProvider);
     final infoChannel = chrome.infoChannelId == null
@@ -198,25 +195,7 @@ class AppShell extends ConsumerWidget {
           ),
           DismissIntent: CallbackAction<DismissIntent>(
             onInvoke: (_) {
-              if (chrome.lightbox != null) {
-                coordinator.setLightbox(null);
-              } else if (chrome.shortcutsOpen) {
-                coordinator.setShortcutsOpen(false);
-              } else if (chrome.infoChannelId != null) {
-                coordinator.setChannelInfo(null);
-              } else if (chrome.findOpen) {
-                coordinator.setFindOpen(false);
-              } else if (editingPostId != null) {
-                coordinator.cancelEdit();
-              } else if (chrome.searchOpen) {
-                coordinator.setSearchOpen(false);
-              } else if (chrome.settingsOpen) {
-                coordinator.setSettingsOpen(false);
-              } else if (threadOpen) {
-                coordinator.closeThread();
-              } else if (chrome.rail == RailSection.threads) {
-                coordinator.setRail(RailSection.channels);
-              }
+              coordinator.dismissTop();
               return null;
             },
           ),

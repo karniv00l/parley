@@ -85,9 +85,11 @@ class _ComposerState extends ConsumerState<Composer> {
         return KeyEventResult.handled;
       }
     }
-    if (event.logicalKey == LogicalKeyboardKey.escape && editing != null) {
-      ref.read(workspaceCoordinatorProvider).cancelEdit();
-      return KeyEventResult.handled;
+    // Text fields swallow Escape on macOS, so the composer forwards it.
+    if (event.logicalKey == LogicalKeyboardKey.escape) {
+      return ref.read(workspaceCoordinatorProvider).dismissTop()
+          ? KeyEventResult.handled
+          : KeyEventResult.ignored;
     }
     if (event.logicalKey == LogicalKeyboardKey.keyU && keys.isMetaPressed) {
       unawaited(_attach());

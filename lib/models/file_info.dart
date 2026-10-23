@@ -13,6 +13,7 @@ class MmFileInfo {
     this.miniPreview = '',
     this.userId = '',
     this.postId = '',
+    this.createAt = 0,
   });
 
   final String id;
@@ -26,6 +27,7 @@ class MmFileInfo {
   final String miniPreview;
   final String userId;
   final String postId;
+  final int createAt;
 
   bool get isImage =>
       mimeType.startsWith('image/') ||
@@ -49,6 +51,7 @@ class MmFileInfo {
     'mini_preview': miniPreview,
     'user_id': userId,
     'post_id': postId,
+    'create_at': createAt,
   };
 
   factory MmFileInfo.fromJson(Map<String, dynamic> json) {
@@ -64,6 +67,7 @@ class MmFileInfo {
       miniPreview: json['mini_preview'] as String? ?? '',
       userId: json['user_id'] as String? ?? '',
       postId: json['post_id'] as String? ?? '',
+      createAt: asInt(json['create_at']),
     );
   }
 }

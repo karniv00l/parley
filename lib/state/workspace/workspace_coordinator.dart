@@ -1415,6 +1415,34 @@ class WorkspaceCoordinator {
     } catch (_) {}
   }
 
+  /// Esc: close the topmost overlay, cancel an edit, or close the thread.
+  /// Returns false when there was nothing to dismiss.
+  bool dismissTop() {
+    final chrome = _chrome;
+    if (chrome.lightbox != null) {
+      setLightbox(null);
+    } else if (chrome.shortcutsOpen) {
+      setShortcutsOpen(false);
+    } else if (chrome.infoChannelId != null) {
+      setChannelInfo(null);
+    } else if (chrome.findOpen) {
+      setFindOpen(false);
+    } else if (_composer.editingPostId != null) {
+      cancelEdit();
+    } else if (chrome.searchOpen) {
+      setSearchOpen(false);
+    } else if (chrome.settingsOpen) {
+      setSettingsOpen(false);
+    } else if (_threads.threadRootId != null) {
+      closeThread();
+    } else if (chrome.rail == RailSection.threads) {
+      setRail(RailSection.channels);
+    } else {
+      return false;
+    }
+    return true;
+  }
+
   void focusComposer() {
     _setComposer((s) => s.copyWith(focusEpoch: s.focusEpoch + 1));
   }
@@ -2224,12 +2252,14 @@ class WorkspaceCoordinator {
   }
 
   void setChannelInfo(String? channelId) {
+    if (channelId == null) focusComposer();
     _setChrome(
       (s) => s.copyWith(infoChannelId: channelId, clearInfo: channelId == null),
     );
   }
 
   void setLightbox(MmFileInfo? file) {
+    if (file == null) focusComposer();
     _setChrome((s) => s.copyWith(lightbox: file, clearLightbox: file == null));
   }
 
@@ -2898,7 +2928,7 @@ class WorkspaceCoordinator {
     }
   }
 
-  /// Files shared in a channel, via the same scoped file
+  /// Files shared in a channel, newest first, via the same scoped file
   /// search Mattermost's "Channel files" view uses.
   Future<List<MmFileInfo>> loadChannelFiles(String channelId) async {
     final api = _api;
@@ -2915,7 +2945,7 @@ class WorkspaceCoordinator {
       teamId: team.id,
       terms: peer != null ? 'in:@$peer' : 'in:${channel.name}',
     );
-    return results.files;
+    return [...results.files]..sort((a, b) => b.createAt.compareTo(a.createAt));
   }
 
   Future<void> loadBookmarks(String channelId) async {
