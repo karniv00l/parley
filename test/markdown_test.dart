@@ -34,4 +34,28 @@ void main() {
     expect(find.text('1.'), findsOneWidget);
     expect(find.text('2.'), findsOneWidget);
   });
+
+  Future<double?> jumboSize(WidgetTester tester, String data) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildParleyTheme(ParleyPaletteId.graphiteWarm),
+        home: Scaffold(body: MmMarkdown(data: data, emoticons: true)),
+      ),
+    );
+    final texts = tester.widgetList<Text>(find.byType(Text));
+    return texts
+        .map((t) => t.style?.fontSize)
+        .whereType<double>()
+        .where((size) => size >= 32)
+        .firstOrNull;
+  }
+
+  testWidgets('emoji-only messages render jumbo', (tester) async {
+    expect(await jumboSize(tester, '😅😅😅'), 32);
+    expect(await jumboSize(tester, ':rofl: :+1:'), 32);
+    expect(await jumboSize(tester, ':)'), 32);
+    expect(await jumboSize(tester, 'nice 😅'), isNull);
+    expect(await jumboSize(tester, '123'), isNull);
+    expect(await jumboSize(tester, ':not_an_emoji:'), isNull);
+  });
 }

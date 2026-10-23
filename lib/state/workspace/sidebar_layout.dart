@@ -120,10 +120,7 @@ List<String> categoryOrder(
   required String? me,
 }) {
   final byId = {for (final channel in session.channels) channel.id: channel};
-  final loaded = [
-    for (final id in category.channelIds)
-      ?byId[id],
-  ];
+  final loaded = [for (final id in category.channelIds) ?byId[id]];
   return [
     for (final channel in _sorted(category, loaded, session, me)) channel.id,
     for (final id in category.channelIds)

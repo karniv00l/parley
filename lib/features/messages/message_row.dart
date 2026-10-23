@@ -1174,7 +1174,7 @@ class _QuickEmojiState extends ConsumerState<_QuickEmoji> {
             child: Center(
               child: Text(
                 widget.label,
-                style: const TextStyle(fontSize: 14, height: 1),
+                style: const TextStyle(fontSize: 18, height: 1),
               ),
             ),
           ),
@@ -1432,8 +1432,8 @@ class _ReactionPillState extends ConsumerState<_ReactionPill> {
         child: GestureDetector(
           onTap: widget.onTap,
           child: Container(
-            height: 26,
-            padding: const EdgeInsets.symmetric(horizontal: 9),
+            height: 28,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
             decoration: BoxDecoration(
               color: fill,
               borderRadius: BorderRadius.circular(8),
@@ -1462,7 +1462,7 @@ class _ReactionPillState extends ConsumerState<_ReactionPill> {
                   Text(
                     glyph,
                     style: const TextStyle(
-                      fontSize: 13,
+                      fontSize: 16,
                       height: 1,
                       leadingDistribution: TextLeadingDistribution.even,
                     ),

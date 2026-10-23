@@ -173,6 +173,16 @@ class _MmMarkdownState extends State<MmMarkdown> {
     if (!widget.formatting) {
       return _selectable(_text(_tokenize(colors, widget.data), base));
     }
+    // Emoji-only messages render "jumbo", like Mattermost.
+    final jumbo = widget.maxLines == null ? _jumbo(widget.data) : null;
+    if (jumbo != null) {
+      return _selectable(
+        Text(
+          jumbo,
+          style: TextStyle(fontSize: widget.compact ? 24 : 32, height: 1.25),
+        ),
+      );
+    }
     final nodes = document.parse(_prepare(widget.data));
     if (widget.maxLines != null) {
       final spans = <InlineSpan>[];
@@ -568,6 +578,28 @@ class _MmMarkdownState extends State<MmMarkdown> {
       spans.addAll(_highlight(colors, text.substring(start)));
     }
     return spans;
+  }
+
+  static final _shortcode = RegExp(r':([a-zA-Z0-9_+-]+):');
+  static final _emojiOnly = RegExp(
+    r'^(?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|\p{Regional_Indicator}|\u200d|\ufe0f)+$',
+    unicode: true,
+  );
+
+  /// The message as emoji glyphs when it holds nothing but emoji (shortcodes,
+  /// Unicode, or emoticons when enabled); null otherwise.
+  String? _jumbo(String text) {
+    var unknown = false;
+    final source = widget.emoticons ? _emojify(text.trim()) : text.trim();
+    final expanded = source.replaceAllMapped(_shortcode, (m) {
+      final glyph = emojiGlyph(m[1]!);
+      if (glyph.startsWith(':')) unknown = true;
+      return glyph;
+    });
+    if (unknown) return null;
+    final bare = expanded.replaceAll(RegExp(r'\s+'), '');
+    if (bare.isEmpty || !_emojiOnly.hasMatch(bare)) return null;
+    return expanded;
   }
 
   TextSpan _emojiSpan(String glyph) {
