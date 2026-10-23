@@ -112,8 +112,10 @@ class _ThreadPaneState extends ConsumerState<ThreadPane> {
         if (post.id != root?.id) post,
     ];
     final channel = session.selectedChannel;
-    final replyCount =
-        root?.replyCount ?? (posts.isEmpty ? 0 : posts.length - 1);
+    final replyCount = [
+      root?.replyCount ?? 0,
+      replies.where((p) => !p.isDeleted).length,
+    ].reduce((a, b) => a > b ? a : b);
     // Mirrors the list children below (root, rule, [date divider], reply…)
     // so scroll-to-post indices line up.
     _orderedIds = [

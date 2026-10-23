@@ -808,6 +808,13 @@ class WorkspaceCoordinator {
     );
     _upsertPost(optimistic);
     _setPending(channel.id, rootId, (_) => const []);
+    if (rootId != null && rootId.isNotEmpty) {
+      // Replying follows the thread server-side; mirror it immediately.
+      _setThreads(
+        (s) =>
+            s.copyWith(followingThreadIds: {...s.followingThreadIds, rootId}),
+      );
+    }
     if (rootId == null || rootId.isEmpty) {
       _setTimeline((s) => s.copyWith(pinEpoch: s.pinEpoch + 1));
     }
@@ -1870,7 +1877,14 @@ class WorkspaceCoordinator {
     var threadChanged = false;
     for (final post in incoming) {
       final existing = next[post.channelId] ?? const <MmPost>[];
-      final isNew = !existing.any((p) => p.id == post.id);
+      // A confirmed send replaces its optimistic copy; that's not a new post.
+      final isNew = !existing.any(
+        (p) =>
+            p.id == post.id ||
+            (post.pendingPostId.isNotEmpty &&
+                (p.id == post.pendingPostId ||
+                    p.pendingPostId == post.pendingPostId)),
+      );
       var list = _mergePosts(existing, [post]);
       if (!post.isRoot && !post.isSystem) {
         list = _touchThreadRoot(list, post, isNew: isNew);
