@@ -1,12 +1,12 @@
 # Parley
 
-**A fast, focused Mattermost client for macOS.** Built with Flutter.
+**A fast, focused Mattermost client for macOS, Windows and Linux.** Built with Flutter.
 
 ![Parley with a thread open in the Graphite Warm theme](docs/screenshots/thread-dark.webp)
 
 - **Instant.** Local cache, live WebSocket updates, and automatic catch-up after sleep or a dropped connection.
 - **Threads first.** Replies open in a side pane, and a Threads inbox keeps everything you follow in one place.
-- **Keyboard-driven.** <kbd>⌘</kbd><kbd>K</kbd> jumps to any channel or person, or searches every message.
+- **Keyboard-driven.** <kbd>⌘</kbd><kbd>K</kbd> (<kbd>Ctrl</kbd><kbd>K</kbd> on Windows and Linux) jumps to any channel or person, or searches every message.
 - **Rich messages.** Markdown, code blocks with copy, mentions, reactions, link previews, and drag-and-drop or paste uploads.
 - **Five themes,** light and dark.
 
@@ -20,22 +20,24 @@
 
 ## Install
 
-Download the latest `.dmg` from [Releases](https://github.com/karniv00l/parley/releases), open it, and drag Parley to Applications. It runs on macOS 12+ (Apple silicon and Intel) and needs a Mattermost 9+ server with Collapsed Reply Threads enabled.
+Grab the latest build for your OS from [Releases](https://github.com/karniv00l/parley/releases). You need a Mattermost 9+ server with Collapsed Reply Threads enabled.
 
-Parley isn't notarized by Apple yet, so macOS blocks the first launch. Open **System Settings → Privacy & Security** and click **Open Anyway**, or run:
+The builds aren't signed with a developer certificate yet, so expect a warning on first launch:
 
-```bash
-xattr -dr com.apple.quarantine /Applications/Parley.app
-```
+- **macOS** (12+, Apple silicon and Intel): open the `.dmg` and drag Parley to Applications. When macOS blocks the first launch, open **System Settings → Privacy & Security** and click **Open Anyway**, or run `xattr -dr com.apple.quarantine /Applications/Parley.app`.
+- **Windows** (10+, x64): unzip and run `parley.exe`. If SmartScreen appears, click **More info → Run anyway**.
+- **Linux** (x64): extract and run `Parley/parley`. Needs GTK 3, and a Secret Service keyring such as GNOME Keyring or KWallet to stay signed in.
+
+macOS gets the most testing today. Windows and Linux builds are new, so please [open an issue](https://github.com/karniv00l/parley/issues) if something looks off.
 
 ## Build from source
 
-You need Flutter 3.50+.
+You need Flutter 3.50+. On Linux, also install `libgtk-3-dev` and `libsecret-1-dev`.
 
 ```bash
 flutter pub get
 dart run build_runner build --delete-conflicting-outputs
-flutter run -d macos
+flutter run   # picks your desktop: macos, windows or linux
 ```
 
 No server handy? Choose **Preview the client** on the sign-in screen to look around with demo data.
@@ -48,7 +50,7 @@ Early and in active development, so expect breaking changes, including local dat
 
 Run `dart format . && dart analyze && flutter test` before opening a pull request. CI checks all three.
 
-For UI work, `flutter run -d macos --dart-define=QA_DEMO=true` boots a debug build straight into the demo workspace, with storage kept separate from your real session.
+For UI work, `flutter run --dart-define=QA_DEMO=true` boots a debug build straight into the demo workspace, with storage kept separate from your real session.
 
 ## License
 

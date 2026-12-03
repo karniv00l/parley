@@ -1,5 +1,5 @@
 name: parley
-description: A faster, sleeker Mattermost client for macOS.
+description: A fast, focused Mattermost client for macOS, Windows and Linux.
 publish_to: "none"
 
 version: 0.1.0+1

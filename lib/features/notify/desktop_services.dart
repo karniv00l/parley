@@ -18,7 +18,8 @@ class DesktopServices {
   final Map<String, Set<String>> _byChannel = {};
 
   Future<void> start() async {
-    if (!Platform.isMacOS || _ready) return;
+    if (_ready) return;
+    if (!(Platform.isMacOS || Platform.isWindows || Platform.isLinux)) return;
     await _plugin.initialize(
       settings: const InitializationSettings(
         macOS: DarwinInitializationSettings(
@@ -26,6 +27,12 @@ class DesktopServices {
           requestBadgePermission: true,
           requestSoundPermission: true,
           defaultPresentBadge: false,
+        ),
+        linux: LinuxInitializationSettings(defaultActionName: 'Open'),
+        windows: WindowsInitializationSettings(
+          appName: 'Parley',
+          appUserModelId: 'App.Parley.Desktop',
+          guid: '5b0f8a2e-3c71-4d2a-9e65-0d8f4b7c1a93',
         ),
       ),
       onDidReceiveNotificationResponse: _onResponse,
@@ -51,8 +58,9 @@ class DesktopServices {
     onShow();
   }
 
+  /// Dock badge; macOS only (Windows and Linux have no portable equivalent).
   Future<void> setUnread(int mentions) async {
-    if (!_ready) return;
+    if (!_ready || !Platform.isMacOS) return;
     final count = mentions < 0 ? 0 : mentions;
     try {
       await windowManager.setBadgeLabel(count > 0 ? '$count' : '');
@@ -103,6 +111,11 @@ class DesktopServices {
           presentBadge: false,
           threadIdentifier: post.channelId,
         ),
+        linux: LinuxNotificationDetails(
+          suppressSound: !sound,
+          category: LinuxNotificationCategory.imReceived,
+        ),
+        windows: WindowsNotificationDetails(),
       ),
       payload: '${post.channelId}\t${post.rootId}',
     );

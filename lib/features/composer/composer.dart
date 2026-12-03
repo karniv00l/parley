@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 
 import '../../core/channel_label.dart';
 import '../../core/local_time.dart';
+import '../../core/platform_keys.dart';
 import '../../core/theme/parley_palette.dart';
 import '../../models/models.dart';
 import '../../state/providers.dart';
@@ -92,24 +93,24 @@ class _ComposerState extends ConsumerState<Composer> {
           ? KeyEventResult.handled
           : KeyEventResult.ignored;
     }
-    if (event.logicalKey == LogicalKeyboardKey.keyU && keys.isMetaPressed) {
+    if (event.logicalKey == LogicalKeyboardKey.keyU && isPrimaryPressed) {
       unawaited(_attach());
       return KeyEventResult.handled;
     }
-    if (event.logicalKey == LogicalKeyboardKey.keyV && keys.isMetaPressed) {
+    if (event.logicalKey == LogicalKeyboardKey.keyV && isPrimaryPressed) {
       unawaited(_paste());
       return KeyEventResult.handled;
     }
-    if (event.logicalKey == LogicalKeyboardKey.keyB && keys.isMetaPressed) {
+    if (event.logicalKey == LogicalKeyboardKey.keyB && isPrimaryPressed) {
       _wrap('**');
       return KeyEventResult.handled;
     }
-    if (event.logicalKey == LogicalKeyboardKey.keyI && keys.isMetaPressed) {
+    if (event.logicalKey == LogicalKeyboardKey.keyI && isPrimaryPressed) {
       _wrap('_');
       return KeyEventResult.handled;
     }
     if (event.logicalKey == LogicalKeyboardKey.keyK &&
-        keys.isMetaPressed &&
+        isPrimaryPressed &&
         keys.isAltPressed) {
       _insertLink();
       return KeyEventResult.handled;
@@ -117,7 +118,7 @@ class _ComposerState extends ConsumerState<Composer> {
     if (event.logicalKey == LogicalKeyboardKey.arrowUp &&
         empty &&
         editing == null &&
-        !keys.isMetaPressed &&
+        !isPrimaryPressed &&
         !keys.isAltPressed) {
       final notifier = ref.read(workspaceCoordinatorProvider);
       if (keys.isShiftPressed) {
@@ -689,14 +690,14 @@ class _ComposerState extends ConsumerState<Composer> {
                                   colors,
                                   'B',
                                   () => _wrap('**'),
-                                  tooltip: 'Bold  ⌘B',
+                                  tooltip: 'Bold  ${shortcutLabel('⌘B')}',
                                   weight: FontWeight.w700,
                                 ),
                                 _tool(
                                   colors,
                                   'I',
                                   () => _wrap('_'),
-                                  tooltip: 'Italic  ⌘I',
+                                  tooltip: 'Italic  ${shortcutLabel('⌘I')}',
                                   italic: true,
                                   size: 15,
                                 ),
@@ -715,13 +716,13 @@ class _ComposerState extends ConsumerState<Composer> {
                                 _iconTool(
                                   ParleyIconName.link,
                                   _insertLink,
-                                  'Link  ⌥⌘K',
+                                  'Link  ${shortcutLabel('⌥⌘K')}',
                                 ),
                                 _divider(colors),
                                 _iconTool(
                                   ParleyIconName.attach,
                                   () => unawaited(_attach()),
-                                  'Attach files  ⌘U',
+                                  'Attach files  ${shortcutLabel('⌘U')}',
                                 ),
                                 _tool(
                                   colors,
@@ -798,7 +799,7 @@ class _ComposerState extends ConsumerState<Composer> {
                                 _iconTool(
                                   ParleyIconName.attach,
                                   () => unawaited(_attach()),
-                                  'Attach files  ⌘U',
+                                  'Attach files  ${shortcutLabel('⌘U')}',
                                 ),
                                 Builder(
                                   builder: (anchor) => _iconTool(

@@ -56,7 +56,7 @@ class _ParleyAppState extends ConsumerState<ParleyApp> with WindowListener {
       ref.read(authControllerProvider.notifier).validateRestoredSession(),
     );
     windowManager.addListener(this);
-    if (Platform.isMacOS) {
+    if (Platform.isMacOS || Platform.isWindows || Platform.isLinux) {
       _desktop = DesktopServices(
         onShow: () async {
           await windowManager.show();
@@ -72,7 +72,12 @@ class _ParleyAppState extends ConsumerState<ParleyApp> with WindowListener {
           }
         },
       );
-      await _desktop!.start();
+      try {
+        await _desktop!.start();
+      } catch (_) {
+        // No notification service (e.g. a Linux session without one): the
+        // app still works, just without desktop notifications.
+      }
       _menu.setMethodCallHandler((call) async {
         if (call.method == 'openSettings' &&
             ref.read(authControllerProvider).signedIn) {

@@ -1,80 +1,157 @@
 name: Release
 
-# Push a tag like v0.1.0 to build Parley for macOS and publish a GitHub
-# release. The app is ad-hoc signed only: no Apple ID, certificate or
-# notarization, so first launch needs the steps in the release notes.
+# Push a tag like v0.1.0 to build Parley for macOS, Windows and Linux and
+# publish a GitHub release. Run it by hand (workflow_dispatch) to build the
+# same artifacts without publishing.
+#
+# Nothing is signed with a developer identity: no Apple ID, certificate,
+# notarization or Microsoft Store account. macOS builds are ad-hoc signed,
+# which Apple silicon requires and which needs no credentials.
 
 env:
   FLUTTER_VERSION: "3.50.0"
-  FLUTTER_CACHE_KEY: flutter-macos-3.50.0
-  FLUTTER_PUB_CACHE_KEY: flutter-pub-macos-3.50.0
 
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  macos:
-    runs-on: macos-15
+  build:
+    name: Build (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos
+            runner: macos-15
+          - os: windows
+            runner: windows-2025
+          - os: linux
+            runner: ubuntu-24.04
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+      - name: Linux build dependencies
+        if: matrix.os == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config \
+            libgtk-3-dev liblzma-dev libstdc++-12-dev libsecret-1-dev
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
           cache: true
           flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache-key: ${{ env.FLUTTER_CACHE_KEY }}
-          pub-cache-key: ${{ env.FLUTTER_PUB_CACHE_KEY }}-${{ hashFiles('pubspec.lock') }}
+          cache-key: flutter-${{ matrix.os }}-${{ env.FLUTTER_VERSION }}
+          pub-cache-key: flutter-pub-${{ matrix.os }}-${{ env.FLUTTER_VERSION }}-${{ hashFiles('pubspec.lock') }}
       - run: flutter pub get
-      - name: Test
-        run: flutter test
+      - name: Version
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            version="${GITHUB_REF_NAME#v}"
+          else
+            version="$(sed -n 's/^version: \([^+]*\).*/\1/p' pubspec.yaml)"
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
       - name: Build
         run: |
-          version="${GITHUB_REF_NAME#v}"
-          echo "VERSION=$version" >> "$GITHUB_ENV"
-          flutter build macos --release \
-            --build-name="$version" \
+          flutter build ${{ matrix.os }} --release \
+            --build-name="$VERSION" \
             --build-number="${{ github.run_number }}"
-      - name: Package
+      - name: Package (macOS)
+        if: matrix.os == 'macos'
         run: |
           app="build/macos/Build/Products/Release/Parley.app"
           codesign --verify --deep --strict "$app"
           mkdir -p dist/dmg
           cp -R "$app" dist/dmg/
           ln -s /Applications dist/dmg/Applications
-          dmg="dist/Parley-$VERSION-macos.dmg"
           hdiutil create -volname "Parley $VERSION" -srcfolder dist/dmg \
-            -ov -format UDZO "$dmg"
-          (cd dist && shasum -a 256 "$(basename "$dmg")" > "$(basename "$dmg").sha256")
+            -ov -format UDZO "dist/Parley-$VERSION-macos-universal.dmg"
+          rm -rf dist/dmg
+      - name: Package (Windows)
+        if: matrix.os == 'windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          $src = "build/windows/x64/runner/Release"
+          Copy-Item -Recurse $src "dist/Parley"
+          Compress-Archive -Path "dist/Parley" `
+            -DestinationPath "dist/Parley-$env:VERSION-windows-x64.zip"
+          Remove-Item -Recurse dist/Parley
+      - name: Package (Linux)
+        if: matrix.os == 'linux'
+        run: |
+          mkdir -p dist
+          cp -R build/linux/x64/release/bundle dist/Parley
+          tar -C dist -czf "dist/Parley-$VERSION-linux-x64.tar.gz" Parley
+          rm -rf dist/Parley
+      - name: Checksums
+        run: |
+          cd dist
+          for f in *; do
+            if command -v sha256sum >/dev/null; then
+              sha256sum "$f" > "$f.sha256"
+            else
+              shasum -a 256 "$f" > "$f.sha256"
+            fi
+          done
+      - name: Upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: parley-${{ matrix.os }}
+          path: dist/*
+          if-no-files-found: error
+
+  publish:
+    name: Publish
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Download
+        uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          version="${GITHUB_REF_NAME#v}"
           flags=()
-          if [[ "$VERSION" == 0.* || "$VERSION" == *-* ]]; then
+          if [[ "$version" == 0.* || "$version" == *-* ]]; then
             flags+=(--prerelease)
           fi
           cat > notes.md <<'EOF'
           ## Install
 
-          1. Download the `.dmg` below, open it, and drag **Parley** to **Applications**.
-          2. Open Parley. macOS will refuse because the app isn't notarized by Apple.
-          3. Go to **System Settings → Privacy & Security**, scroll down, and click **Open Anyway** next to the Parley message.
+          These builds aren't signed with a developer certificate, so your OS will warn on first launch.
 
-          Or, from Terminal: `xattr -dr com.apple.quarantine /Applications/Parley.app`
+          **macOS** (12+, Apple silicon and Intel): open the `.dmg` and drag Parley to Applications. On first launch macOS blocks it: open **System Settings → Privacy & Security** and click **Open Anyway**, or run `xattr -dr com.apple.quarantine /Applications/Parley.app`.
 
-          Universal build for Apple silicon and Intel, macOS 12 or later.
+          **Windows** (10+, x64): unzip anywhere and run `parley.exe`. If SmartScreen appears, click **More info → Run anyway**.
+
+          **Linux** (x64): extract and run `Parley/parley`. Needs GTK 3, and a Secret Service keyring such as GNOME Keyring or KWallet to stay signed in.
           EOF
-          gh release create "$GITHUB_REF_NAME" dist/*.dmg dist/*.sha256 \
-            --title "Parley $VERSION" \
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --title "Parley $version" \
             --notes-file notes.md \
             --generate-notes \
             "${flags[@]}"

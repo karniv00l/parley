@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/platform_keys.dart';
 import '../../core/theme/parley_palette.dart';
 import '../../state/providers.dart';
 
@@ -122,7 +123,7 @@ class ShortcutsOverlay extends ConsumerWidget {
                                         ),
                                       ),
                                       Text(
-                                        row.$2,
+                                        shortcutLabel(row.$2),
                                         style: TextStyle(
                                           fontFamily: colors.typography.mono,
                                           fontSize: 12,

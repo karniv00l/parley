@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/platform_keys.dart';
 import '../../core/channel_label.dart';
 import '../../core/local_time.dart';
 import '../../core/theme/parley_palette.dart';
@@ -1938,8 +1939,8 @@ class FileLightbox extends ConsumerWidget {
           Container(
             height: 56,
             // Clear the macOS traffic lights drawn over the top-left corner.
-            padding: const EdgeInsets.fromLTRB(
-              ParleySpacing.trafficLights,
+            padding: EdgeInsets.fromLTRB(
+              isMacDesktop ? ParleySpacing.trafficLights : 12,
               0,
               12,
               0,

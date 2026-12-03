@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/platform_keys.dart';
 import '../../core/theme/parley_palette.dart';
 import '../../features/channels/channel_sheets.dart';
 import '../../features/composer/composer.dart';
@@ -65,10 +66,8 @@ class AppShell extends ConsumerWidget {
 
     return Shortcuts(
       shortcuts: {
-        const SingleActivator(LogicalKeyboardKey.keyK, meta: true):
-            const OpenSearchIntent(),
-        const SingleActivator(LogicalKeyboardKey.keyF, meta: true):
-            const OpenFindIntent(),
+        primaryShortcut(LogicalKeyboardKey.keyK): const OpenSearchIntent(),
+        primaryShortcut(LogicalKeyboardKey.keyF): const OpenFindIntent(),
         const SingleActivator(LogicalKeyboardKey.escape): const DismissIntent(),
         const SingleActivator(LogicalKeyboardKey.keyJ): const MoveSidebarIntent(
           1,
@@ -98,44 +97,33 @@ class AppShell extends ConsumerWidget {
         ): const MoveUnreadIntent(
           1,
         ),
-        const SingleActivator(LogicalKeyboardKey.bracketLeft, meta: true):
-            const HistoryIntent(forward: false),
-        const SingleActivator(LogicalKeyboardKey.bracketRight, meta: true):
-            const HistoryIntent(forward: true),
-        const SingleActivator(LogicalKeyboardKey.keyA, meta: true, shift: true):
+        primaryShortcut(LogicalKeyboardKey.bracketLeft): const HistoryIntent(
+          forward: false,
+        ),
+        primaryShortcut(LogicalKeyboardKey.bracketRight): const HistoryIntent(
+          forward: true,
+        ),
+        primaryShortcut(LogicalKeyboardKey.keyA, shift: true):
             const OpenSettingsIntent(),
-        const SingleActivator(LogicalKeyboardKey.comma, meta: true):
-            const OpenSettingsIntent(),
-        const SingleActivator(LogicalKeyboardKey.keyM, meta: true, shift: true):
+        primaryShortcut(LogicalKeyboardKey.comma): const OpenSettingsIntent(),
+        primaryShortcut(LogicalKeyboardKey.keyM, shift: true):
             const OpenMentionsIntent(),
-        const SingleActivator(LogicalKeyboardKey.keyK, meta: true, shift: true):
+        primaryShortcut(LogicalKeyboardKey.keyK, shift: true):
             const OpenDmsIntent(),
-        const SingleActivator(LogicalKeyboardKey.keyI, meta: true, shift: true):
+        primaryShortcut(LogicalKeyboardKey.keyI, shift: true):
             const OpenChannelInfoIntent(),
-        const SingleActivator(LogicalKeyboardKey.period, meta: true):
-            const ToggleThreadIntent(),
-        const SingleActivator(LogicalKeyboardKey.slash, meta: true):
-            const OpenShortcutsIntent(),
-        const SingleActivator(LogicalKeyboardKey.keyU, meta: true):
-            const UploadFileIntent(),
-        const SingleActivator(LogicalKeyboardKey.digit1, meta: true):
-            const JumpIndexIntent(0),
-        const SingleActivator(LogicalKeyboardKey.digit2, meta: true):
-            const JumpIndexIntent(1),
-        const SingleActivator(LogicalKeyboardKey.digit3, meta: true):
-            const JumpIndexIntent(2),
-        const SingleActivator(LogicalKeyboardKey.digit4, meta: true):
-            const JumpIndexIntent(3),
-        const SingleActivator(LogicalKeyboardKey.digit5, meta: true):
-            const JumpIndexIntent(4),
-        const SingleActivator(LogicalKeyboardKey.digit6, meta: true):
-            const JumpIndexIntent(5),
-        const SingleActivator(LogicalKeyboardKey.digit7, meta: true):
-            const JumpIndexIntent(6),
-        const SingleActivator(LogicalKeyboardKey.digit8, meta: true):
-            const JumpIndexIntent(7),
-        const SingleActivator(LogicalKeyboardKey.digit9, meta: true):
-            const JumpIndexIntent(8),
+        primaryShortcut(LogicalKeyboardKey.period): const ToggleThreadIntent(),
+        primaryShortcut(LogicalKeyboardKey.slash): const OpenShortcutsIntent(),
+        primaryShortcut(LogicalKeyboardKey.keyU): const UploadFileIntent(),
+        primaryShortcut(LogicalKeyboardKey.digit1): const JumpIndexIntent(0),
+        primaryShortcut(LogicalKeyboardKey.digit2): const JumpIndexIntent(1),
+        primaryShortcut(LogicalKeyboardKey.digit3): const JumpIndexIntent(2),
+        primaryShortcut(LogicalKeyboardKey.digit4): const JumpIndexIntent(3),
+        primaryShortcut(LogicalKeyboardKey.digit5): const JumpIndexIntent(4),
+        primaryShortcut(LogicalKeyboardKey.digit6): const JumpIndexIntent(5),
+        primaryShortcut(LogicalKeyboardKey.digit7): const JumpIndexIntent(6),
+        primaryShortcut(LogicalKeyboardKey.digit8): const JumpIndexIntent(7),
+        primaryShortcut(LogicalKeyboardKey.digit9): const JumpIndexIntent(8),
       },
       child: Actions(
         actions: {

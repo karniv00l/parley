@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/channel_label.dart';
+import '../../core/platform_keys.dart';
 import '../../core/theme/parley_palette.dart';
 import '../../models/models.dart';
 import '../../state/providers.dart';
@@ -813,7 +814,7 @@ class _JumpFieldState extends State<_JumpField> {
               ),
               const Spacer(),
               Text(
-                '⌘K',
+                shortcutLabel('⌘K'),
                 style: TextStyle(
                   fontFamily: colors.typography.mono,
                   fontSize: 10.5,

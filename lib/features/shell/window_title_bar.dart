@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:window_manager/window_manager.dart';
 
+import '../../core/platform_keys.dart';
 import '../../core/channel_label.dart';
 import '../../core/theme/parley_palette.dart';
 import '../../state/providers.dart';
@@ -43,7 +44,7 @@ class WindowTitleBar extends ConsumerWidget {
       ),
       child: Row(
         children: [
-          SizedBox(width: ParleySpacing.trafficLights - 14),
+          if (isMacDesktop) SizedBox(width: ParleySpacing.trafficLights - 14),
           Builder(
             builder: (context) => _WorkspaceChip(
               label: sess.team?.displayName ?? 'Parley',

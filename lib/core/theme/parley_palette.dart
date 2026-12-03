@@ -1,3 +1,5 @@
+import '../platform_keys.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 enum ParleyPaletteId {
@@ -356,7 +358,10 @@ class ParleyColors extends ThemeExtension<ParleyColors> {
 
 class ParleySpacing {
   static const double titleBar = 42;
-  static const double trafficLights = 78;
+
+  /// Room for the macOS traffic lights drawn over the top-left corner.
+  /// Windows and Linux keep a native title bar, so nothing to clear.
+  static double get trafficLights => isMacDesktop ? 78 : 0;
   static const double sidebar = 256;
   static const double thread = 334;
   static const double threadsInbox = 400;
