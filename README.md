@@ -1,6 +1,19 @@
+<div align="center">
+
+<img src="docs/icon.png" width="128" alt="Parley app icon">
+
 # Parley
 
-**A fast, focused Mattermost client for macOS, Windows and Linux.** Built with Flutter.
+**A fast, focused Mattermost client for the desktop.**<br>
+Channels, threads and search for your team's Mattermost server, on macOS, Windows and Linux.
+
+[Download](https://github.com/karniv00l/parley/releases/latest) | [Install](#install) | [Build from source](#build-from-source) | [Report an issue](https://github.com/karniv00l/parley/issues)
+
+</div>
+
+---
+
+Download Parley, sign in with your server URL, and you're in. Channels open instantly from a local cache, replies stay in a thread pane beside the conversation, and every channel, person or message is one keystroke away. No server handy? The built-in demo lets you look around first.
 
 ![Parley with a thread open in the Graphite Warm theme](docs/screenshots/thread-dark.webp)
 
@@ -28,6 +41,8 @@ The builds aren't signed with a developer certificate yet, so expect a warning o
 - **Windows** (10+, x64): unzip and run `parley.exe`. If SmartScreen appears, click **More info → Run anyway**.
 - **Linux** (x64): extract and run `Parley/parley`. Needs GTK 3, and a Secret Service keyring such as GNOME Keyring or KWallet to stay signed in.
 
+To try it without a server, choose **Preview the client** on the sign-in screen.
+
 macOS gets the most testing today. Windows and Linux builds are new, so please [open an issue](https://github.com/karniv00l/parley/issues) if something looks off.
 
 ## Build from source
@@ -39,8 +54,6 @@ flutter pub get
 dart run build_runner build --delete-conflicting-outputs
 flutter run   # picks your desktop: macos, windows or linux
 ```
-
-No server handy? Choose **Preview the client** on the sign-in screen to look around with demo data.
 
 ## Status
 
