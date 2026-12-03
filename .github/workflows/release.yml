@@ -1,0 +1,80 @@
+name: Release
+
+# Push a tag like v0.1.0 to build Parley for macOS and publish a GitHub
+# release. The app is ad-hoc signed only: no Apple ID, certificate or
+# notarization, so first launch needs the steps in the release notes.
+
+env:
+  FLUTTER_VERSION: "3.50.0"
+  FLUTTER_CACHE_KEY: flutter-macos-3.50.0
+  FLUTTER_PUB_CACHE_KEY: flutter-pub-macos-3.50.0
+
+on:
+  push:
+    tags: ["v*"]
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  macos:
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          cache: true
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache-key: ${{ env.FLUTTER_CACHE_KEY }}
+          pub-cache-key: ${{ env.FLUTTER_PUB_CACHE_KEY }}-${{ hashFiles('pubspec.lock') }}
+      - run: flutter pub get
+      - name: Test
+        run: flutter test
+      - name: Build
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          flutter build macos --release \
+            --build-name="$version" \
+            --build-number="${{ github.run_number }}"
+      - name: Package
+        run: |
+          app="build/macos/Build/Products/Release/Parley.app"
+          codesign --verify --deep --strict "$app"
+          mkdir -p dist/dmg
+          cp -R "$app" dist/dmg/
+          ln -s /Applications dist/dmg/Applications
+          dmg="dist/Parley-$VERSION-macos.dmg"
+          hdiutil create -volname "Parley $VERSION" -srcfolder dist/dmg \
+            -ov -format UDZO "$dmg"
+          (cd dist && shasum -a 256 "$(basename "$dmg")" > "$(basename "$dmg").sha256")
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          flags=()
+          if [[ "$VERSION" == 0.* || "$VERSION" == *-* ]]; then
+            flags+=(--prerelease)
+          fi
+          cat > notes.md <<'EOF'
+          ## Install
+
+          1. Download the `.dmg` below, open it, and drag **Parley** to **Applications**.
+          2. Open Parley. macOS will refuse because the app isn't notarized by Apple.
+          3. Go to **System Settings → Privacy & Security**, scroll down, and click **Open Anyway** next to the Parley message.
+
+          Or, from Terminal: `xattr -dr com.apple.quarantine /Applications/Parley.app`
+
+          Universal build for Apple silicon and Intel, macOS 12 or later.
+          EOF
+          gh release create "$GITHUB_REF_NAME" dist/*.dmg dist/*.sha256 \
+            --title "Parley $VERSION" \
+            --notes-file notes.md \
+            --generate-notes \
+            "${flags[@]}"

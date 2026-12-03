@@ -18,9 +18,19 @@
   </tr>
 </table>
 
-## Get started
+## Install
 
-You need macOS 12+, Flutter 3.50+, and a Mattermost 9+ server with Collapsed Reply Threads enabled.
+Download the latest `.dmg` from [Releases](https://github.com/karniv00l/parley/releases), open it, and drag Parley to Applications. It runs on macOS 12+ (Apple silicon and Intel) and needs a Mattermost 9+ server with Collapsed Reply Threads enabled.
+
+Parley isn't notarized by Apple yet, so macOS blocks the first launch. Open **System Settings → Privacy & Security** and click **Open Anyway**, or run:
+
+```bash
+xattr -dr com.apple.quarantine /Applications/Parley.app
+```
+
+## Build from source
+
+You need Flutter 3.50+.
 
 ```bash
 flutter pub get
