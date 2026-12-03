@@ -4,9 +4,11 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:marionette_flutter/marionette_flutter.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 
 import 'app.dart';
+import 'core/qa.dart';
 import 'core/window/window_bootstrap.dart';
 import 'widgets/auth_image.dart';
 
@@ -21,6 +23,7 @@ Future<void> main() async {
         WidgetsBinding.instance.scheduleForcedFrame();
       });
     }
+    if (qaDemo) SharedPreferences.setPrefix('flutter.qa.');
   } else {
     WidgetsFlutterBinding.ensureInitialized();
   }

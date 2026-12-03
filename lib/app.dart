@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:window_manager/window_manager.dart';
 
+import 'core/qa.dart';
 import 'core/theme/parley_palette.dart';
 import 'core/theme/parley_theme.dart';
 import 'features/auth/login_screen.dart';
@@ -37,7 +38,11 @@ class _ParleyAppState extends ConsumerState<ParleyApp> with WindowListener {
   Future<void> _boot() async {
     final store = ref.read(sessionStoreProvider);
     ref.read(themeControllerProvider.notifier).apply(await store.readTheme());
-    await ref.read(authControllerProvider.notifier).restore();
+    final auth = ref.read(authControllerProvider.notifier);
+    await auth.restore();
+    if (qaDemo && !ref.read(authControllerProvider).signedIn) {
+      await auth.enterDemo();
+    }
     await _start();
   }
 

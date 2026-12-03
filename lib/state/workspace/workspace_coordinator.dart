@@ -159,40 +159,12 @@ class WorkspaceCoordinator {
         channels: DemoWorkspace.channels,
         selectedChannelId: DemoWorkspace.eng.id,
         users: users,
-        statuses: {
-          DemoWorkspace.jules.id: 'online',
-          DemoWorkspace.dev.id: 'away',
-          DemoWorkspace.me.id: 'online',
-        },
-        channelMembers: {
-          DemoWorkspace.eng.id: [
-            DemoWorkspace.me.id,
-            DemoWorkspace.jules.id,
-            DemoWorkspace.dev.id,
-          ],
-          DemoWorkspace.incident.id: [
-            DemoWorkspace.me.id,
-            DemoWorkspace.jules.id,
-            DemoWorkspace.dev.id,
-          ],
-          DemoWorkspace.dmJules.id: [
-            DemoWorkspace.me.id,
-            DemoWorkspace.jules.id,
-          ],
-          DemoWorkspace.dmDev.id: [DemoWorkspace.me.id, DemoWorkspace.dev.id],
-        },
+        statuses: DemoWorkspace.statuses,
+        channelMembers: DemoWorkspace.channelMembers,
         channelStats: {
-          DemoWorkspace.eng.id: ChannelStats(
-            memberCount: 3,
-            pinnedCount: 0,
-            filesCount: [
-              for (final post
-                  in DemoWorkspace.posts[DemoWorkspace.eng.id] ??
-                      const <MmPost>[])
-                ...post.fileIds,
-            ].length,
-          ),
-          DemoWorkspace.incident.id: const ChannelStats(memberCount: 3),
+          for (final MapEntry(key: id, value: members)
+              in DemoWorkspace.channelMembers.entries)
+            id: ChannelStats(memberCount: members.length, pinnedCount: 0),
         },
       ),
     );
@@ -1017,7 +989,12 @@ class WorkspaceCoordinator {
     );
     _setComposer((s) => s.copyWith(alsoSendToChannel: false));
     if (ref.read(authControllerProvider).isDemo) {
-      _setThreads((s) => s.copyWith(threadPosts: DemoWorkspace.threadReplies));
+      final root = DemoWorkspace.postById(rootId);
+      _setThreads(
+        (s) => s.copyWith(
+          threadPosts: [?root, ...?DemoWorkspace.threadReplies[rootId]],
+        ),
+      );
       return;
     }
     final api = _api;
@@ -1220,7 +1197,11 @@ class WorkspaceCoordinator {
       final hits = [
         for (final post in all)
           if (post.message.toLowerCase().contains(query.toLowerCase()))
-            SearchHit(post: post, channelDisplay: 'eng-platform'),
+            SearchHit(
+              post: post,
+              channelDisplay: DemoWorkspace.channelById(post.channelId)
+                  .displayName,
+            ),
       ];
       _setChrome(
         (s) => s.copyWith(

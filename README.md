@@ -1,29 +1,26 @@
 # Parley
 
-A faster, sleeker Mattermost client for macOS, built with Flutter.
+**A fast, focused Mattermost client for macOS.** Built with Flutter.
 
-> **Status:** early and in active development. Expect breaking changes, including local data being wiped between versions.
+![Parley with a thread open in the Graphite Warm theme](docs/screenshots/thread-dark.webp)
 
-## Features
+- **Instant.** Local cache, live WebSocket updates, and automatic catch-up after sleep or a dropped connection.
+- **Threads first.** Replies open in a side pane, and a Threads inbox keeps everything you follow in one place.
+- **Keyboard-driven.** <kbd>⌘</kbd><kbd>K</kbd> jumps to any channel or person, or searches every message.
+- **Rich messages.** Markdown, code blocks with copy, mentions, reactions, link previews, and drag-and-drop or paste uploads.
+- **Five themes,** light and dark.
 
-- Sign in with server URL, username or email, and password (MFA supported)
-- Channels, DMs, and group messages
-- Collapsed Reply Threads with a followed-threads inbox
-- Markdown, reactions, file uploads and previews
-- Search and a quick switcher
-- Real-time updates over WebSocket with automatic reconnect and catch-up
-- Native notifications and dock badge
-- Five themes: Graphite Warm, Quiet Paper, Midnight Console, Editorial Soft, Cobalt Clean
+<table>
+  <tr>
+    <td><img src="docs/screenshots/light.webp" alt="Quiet Paper light theme"></td>
+    <td><img src="docs/screenshots/jump-to.webp" alt="Jump to switcher"></td>
+    <td><img src="docs/screenshots/themes.webp" alt="Theme settings"></td>
+  </tr>
+</table>
 
-Not planned for now: Playbooks, Boards, Calls, plugins, admin settings, EMM, SSO, and mobile.
+## Get started
 
-## Requirements
-
-- macOS 12+
-- Flutter 3.50+ / Dart 3.13+
-- Mattermost 9+ with Collapsed Reply Threads enabled
-
-## Run
+You need macOS 12+, Flutter 3.50+, and a Mattermost 9+ server with Collapsed Reply Threads enabled.
 
 ```bash
 flutter pub get
@@ -31,21 +28,18 @@ dart run build_runner build --delete-conflicting-outputs
 flutter run -d macos
 ```
 
-No server? Choose **Preview the client** on the sign-in screen to explore the app with demo data.
+No server handy? Choose **Preview the client** on the sign-in screen to look around with demo data.
 
-## Development
+## Status
 
-After every change:
+Early and in active development, so expect breaking changes, including local data being reset between versions. Playbooks, Boards, Calls, plugins, admin settings, SSO, and mobile are out of scope for now.
 
-```bash
-dart format . && dart fix --apply && dart analyze
-flutter test
-```
+## Contributing
 
-CI runs both on every push and pull request.
+Run `dart format . && dart analyze && flutter test` before opening a pull request. CI checks all three.
+
+For UI work, `flutter run -d macos --dart-define=QA_DEMO=true` boots a debug build straight into the demo workspace, with storage kept separate from your real session.
 
 ## License
 
-[MIT](LICENSE). The bundled fonts in `assets/fonts/` are licensed separately under the [SIL Open Font License 1.1](assets/fonts/OFL.txt).
-
-Parley is an independent project and is not affiliated with or endorsed by Mattermost, Inc.
+[MIT](LICENSE). The bundled fonts are under the [SIL Open Font License 1.1](assets/fonts/OFL.txt). Parley is an independent project, not affiliated with or endorsed by Mattermost, Inc.

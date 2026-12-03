@@ -9,8 +9,10 @@ import '../models/channel.dart';
 import '../models/session.dart';
 
 class SecureSessionStore {
-  SecureSessionStore({FlutterSecureStorage? storage})
-    : _storage = storage ?? _createStorage();
+  SecureSessionStore({
+    FlutterSecureStorage? storage,
+    String account = 'app.parley.desktop',
+  }) : _storage = storage ?? _createStorage(account);
 
   static const _sessionKey = 'parley.session';
   static const _tokenKey = 'parley.token';
@@ -27,11 +29,11 @@ class SecureSessionStore {
 
   final FlutterSecureStorage _storage;
 
-  static FlutterSecureStorage _createStorage() {
-    return const FlutterSecureStorage(
-      iOptions: IOSOptions(accountName: 'app.parley.desktop'),
+  static FlutterSecureStorage _createStorage(String account) {
+    return FlutterSecureStorage(
+      iOptions: IOSOptions(accountName: account),
       mOptions: MacOsOptions(
-        accountName: 'app.parley.desktop',
+        accountName: account,
         usesDataProtectionKeychain: false,
         accessibility: KeychainAccessibility.first_unlock,
       ),

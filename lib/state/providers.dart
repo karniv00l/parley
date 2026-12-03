@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/qa.dart';
 import '../core/theme/parley_palette.dart';
 import '../data/db/database.dart';
 import '../data/secure_session.dart';
@@ -16,7 +17,9 @@ export 'workspace/workspace_coordinator.dart';
 export 'workspace/workspace_selectors.dart';
 
 final sessionStoreProvider = Provider<SecureSessionStore>((ref) {
-  return SecureSessionStore();
+  return qaDemo
+      ? SecureSessionStore(account: 'app.parley.desktop.qa')
+      : SecureSessionStore();
 });
 
 final databaseProvider = Provider<ParleyDatabase>((ref) {
