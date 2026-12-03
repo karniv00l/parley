@@ -1,12 +1,27 @@
 # Parley
 
-A faster, sleeker Mattermost client for desktop and mobile.
+A faster, sleeker Mattermost client for macOS, built with Flutter.
+
+> **Status:** early and in active development. Expect breaking changes, including local data being wiped between versions.
+
+## Features
+
+- Sign in with server URL, username or email, and password (MFA supported)
+- Channels, DMs, and group messages
+- Collapsed Reply Threads with a followed-threads inbox
+- Markdown, reactions, file uploads and previews
+- Search and a quick switcher
+- Real-time updates over WebSocket with automatic reconnect and catch-up
+- Native notifications and dock badge
+- Five themes: Graphite Warm, Quiet Paper, Midnight Console, Editorial Soft, Cobalt Clean
+
+Not planned for now: Playbooks, Boards, Calls, plugins, admin settings, EMM, SSO, and mobile.
 
 ## Requirements
 
-- Flutter 3.47+ / Dart 3.13+
 - macOS 12+
-- Mattermost 9+ or 10+ with Collapsed Reply Threads enabled
+- Flutter 3.50+ / Dart 3.13+
+- Mattermost 9+ with Collapsed Reply Threads enabled
 
 ## Run
 
@@ -16,10 +31,21 @@ dart run build_runner build --delete-conflicting-outputs
 flutter run -d macos
 ```
 
-Sign in with your server URL, username or email, and password. MFA is supported. Use **Preview the client** to explore the Graphite Warm shell with fixture data.
+No server? Choose **Preview the client** on the sign-in screen to explore the app with demo data.
 
-## v0
+## Development
 
-Login, channels and DMs, threads, markdown, reactions, files, search, WebSocket, reconnect, notifications, and five themes (Graphite Warm, Quiet Paper, Midnight Console, Editorial Soft, Cobalt Clean).
+After every change:
 
-Out of scope: Playbooks, Boards, Calls, plugins, admin, EMM, mobile, SSO.
+```bash
+dart format . && dart fix --apply && dart analyze
+flutter test
+```
+
+CI runs both on every push and pull request.
+
+## License
+
+[MIT](LICENSE). The bundled fonts in `assets/fonts/` are licensed separately under the [SIL Open Font License 1.1](assets/fonts/OFL.txt).
+
+Parley is an independent project and is not affiliated with or endorsed by Mattermost, Inc.

@@ -17,7 +17,6 @@ class AuthState {
     this.busy = false,
     this.needsMfa = false,
     this.lastLoginId = '',
-    this.lastPassword = '',
     this.lastBaseUrl = '',
     this.trustBadCertificates = false,
   });
@@ -29,7 +28,6 @@ class AuthState {
   final bool busy;
   final bool needsMfa;
   final String lastLoginId;
-  final String lastPassword;
   final String lastBaseUrl;
   final bool trustBadCertificates;
 
@@ -45,7 +43,6 @@ class AuthState {
     bool? busy,
     bool? needsMfa,
     String? lastLoginId,
-    String? lastPassword,
     String? lastBaseUrl,
     bool? trustBadCertificates,
     bool clearSession = false,
@@ -58,7 +55,6 @@ class AuthState {
       busy: busy ?? this.busy,
       needsMfa: needsMfa ?? this.needsMfa,
       lastLoginId: lastLoginId ?? this.lastLoginId,
-      lastPassword: lastPassword ?? this.lastPassword,
       lastBaseUrl: lastBaseUrl ?? this.lastBaseUrl,
       trustBadCertificates: trustBadCertificates ?? this.trustBadCertificates,
     );
@@ -160,7 +156,6 @@ class AuthController extends Notifier<AuthState> {
       busy: true,
       clearError: true,
       lastLoginId: loginId,
-      lastPassword: password,
       lastBaseUrl: baseUrl,
       trustBadCertificates: trustBadCertificates,
     );

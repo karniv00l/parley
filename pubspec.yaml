@@ -37,6 +37,7 @@ dependencies:
   desktop_drop: ^0.6.1
   pasteboard: ^0.4.0
   marionette_flutter: ^0.7.0
+  material_ui: ^1.12.0
 
 dev_dependencies:
   flutter_test:

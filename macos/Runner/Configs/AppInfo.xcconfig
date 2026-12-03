@@ -2,4 +2,4 @@
 
 PRODUCT_NAME = Parley
 PRODUCT_BUNDLE_IDENTIFIER = app.parley.desktop
-PRODUCT_COPYRIGHT = Copyright © 2026 Parley. All rights reserved.
+PRODUCT_COPYRIGHT = Copyright © 2026 Piotr Rogowski. MIT License.

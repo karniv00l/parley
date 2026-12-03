@@ -1,9 +1,9 @@
 name: Analyze
 
 env:
-  FLUTTER_VERSION: "3.47.2"
-  FLUTTER_CACHE_KEY: flutter-linux-3.47.2
-  FLUTTER_PUB_CACHE_KEY: flutter-pub-linux-3.47.2
+  FLUTTER_VERSION: "3.50.0"
+  FLUTTER_CACHE_KEY: flutter-linux-3.50.0
+  FLUTTER_PUB_CACHE_KEY: flutter-pub-linux-3.50.0
 
 concurrency:
   group: ${{ github.ref }}-analyze
