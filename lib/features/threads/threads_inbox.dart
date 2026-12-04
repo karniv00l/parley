@@ -126,9 +126,9 @@ class _Tab extends StatelessWidget {
       child: Text(
         label,
         style: TextStyle(
-          fontFamily: colors.typography.ui,
-          fontSize: 13.5,
-          fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+          fontFamily: ParleyType.ui,
+          fontSize: 14,
+          fontWeight: selected ? FontWeight.w600 : FontWeight.w600,
           height: 1,
           color: selected ? colors.text : colors.textMuted,
         ),
@@ -216,8 +216,8 @@ class _ThreadCardState extends ConsumerState<_ThreadCard> {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                fontFamily: colors.typography.ui,
-                                fontSize: 13,
+                                fontFamily: ParleyType.ui,
+                                fontSize: 14,
                                 fontWeight: FontWeight.w600,
                                 height: 1.2,
                                 color: colors.text,
@@ -228,8 +228,8 @@ class _ThreadCardState extends ConsumerState<_ThreadCard> {
                           Text(
                             relativeTime(thread.bumpedAt),
                             style: TextStyle(
-                              fontFamily: colors.typography.ui,
-                              fontSize: 11.5,
+                              fontFamily: ParleyType.ui,
+                              fontSize: 12,
                               height: 1,
                               color: colors.textMuted,
                             ),
@@ -269,8 +269,8 @@ class _ThreadCardState extends ConsumerState<_ThreadCard> {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                fontFamily: colors.typography.ui,
-                                fontSize: 11.5,
+                                fontFamily: ParleyType.ui,
+                                fontSize: 12,
                                 height: 1,
                                 color: colors.textMuted,
                               ),
@@ -326,8 +326,8 @@ class _EmptyList extends StatelessWidget {
       child: Text(
         unreadOnly ? 'No unread threads.' : 'No followed threads yet.',
         style: TextStyle(
-          fontFamily: colors.typography.ui,
-          fontSize: 13,
+          fontFamily: ParleyType.ui,
+          fontSize: 14,
           color: colors.textMuted,
         ),
       ),
@@ -355,7 +355,7 @@ class _EmptyReader extends StatelessWidget {
                 : 'Select a thread to read it',
             textAlign: TextAlign.center,
             style: TextStyle(
-              fontFamily: colors.typography.ui,
+              fontFamily: ParleyType.ui,
               fontSize: 16,
               fontWeight: FontWeight.w600,
               color: colors.text,
@@ -368,8 +368,8 @@ class _EmptyReader extends StatelessWidget {
                 : 'Followed conversations live here.',
             textAlign: TextAlign.center,
             style: TextStyle(
-              fontFamily: colors.typography.ui,
-              fontSize: 13,
+              fontFamily: ParleyType.ui,
+              fontSize: 14,
               color: colors.textMuted,
             ),
           ),

@@ -67,4 +67,4 @@ For UI work, `flutter run --dart-define=QA_DEMO=true` boots a debug build straig
 
 ## License
 
-[MIT](LICENSE). The bundled fonts are under the [SIL Open Font License 1.1](assets/fonts/OFL.txt). Parley is an independent project, not affiliated with or endorsed by Mattermost, Inc.
+[MIT](LICENSE). The bundled fonts are Open Sans ([SIL Open Font License 1.1](assets/fonts/OFL.txt)) and Metropolis ([public domain](assets/fonts/UNLICENSE-Metropolis.txt)), the same faces Mattermost uses. Parley is an independent project, not affiliated with or endorsed by Mattermost, Inc.

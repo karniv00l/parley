@@ -36,7 +36,7 @@ class ChannelGlyph extends StatelessWidget {
         child: Text(
           '$groupSize',
           style: TextStyle(
-            fontFamily: colors.typography.ui,
+            fontFamily: ParleyType.ui,
             fontSize: size * 0.75,
             fontWeight: FontWeight.w600,
             height: 1,

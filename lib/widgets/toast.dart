@@ -94,8 +94,8 @@ class _ToastHostState extends ConsumerState<ToastHost> {
                               maxLines: 3,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                fontFamily: colors.typography.ui,
-                                fontSize: 12.5,
+                                fontFamily: ParleyType.ui,
+                                fontSize: 12,
                                 height: 1.35,
                                 color: colors.text,
                               ),

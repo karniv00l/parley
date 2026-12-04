@@ -155,9 +155,9 @@ class _WorkspaceChip extends StatelessWidget {
                 label,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontFamily: colors.typography.ui,
+                  fontFamily: ParleyType.ui,
                   fontSize: 12,
-                  fontWeight: FontWeight.w500,
+                  fontWeight: FontWeight.w600,
                   color: colors.text,
                   height: 1,
                 ),
@@ -204,9 +204,9 @@ class _ChannelTab extends StatelessWidget {
           label,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
-            fontFamily: colors.typography.ui,
+            fontFamily: ParleyType.ui,
             fontSize: 12,
-            fontWeight: FontWeight.w500,
+            fontWeight: FontWeight.w600,
             color: colors.text,
             height: 1,
           ),
@@ -256,7 +256,7 @@ class _MentionButtonState extends State<_MentionButton> {
                 Text(
                   '@',
                   style: TextStyle(
-                    fontFamily: colors.typography.ui,
+                    fontFamily: ParleyType.ui,
                     fontSize: 14,
                     height: 1,
                     color: colors.textMuted,
@@ -306,8 +306,8 @@ class _DownloadsButtonState extends ConsumerState<_DownloadsButton> {
                 Text(
                   'Downloads',
                   style: TextStyle(
-                    fontFamily: colors.typography.ui,
-                    fontSize: 13.5,
+                    fontFamily: ParleyType.ui,
+                    fontSize: 14,
                     fontWeight: FontWeight.w600,
                     color: colors.text,
                   ),
@@ -322,9 +322,9 @@ class _DownloadsButtonState extends ConsumerState<_DownloadsButton> {
                     child: Text(
                       'Clear all',
                       style: TextStyle(
-                        fontFamily: colors.typography.ui,
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w500,
+                        fontFamily: ParleyType.ui,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
                         color: colors.accent,
                       ),
                     ),
@@ -339,8 +339,8 @@ class _DownloadsButtonState extends ConsumerState<_DownloadsButton> {
               child: Text(
                 'Nothing downloaded this session.',
                 style: TextStyle(
-                  fontFamily: colors.typography.ui,
-                  fontSize: 12.5,
+                  fontFamily: ParleyType.ui,
+                  fontSize: 12,
                   color: colors.textMuted,
                 ),
               ),
@@ -426,10 +426,10 @@ class _DownloadRowState extends State<_DownloadRow> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontFamily: colors.typography.ui,
-                      fontSize: 12.5,
+                      fontFamily: ParleyType.ui,
+                      fontSize: 12,
                       height: 1.3,
-                      fontWeight: FontWeight.w500,
+                      fontWeight: FontWeight.w600,
                       color: colors.text,
                     ),
                   ),
@@ -437,7 +437,7 @@ class _DownloadRowState extends State<_DownloadRow> {
                   Text(
                     '${widget.item.prettySize} · Downloaded',
                     style: TextStyle(
-                      fontFamily: colors.typography.ui,
+                      fontFamily: ParleyType.ui,
                       fontSize: 11,
                       color: colors.textMuted,
                     ),

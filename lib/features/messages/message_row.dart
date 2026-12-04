@@ -80,8 +80,8 @@ class MessageRow extends ConsumerWidget {
           systemMessageText(post, users),
           textAlign: TextAlign.center,
           style: TextStyle(
-            fontFamily: colors.typography.ui,
-            fontSize: 12.5,
+            fontFamily: ParleyType.ui,
+            fontSize: 12,
             color: colors.textMuted,
           ),
         ),
@@ -169,9 +169,9 @@ class MessageRow extends ConsumerWidget {
                       Text(
                         name,
                         style: TextStyle(
-                          fontFamily: colors.typography.ui,
-                          fontSize: compact ? 13.5 : 13.5,
-                          fontWeight: FontWeight.w600,
+                          fontFamily: ParleyType.ui,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
                           color: colors.text,
                           height: 1,
                         ),
@@ -190,8 +190,8 @@ class MessageRow extends ConsumerWidget {
                         child: Text(
                           clockTime(post.createdAt, clock24: clock24),
                           style: TextStyle(
-                            fontFamily: colors.typography.mono,
-                            fontSize: 11,
+                            fontFamily: ParleyType.ui,
+                            fontSize: 12.6,
                             color: colors.textMuted,
                             height: 1,
                           ),
@@ -208,8 +208,8 @@ class MessageRow extends ConsumerWidget {
                           child: Text(
                             'URGENT',
                             style: TextStyle(
-                              fontFamily: colors.typography.ui,
-                              fontSize: 9.5,
+                              fontFamily: ParleyType.ui,
+                              fontSize: 10,
                               fontWeight: FontWeight.w600,
                               letterSpacing: 0.67,
                               height: 1,
@@ -225,8 +225,8 @@ class MessageRow extends ConsumerWidget {
                   Text(
                     '(message deleted)',
                     style: TextStyle(
-                      fontFamily: colors.typography.ui,
-                      fontSize: compact ? 12.5 : 14,
+                      fontFamily: ParleyType.ui,
+                      fontSize: 14,
                       height: 1.55,
                       fontStyle: FontStyle.italic,
                       color: colors.textMuted,
@@ -373,7 +373,6 @@ class _PostFlag extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -382,9 +381,9 @@ class _PostFlag extends StatelessWidget {
         Text(
           label,
           style: TextStyle(
-            fontFamily: colors.typography.ui,
+            fontFamily: ParleyType.ui,
             fontSize: 11,
-            fontWeight: FontWeight.w500,
+            fontWeight: FontWeight.w600,
             height: 1,
             color: color,
           ),
@@ -422,7 +421,7 @@ class _MessageBody extends StatelessWidget {
                 Text(
                   'Edited',
                   style: TextStyle(
-                    fontFamily: colors.typography.ui,
+                    fontFamily: ParleyType.ui,
                     fontSize: 11,
                     fontStyle: FontStyle.italic,
                     height: 1,
@@ -454,8 +453,8 @@ class _BotBadge extends StatelessWidget {
       child: Text(
         'BOT',
         style: TextStyle(
-          fontFamily: colors.typography.ui,
-          fontSize: compact ? 8.5 : 9,
+          fontFamily: ParleyType.ui,
+          fontSize: 10,
           fontWeight: FontWeight.w600,
           letterSpacing: 0.4,
           color: colors.textMuted,
@@ -1084,7 +1083,7 @@ class _ForwardListState extends ConsumerState<_ForwardList> {
               ? Text(
                   'No matches.',
                   style: TextStyle(
-                    fontFamily: colors.typography.ui,
+                    fontFamily: ParleyType.ui,
                     color: colors.textMuted,
                   ),
                 )
@@ -1114,8 +1113,8 @@ class _ForwardListState extends ConsumerState<_ForwardList> {
               Text(
                 'Pick where to forward it',
                 style: TextStyle(
-                  fontFamily: colors.typography.ui,
-                  fontSize: 12.5,
+                  fontFamily: ParleyType.ui,
+                  fontSize: 12,
                   color: colors.textMuted,
                 ),
               ),
@@ -1232,7 +1231,7 @@ class _ThreadFoot extends ConsumerWidget {
               Text(
                 '${post.replyCount} ${post.replyCount == 1 ? 'reply' : 'replies'}',
                 style: TextStyle(
-                  fontFamily: colors.typography.ui,
+                  fontFamily: ParleyType.ui,
                   fontSize: 12,
                   height: 1,
                   color: colors.accent,
@@ -1243,7 +1242,7 @@ class _ThreadFoot extends ConsumerWidget {
                 Text(
                   'Last reply ${relativeTime(last)}',
                   style: TextStyle(
-                    fontFamily: colors.typography.ui,
+                    fontFamily: ParleyType.ui,
                     fontSize: 12,
                     height: 1,
                     color: colors.textMuted,
@@ -1271,9 +1270,9 @@ class _ThreadFoot extends ConsumerWidget {
                   child: Text(
                     following ? 'Following' : 'Follow',
                     style: TextStyle(
-                      fontFamily: colors.typography.ui,
+                      fontFamily: ParleyType.ui,
                       fontSize: 11,
-                      fontWeight: FontWeight.w500,
+                      fontWeight: FontWeight.w600,
                       height: 1,
                       color: following ? colors.accent : colors.text,
                     ),
@@ -1305,7 +1304,7 @@ class _FailedSend extends ConsumerWidget {
           Text(
             'Not delivered',
             style: TextStyle(
-              fontFamily: colors.typography.ui,
+              fontFamily: ParleyType.ui,
               fontSize: 12,
               color: colors.alert,
             ),
@@ -1317,7 +1316,7 @@ class _FailedSend extends ConsumerWidget {
             child: Text(
               'Retry',
               style: TextStyle(
-                fontFamily: colors.typography.ui,
+                fontFamily: ParleyType.ui,
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
                 color: colors.alert,
@@ -1371,8 +1370,8 @@ class _GroupedGutterState extends State<_GroupedGutter> {
                 softWrap: false,
                 overflow: TextOverflow.visible,
                 style: TextStyle(
-                  fontFamily: colors.typography.mono,
-                  fontSize: widget.clock24 ? 10 : 9,
+                  fontFamily: ParleyType.ui,
+                  fontSize: 12,
                   color: colors.textMuted,
                 ),
               ),
@@ -1469,12 +1468,12 @@ class _ReactionPillState extends ConsumerState<_ReactionPill> {
                   Text(
                     '${widget.group.count}',
                     style: TextStyle(
-                      fontFamily: colors.typography.ui,
-                      fontSize: 11.5,
+                      fontFamily: ParleyType.ui,
+                      fontSize: 11,
                       height: 1,
                       fontFeatures: const [FontFeature.tabularFigures()],
                       leadingDistribution: TextLeadingDistribution.even,
-                      fontWeight: FontWeight.w500,
+                      fontWeight: FontWeight.w600,
                       color: widget.mine ? colors.accent : colors.textMuted,
                     ),
                   ),
@@ -1651,8 +1650,8 @@ class _CollapsibleImagesState extends ConsumerState<_CollapsibleImages> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontFamily: colors.typography.ui,
-                      fontSize: 12.5,
+                      fontFamily: ParleyType.ui,
+                      fontSize: 12,
                       color: colors.textMuted,
                     ),
                   ),
@@ -1726,7 +1725,7 @@ class _FileChip extends ConsumerWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontFamily: colors.typography.ui,
+                  fontFamily: ParleyType.ui,
                   fontSize: 12,
                   color: colors.text,
                 ),
@@ -1736,8 +1735,8 @@ class _FileChip extends ConsumerWidget {
             Text(
               file.prettySize,
               style: TextStyle(
-                fontFamily: colors.typography.mono,
-                fontSize: 10.5,
+                fontFamily: ParleyType.ui,
+                fontSize: 11,
                 color: colors.textMuted,
               ),
             ),

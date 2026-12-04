@@ -169,9 +169,9 @@ class _MmMarkdownState extends State<MmMarkdown> {
       extensionSet: md.ExtensionSet.gitHubFlavored,
     );
     final base = TextStyle(
-      fontFamily: colors.typography.ui,
-      fontSize: widget.compact ? 12.5 : 14,
-      height: widget.compact ? 1.35 : 1.55,
+      fontFamily: ParleyType.ui,
+      fontSize: 14,
+      height: widget.compact ? 1.5 : 20 / 14,
       color: widget.onSurface ? colors.text : colors.textSecondary,
     );
     if (!widget.formatting) {
@@ -284,19 +284,23 @@ class _MmMarkdownState extends State<MmMarkdown> {
     final children = node.children ?? const <md.Node>[];
     switch (node.tag) {
       case 'h1' || 'h2' || 'h3' || 'h4' || 'h5' || 'h6':
-        final size = switch (node.tag) {
-          'h1' => 21.0,
-          'h2' => 18.5,
-          'h3' => 16.5,
-          _ => 15.0,
+        // Mattermost's markdown headings: Metropolis for h1–h4, Open Sans
+        // for h5–h6, all at 1em in compact mode.
+        final (size, metropolis) = switch (node.tag) {
+          'h1' => (28.0, true),
+          'h2' => (25.0, true),
+          'h3' => (22.0, true),
+          'h4' => (19.0, true),
+          'h5' => (15.0, false),
+          _ => (14.0, false),
         };
         return _text(
           _inlines(colors, children),
           base.copyWith(
-            fontFamily: colors.typography.display,
-            fontSize: widget.compact ? size - 2 : size,
-            height: 1.35,
-            fontWeight: FontWeight.w600,
+            fontFamily: metropolis ? ParleyType.display : ParleyType.ui,
+            fontSize: widget.compact ? 14 : size,
+            height: 1.5,
+            fontWeight: metropolis ? FontWeight.w600 : FontWeight.w700,
             color: colors.text,
           ),
         );
@@ -420,7 +424,10 @@ class _MmMarkdownState extends State<MmMarkdown> {
         return [
           TextSpan(
             text: node.textContent.trim(),
-            style: TextStyle(fontFamily: colors.typography.mono),
+            style: TextStyle(
+              fontFamily: ParleyType.mono,
+              fontFamilyFallback: ParleyType.monoFallback,
+            ),
           ),
         ];
       }
@@ -470,16 +477,17 @@ class _MmMarkdownState extends State<MmMarkdown> {
               alignment: PlaceholderAlignment.baseline,
               baseline: TextBaseline.alphabetic,
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
                 decoration: BoxDecoration(
                   color: colors.wash,
-                  borderRadius: BorderRadius.circular(5),
+                  borderRadius: BorderRadius.circular(4),
                 ),
                 child: Text(
                   node.textContent,
                   style: TextStyle(
-                    fontFamily: colors.typography.mono,
-                    fontSize: 13,
+                    fontFamily: ParleyType.mono,
+                    fontFamilyFallback: ParleyType.monoFallback,
+                    fontSize: 12.6,
                     height: 1,
                     color: colors.text,
                   ),
@@ -501,7 +509,7 @@ class _MmMarkdownState extends State<MmMarkdown> {
           out.add(_link(colors, node));
         default:
           final style = switch (node.tag) {
-            'strong' || 'b' => const TextStyle(fontWeight: FontWeight.w600),
+            'strong' || 'b' => const TextStyle(fontWeight: FontWeight.w700),
             'em' || 'i' => const TextStyle(fontStyle: FontStyle.italic),
             'del' ||
             's' => const TextStyle(decoration: TextDecoration.lineThrough),
@@ -831,10 +839,10 @@ class _CodeFence extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontFamily: colors.typography.mono,
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w500,
-                      letterSpacing: 0.63,
+                      fontFamily: ParleyType.ui,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0.55,
                       color: colors.textMuted,
                     ),
                   ),
@@ -856,9 +864,10 @@ class _CodeFence extends StatelessWidget {
                     softWrap: true,
                     overflow: TextOverflow.fade,
                     style: TextStyle(
-                      fontFamily: colors.typography.mono,
-                      fontSize: 12.5,
-                      height: 1.7,
+                      fontFamily: ParleyType.mono,
+                      fontFamilyFallback: ParleyType.monoFallback,
+                      fontSize: 13,
+                      height: 20 / 14,
                       color: isDiff
                           ? _diffTextColor(line, colors)
                           : colors.textIdle,
@@ -926,9 +935,9 @@ class _CopyButtonState extends State<_CopyButton> {
               Text(
                 _copied ? 'Copied' : 'Copy',
                 style: TextStyle(
-                  fontFamily: widget.colors.typography.ui,
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w500,
+                  fontFamily: ParleyType.ui,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
                   color: _hover || _copied
                       ? widget.colors.accent
                       : widget.colors.textMuted,
@@ -988,8 +997,8 @@ class _MarkdownTable extends StatelessWidget {
               child: Text(
                 rows[i].where((cell) => cell.isNotEmpty).join('   ·   '),
                 style: TextStyle(
-                  fontFamily: colors.typography.ui,
-                  fontSize: 13,
+                  fontFamily: ParleyType.ui,
+                  fontSize: 14,
                   height: 1.45,
                   fontWeight: i == 0 ? FontWeight.w600 : FontWeight.w400,
                   color: i == 0 ? colors.text : colors.textSecondary,
@@ -1046,10 +1055,10 @@ class _MentionChipState extends State<_MentionChip> {
           child: Text(
             widget.text,
             style: TextStyle(
-              fontFamily: colors.typography.ui,
-              fontSize: widget.compact ? 12.5 : 14,
-              height: widget.compact ? 1.35 : 1.55,
-              fontWeight: FontWeight.w500,
+              fontFamily: ParleyType.ui,
+              fontSize: 14,
+              height: widget.compact ? 1.5 : 20 / 14,
+              fontWeight: FontWeight.w600,
               color: _hover ? colors.accentOn : tint,
             ),
           ),
@@ -1092,9 +1101,9 @@ class _ChannelChipState extends State<_ChannelChip> {
           child: Text(
             widget.text,
             style: TextStyle(
-              fontFamily: colors.typography.ui,
-              fontSize: widget.compact ? 12.5 : 14,
-              height: widget.compact ? 1.35 : 1.55,
+              fontFamily: ParleyType.ui,
+              fontSize: 14,
+              height: widget.compact ? 1.5 : 20 / 14,
               color: colors.accent,
             ),
           ),

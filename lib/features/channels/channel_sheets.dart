@@ -261,8 +261,8 @@ class _ChannelSettingsSheetState extends ConsumerState<_ChannelSettingsSheet> {
     final base = ref.read(authControllerProvider).session?.normalizedUrl ?? '';
     final team = ref.read(sessionControllerProvider).team?.name ?? '';
     final caption = TextStyle(
-      fontFamily: colors.typography.ui,
-      fontSize: 11.5,
+      fontFamily: ParleyType.ui,
+      fontSize: 12,
       height: 1.4,
       color: colors.textMuted,
     );
@@ -585,10 +585,10 @@ class _MembersSheetState extends ConsumerState<_MembersSheet> {
       child: Text(
         text.toUpperCase(),
         style: TextStyle(
-          fontFamily: colors.typography.ui,
-          fontSize: 10.5,
-          fontWeight: FontWeight.w500,
-          letterSpacing: 0.84,
+          fontFamily: ParleyType.ui,
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0.6,
           color: colors.textMuted,
         ),
       ),
@@ -629,8 +629,8 @@ class _MembersSheetState extends ConsumerState<_MembersSheet> {
                   ? 'Managing members'
                   : '${roles.length} member${roles.length == 1 ? '' : 's'}',
               style: TextStyle(
-                fontFamily: colors.typography.ui,
-                fontSize: 13.5,
+                fontFamily: ParleyType.ui,
+                fontSize: 14,
                 fontWeight: FontWeight.w600,
                 color: colors.text,
               ),
@@ -801,7 +801,7 @@ class _AddMembersSheetState extends ConsumerState<_AddMembersSheet> {
                                   ? Text(
                                       'Already in channel',
                                       style: TextStyle(
-                                        fontFamily: colors.typography.ui,
+                                        fontFamily: ParleyType.ui,
                                         fontSize: 12,
                                         color: colors.textMuted,
                                       ),
@@ -1080,10 +1080,10 @@ class ChannelInfoPanel extends ConsumerWidget {
       child: Text(
         label.toUpperCase(),
         style: TextStyle(
-          fontFamily: colors.typography.ui,
-          fontSize: 10.5,
-          fontWeight: FontWeight.w500,
-          letterSpacing: 0.84,
+          fontFamily: ParleyType.ui,
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0.6,
           color: colors.textMuted,
         ),
       ),
@@ -1130,8 +1130,8 @@ class ChannelInfoPanel extends ConsumerWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontFamily: colors.typography.display,
-                      fontSize: 17,
+                      fontFamily: ParleyType.display,
+                      fontSize: 16,
                       fontWeight: FontWeight.w600,
                       color: colors.text,
                     ),
@@ -1140,7 +1140,7 @@ class ChannelInfoPanel extends ConsumerWidget {
                   Text(
                     kind,
                     style: TextStyle(
-                      fontFamily: colors.typography.ui,
+                      fontFamily: ParleyType.ui,
                       fontSize: 12,
                       color: colors.textMuted,
                     ),
@@ -1399,8 +1399,8 @@ class _ChannelFilesPanelState extends ConsumerState<ChannelFilesPanel> {
             Text(
               'Files',
               style: TextStyle(
-                fontFamily: colors.typography.display,
-                fontSize: 17,
+                fontFamily: ParleyType.display,
+                fontSize: 16,
                 fontWeight: FontWeight.w600,
                 color: colors.text,
               ),
@@ -1412,8 +1412,8 @@ class _ChannelFilesPanelState extends ConsumerState<ChannelFilesPanel> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontFamily: colors.typography.ui,
-                  fontSize: 12.5,
+                  fontFamily: ParleyType.ui,
+                  fontSize: 12,
                   color: colors.textMuted,
                 ),
               ),
@@ -1447,8 +1447,8 @@ class _ChannelFilesPanelState extends ConsumerState<ChannelFilesPanel> {
                   controller: _filter,
                   onChanged: (_) => setState(() {}),
                   style: TextStyle(
-                    fontFamily: colors.typography.ui,
-                    fontSize: 13,
+                    fontFamily: ParleyType.ui,
+                    fontSize: 14,
                     color: colors.text,
                   ),
                   decoration: InputDecoration(
@@ -1467,10 +1467,10 @@ class _ChannelFilesPanelState extends ConsumerState<ChannelFilesPanel> {
           child: Text(
             'RECENT FILES',
             style: TextStyle(
-              fontFamily: colors.typography.ui,
-              fontSize: 10.5,
-              fontWeight: FontWeight.w500,
-              letterSpacing: 0.84,
+              fontFamily: ParleyType.ui,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 0.6,
               color: colors.textMuted,
             ),
           ),
@@ -1505,7 +1505,7 @@ class _ChannelFilesPanelState extends ConsumerState<ChannelFilesPanel> {
                       : 'No matching files.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    fontFamily: colors.typography.ui,
+                    fontFamily: ParleyType.ui,
                     color: colors.textMuted,
                   ),
                 ),
@@ -1588,8 +1588,8 @@ class _FileCardState extends ConsumerState<_FileCard> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontFamily: colors.typography.ui,
-                          fontSize: 13,
+                          fontFamily: ParleyType.ui,
+                          fontSize: 14,
                           fontWeight: FontWeight.w600,
                           color: colors.text,
                         ),
@@ -1612,9 +1612,9 @@ class _FileCardState extends ConsumerState<_FileCard> {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  fontFamily: colors.typography.ui,
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w500,
+                                  fontFamily: ParleyType.ui,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
                                   color: colors.textSecondary,
                                 ),
                               ),
@@ -1627,8 +1627,8 @@ class _FileCardState extends ConsumerState<_FileCard> {
                               if (when.isNotEmpty) when,
                             ].join('  ·  '),
                             style: TextStyle(
-                              fontFamily: colors.typography.ui,
-                              fontSize: 11.5,
+                              fontFamily: ParleyType.ui,
+                              fontSize: 12,
                               color: colors.textMuted,
                             ),
                           ),
@@ -1681,9 +1681,9 @@ class _InfoAction extends StatelessWidget {
                 Text(
                   label,
                   style: TextStyle(
-                    fontFamily: colors.typography.ui,
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w500,
+                    fontFamily: ParleyType.ui,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
                     color: tint,
                   ),
                 ),
@@ -1724,7 +1724,7 @@ class _InfoText extends StatelessWidget {
                 Text(
                   label,
                   style: TextStyle(
-                    fontFamily: colors.typography.ui,
+                    fontFamily: ParleyType.ui,
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
                     color: colors.textSecondary,
@@ -1739,7 +1739,7 @@ class _InfoText extends StatelessWidget {
                       child: Text(
                         'Edit',
                         style: TextStyle(
-                          fontFamily: colors.typography.ui,
+                          fontFamily: ParleyType.ui,
                           fontSize: 12,
                           color: colors.accent,
                         ),
@@ -1753,8 +1753,8 @@ class _InfoText extends StatelessWidget {
             Text(
               empty,
               style: TextStyle(
-                fontFamily: colors.typography.ui,
-                fontSize: 13,
+                fontFamily: ParleyType.ui,
+                fontSize: 14,
                 fontStyle: FontStyle.italic,
                 color: colors.textMuted,
               ),
@@ -1817,8 +1817,8 @@ class _DialogEmpty extends StatelessWidget {
       child: Text(
         text,
         style: TextStyle(
-          fontFamily: colors.typography.ui,
-          fontSize: 13,
+          fontFamily: ParleyType.ui,
+          fontSize: 14,
           color: colors.textMuted,
         ),
       ),
@@ -1906,7 +1906,7 @@ class FileLightbox extends ConsumerWidget {
                   file.name,
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    fontFamily: colors.typography.ui,
+                    fontFamily: ParleyType.ui,
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
                     color: colors.text,
@@ -1916,7 +1916,7 @@ class FileLightbox extends ConsumerWidget {
                 Text(
                   file.prettySize,
                   style: TextStyle(
-                    fontFamily: colors.typography.ui,
+                    fontFamily: ParleyType.ui,
                     fontSize: 12,
                     color: colors.textMuted,
                   ),
@@ -1966,8 +1966,8 @@ class FileLightbox extends ConsumerWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontFamily: colors.typography.ui,
-                      fontSize: 13.5,
+                      fontFamily: ParleyType.ui,
+                      fontSize: 14,
                       fontWeight: FontWeight.w600,
                       color: fg,
                     ),

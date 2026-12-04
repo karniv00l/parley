@@ -552,7 +552,7 @@ class _ComposerState extends ConsumerState<Composer> {
                   child: Text(
                     '${peer.displayName} is ${dnd ? 'on Do Not Disturb' : 'outside working hours'} · it’s ${clockTime(theirTime, clock24: chrome.prefs.clock24)} for them',
                     style: TextStyle(
-                      fontFamily: colors.typography.ui,
+                      fontFamily: ParleyType.ui,
                       fontSize: 12,
                       height: 1,
                       color: colors.alert,
@@ -594,7 +594,7 @@ class _ComposerState extends ConsumerState<Composer> {
                 Text(
                   'Scheduled for ${DateFormat('MMM d').format(DateTime.fromMillisecondsSinceEpoch(composer.scheduledAt!))} at ${clockTime(DateTime.fromMillisecondsSinceEpoch(composer.scheduledAt!), clock24: chrome.prefs.clock24)}',
                   style: TextStyle(
-                    fontFamily: colors.typography.ui,
+                    fontFamily: ParleyType.ui,
                     fontSize: 12,
                     color: colors.accent,
                   ),
@@ -607,7 +607,7 @@ class _ComposerState extends ConsumerState<Composer> {
                   child: Text(
                     'Clear',
                     style: TextStyle(
-                      fontFamily: colors.typography.ui,
+                      fontFamily: ParleyType.ui,
                       fontSize: 12,
                       color: colors.textMuted,
                     ),
@@ -661,9 +661,9 @@ class _ComposerState extends ConsumerState<Composer> {
                           minLines: 1,
                           maxLines: widget.rootId == null ? 8 : 4,
                           style: TextStyle(
-                            fontFamily: colors.typography.ui,
+                            fontFamily: ParleyType.ui,
                             fontSize: 14,
-                            height: 1.5,
+                            height: 20 / 14,
                             color: colors.text,
                           ),
                           onChanged: (_) => ref
@@ -831,7 +831,7 @@ class _ComposerState extends ConsumerState<Composer> {
                           child: Text(
                             'Drop files to attach',
                             style: TextStyle(
-                              fontFamily: colors.typography.ui,
+                              fontFamily: ParleyType.ui,
                               color: colors.accent,
                               fontWeight: FontWeight.w600,
                             ),
@@ -861,7 +861,7 @@ class _ComposerState extends ConsumerState<Composer> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontFamily: colors.typography.ui,
+                    fontFamily: ParleyType.ui,
                     fontSize: 11,
                     color: colors.textMuted,
                   ),
@@ -881,7 +881,7 @@ class _ComposerState extends ConsumerState<Composer> {
                 child: Text(
                   'Formatting help',
                   style: TextStyle(
-                    fontFamily: colors.typography.ui,
+                    fontFamily: ParleyType.ui,
                     fontSize: 11,
                     color: colors.textFaint,
                   ),
@@ -942,7 +942,8 @@ class _ComposerState extends ConsumerState<Composer> {
       child: Text(
         label,
         style: TextStyle(
-          fontFamily: mono ? colors.typography.mono : colors.typography.ui,
+          fontFamily: mono ? ParleyType.mono : ParleyType.ui,
+          fontFamilyFallback: mono ? ParleyType.monoFallback : null,
           fontSize: size,
           fontWeight: weight,
           fontStyle: italic ? FontStyle.italic : FontStyle.normal,
@@ -1049,7 +1050,7 @@ class _PendingTile extends ConsumerWidget {
                   '${file.name}\n${file.prettySize}',
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    fontFamily: colors.typography.mono,
+                    fontFamily: ParleyType.ui,
                     fontSize: 10,
                     height: 1.3,
                     color: colors.textMuted,
@@ -1099,9 +1100,9 @@ class _EditingBanner extends StatelessWidget {
           Text(
             'Editing message',
             style: TextStyle(
-              fontFamily: colors.typography.ui,
-              fontSize: 11.5,
-              fontWeight: FontWeight.w500,
+              fontFamily: ParleyType.ui,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
               color: colors.accent,
             ),
           ),
@@ -1111,8 +1112,8 @@ class _EditingBanner extends StatelessWidget {
             child: Text(
               'Esc to cancel',
               style: TextStyle(
-                fontFamily: colors.typography.ui,
-                fontSize: 11.5,
+                fontFamily: ParleyType.ui,
+                fontSize: 12,
                 color: colors.textMuted,
               ),
             ),

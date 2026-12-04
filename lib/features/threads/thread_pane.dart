@@ -239,8 +239,8 @@ class _ThreadPaneState extends ConsumerState<ThreadPane> {
                         Text(
                           'Thread',
                           style: TextStyle(
-                            fontFamily: colors.typography.ui,
-                            fontSize: 13.5,
+                            fontFamily: ParleyType.display,
+                            fontSize: 16,
                             height: 1,
                             fontWeight: FontWeight.w600,
                             color: colors.text,
@@ -251,7 +251,7 @@ class _ThreadPaneState extends ConsumerState<ThreadPane> {
                           subtitle,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontFamily: colors.typography.ui,
+                            fontFamily: ParleyType.ui,
                             fontSize: 11,
                             height: 1,
                             color: colors.textMuted,
@@ -392,9 +392,9 @@ class _FollowingChipState extends State<_FollowingChip> {
           child: Text(
             widget.following ? 'Following' : 'Follow',
             style: TextStyle(
-              fontFamily: colors.typography.ui,
-              fontSize: 11.5,
-              fontWeight: FontWeight.w500,
+              fontFamily: ParleyType.ui,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
               height: 1,
               color: widget.following ? colors.accent : colors.textMuted,
             ),

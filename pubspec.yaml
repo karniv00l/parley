@@ -61,49 +61,23 @@ flutter:
   assets:
     - assets/icons/
   fonts:
-    - family: Instrument Sans
+    # Matches the Mattermost webapp: Open Sans for text (630 is its bold,
+    # registered here as 700), Metropolis for headings. Code uses the system
+    # mono stack, like Mattermost.
+    - family: Open Sans
       fonts:
-        - asset: assets/fonts/InstrumentSans-Regular.ttf
-        - asset: assets/fonts/InstrumentSans-Medium.ttf
-          weight: 500
-        - asset: assets/fonts/InstrumentSans-SemiBold.ttf
+        - asset: assets/fonts/OpenSans-Regular.ttf
+        - asset: assets/fonts/OpenSans-Italic.ttf
+          style: italic
+        - asset: assets/fonts/OpenSans-SemiBold.ttf
           weight: 600
-        - asset: assets/fonts/InstrumentSans-Bold.ttf
+        - asset: assets/fonts/OpenSans-Strong.ttf
           weight: 700
-    - family: Newsreader
+        - asset: assets/fonts/OpenSans-StrongItalic.ttf
+          weight: 700
+          style: italic
+    - family: Metropolis
       fonts:
-        - asset: assets/fonts/Newsreader-Medium.ttf
-          weight: 500
-        - asset: assets/fonts/Newsreader-SemiBold.ttf
-          weight: 600
-    - family: IBM Plex Mono
-      fonts:
-        - asset: assets/fonts/IBMPlexMono-Regular.ttf
-        - asset: assets/fonts/IBMPlexMono-Medium.ttf
-          weight: 500
-    - family: IBM Plex Sans
-      fonts:
-        - asset: assets/fonts/IBMPlexSans-Regular.ttf
-        - asset: assets/fonts/IBMPlexSans-Medium.ttf
-          weight: 500
-        - asset: assets/fonts/IBMPlexSans-SemiBold.ttf
-          weight: 600
-    - family: Public Sans
-      fonts:
-        - asset: assets/fonts/PublicSans-Regular.ttf
-        - asset: assets/fonts/PublicSans-Medium.ttf
-          weight: 500
-        - asset: assets/fonts/PublicSans-SemiBold.ttf
-          weight: 600
-    - family: Space Grotesk
-      fonts:
-        - asset: assets/fonts/SpaceGrotesk-Medium.ttf
-          weight: 500
-        - asset: assets/fonts/SpaceGrotesk-SemiBold.ttf
-          weight: 600
-    - family: Bricolage Grotesque
-      fonts:
-        - asset: assets/fonts/BricolageGrotesque-Medium.ttf
-          weight: 500
-        - asset: assets/fonts/BricolageGrotesque-SemiBold.ttf
+        - asset: assets/fonts/Metropolis-Regular.ttf
+        - asset: assets/fonts/Metropolis-SemiBold.ttf
           weight: 600

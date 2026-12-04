@@ -284,10 +284,7 @@ class _MessageTimelineState extends ConsumerState<MessageTimeline> {
       return Center(
         child: Text(
           'Nothing here yet. Say hello.',
-          style: TextStyle(
-            fontFamily: colors.typography.ui,
-            color: colors.textMuted,
-          ),
+          style: TextStyle(fontFamily: ParleyType.ui, color: colors.textMuted),
         ),
       );
     }
@@ -435,7 +432,7 @@ class ArrivalChip extends StatelessWidget {
         child: Text(
           label,
           style: TextStyle(
-            fontFamily: colors.typography.ui,
+            fontFamily: ParleyType.ui,
             fontSize: 12,
             fontWeight: FontWeight.w600,
             color: mention ? colors.accentOn : colors.text,
@@ -467,7 +464,7 @@ class _TypingLine extends StatelessWidget {
               child: Text(
                 '${names.join(', ')} ${names.length == 1 ? 'is' : 'are'} typing…',
                 style: TextStyle(
-                  fontFamily: colors.typography.ui,
+                  fontFamily: ParleyType.ui,
                   fontSize: 12,
                   height: 1,
                   color: colors.textMuted,
@@ -500,9 +497,9 @@ class DateDivider extends StatelessWidget {
             child: Text(
               label,
               style: TextStyle(
-                fontFamily: colors.typography.ui,
-                fontSize: 11,
-                fontWeight: FontWeight.w500,
+                fontFamily: ParleyType.ui,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
                 height: 1,
                 color: colors.textMuted,
               ),
@@ -529,12 +526,10 @@ class _NewMessagesDivider extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 10),
             child: Text(
-              'NEW MESSAGES',
+              'New Messages',
               style: TextStyle(
-                fontFamily: colors.typography.ui,
-                fontSize: 10,
-                fontWeight: FontWeight.w600,
-                letterSpacing: 0.9,
+                fontFamily: ParleyType.ui,
+                fontSize: 13,
                 height: 1,
                 color: colors.alert,
               ),
@@ -603,9 +598,9 @@ class AttachmentCard extends ConsumerWidget {
                           child: Text(
                             attachment.authorName,
                             style: TextStyle(
-                              fontFamily: colors.typography.ui,
+                              fontFamily: ParleyType.ui,
                               fontSize: 12,
-                              fontWeight: FontWeight.w500,
+                              fontWeight: FontWeight.w600,
                               color: colors.textMuted,
                             ),
                           ),
@@ -637,8 +632,8 @@ class AttachmentCard extends ConsumerWidget {
                                         Text(
                                           field.title,
                                           style: TextStyle(
-                                            fontFamily: colors.typography.ui,
-                                            fontSize: 12.5,
+                                            fontFamily: ParleyType.ui,
+                                            fontSize: 12,
                                             fontWeight: FontWeight.w600,
                                             color: colors.text,
                                           ),
@@ -662,8 +657,8 @@ class AttachmentCard extends ConsumerWidget {
                           child: Text(
                             attachment.footer,
                             style: TextStyle(
-                              fontFamily: colors.typography.ui,
-                              fontSize: 11.5,
+                              fontFamily: ParleyType.ui,
+                              fontSize: 12,
                               color: colors.textMuted,
                             ),
                           ),
@@ -699,7 +694,7 @@ class _AttachmentTitle extends StatelessWidget {
     final text = Text(
       title,
       style: TextStyle(
-        fontFamily: colors.typography.ui,
+        fontFamily: ParleyType.ui,
         fontSize: 14,
         fontWeight: FontWeight.w600,
         color: link.isEmpty ? colors.text : colors.accent,

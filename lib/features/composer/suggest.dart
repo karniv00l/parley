@@ -242,9 +242,9 @@ class SuggestPanelState extends ConsumerState<SuggestPanel> {
                       Text(
                         item.label,
                         style: TextStyle(
-                          fontFamily: colors.typography.ui,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w500,
+                          fontFamily: ParleyType.ui,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
                           color: colors.text,
                         ),
                       ),
@@ -256,7 +256,7 @@ class SuggestPanelState extends ConsumerState<SuggestPanel> {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontFamily: colors.typography.ui,
+                              fontFamily: ParleyType.ui,
                               fontSize: 12,
                               color: colors.textMuted,
                             ),

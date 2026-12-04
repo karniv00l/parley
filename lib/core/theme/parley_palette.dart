@@ -31,48 +31,25 @@ enum ParleyPaletteId {
   };
 }
 
+/// Mattermost's type: Open Sans for text, Metropolis for headings, and the
+/// system monospace stack for code.
 class ParleyType {
-  const ParleyType({
-    required this.ui,
-    required this.display,
-    required this.mono,
-  });
+  const ParleyType._();
 
-  final String ui;
-  final String display;
-  final String mono;
-
-  static const graphiteWarm = ParleyType(
-    ui: 'Instrument Sans',
-    display: 'Instrument Sans',
-    mono: 'IBM Plex Mono',
-  );
-  static const graphite = ParleyType(
-    ui: 'Instrument Sans',
-    display: 'Newsreader',
-    mono: 'IBM Plex Mono',
-  );
-  static const midnight = ParleyType(
-    ui: 'IBM Plex Sans',
-    display: 'IBM Plex Sans',
-    mono: 'IBM Plex Mono',
-  );
-  static const editorial = ParleyType(
-    ui: 'Public Sans',
-    display: 'Bricolage Grotesque',
-    mono: 'IBM Plex Mono',
-  );
-  static const cobalt = ParleyType(
-    ui: 'IBM Plex Sans',
-    display: 'Space Grotesk',
-    mono: 'IBM Plex Mono',
-  );
+  static const ui = 'Open Sans';
+  static const display = 'Metropolis';
+  static const mono = 'Menlo';
+  static const monoFallback = [
+    'Monaco',
+    'Consolas',
+    'Courier New',
+    'monospace',
+  ];
 }
 
 class ParleyColors extends ThemeExtension<ParleyColors> {
   const ParleyColors({
     required this.id,
-    required this.typography,
     required this.bg,
     required this.bgRaised,
     required this.rail,
@@ -109,7 +86,6 @@ class ParleyColors extends ThemeExtension<ParleyColors> {
   });
 
   final ParleyPaletteId id;
-  final ParleyType typography;
   final Color bg;
   final Color bgRaised;
   final Color rail;
@@ -146,7 +122,6 @@ class ParleyColors extends ThemeExtension<ParleyColors> {
 
   static const graphiteWarm = ParleyColors(
     id: ParleyPaletteId.graphiteWarm,
-    typography: ParleyType.graphiteWarm,
     bg: Color(0xFF1A1917),
     bgRaised: Color(0xFF201F1C),
     rail: Color(0xFF141312),
@@ -184,7 +159,6 @@ class ParleyColors extends ThemeExtension<ParleyColors> {
 
   static const quietPaper = ParleyColors(
     id: ParleyPaletteId.quietPaper,
-    typography: ParleyType.graphite,
     bg: Color(0xFFFFFDF9),
     bgRaised: Color(0xFFFAF7F2),
     rail: Color(0xFFEFE9DF),
@@ -222,7 +196,6 @@ class ParleyColors extends ThemeExtension<ParleyColors> {
 
   static const midnightConsole = ParleyColors(
     id: ParleyPaletteId.midnightConsole,
-    typography: ParleyType.midnight,
     bg: Color(0xFF0C0D10),
     bgRaised: Color(0xFF121419),
     rail: Color(0xFF101216),
@@ -260,7 +233,6 @@ class ParleyColors extends ThemeExtension<ParleyColors> {
 
   static const editorialSoft = ParleyColors(
     id: ParleyPaletteId.editorialSoft,
-    typography: ParleyType.editorial,
     bg: Color(0xFFF4F3F7),
     bgRaised: Color(0xFFFFFFFF),
     rail: Color(0xFFEDEBF3),
@@ -298,7 +270,6 @@ class ParleyColors extends ThemeExtension<ParleyColors> {
 
   static const cobaltClean = ParleyColors(
     id: ParleyPaletteId.cobaltClean,
-    typography: ParleyType.cobalt,
     bg: Color(0xFFFFFFFF),
     bgRaised: Color(0xFFF7F8FA),
     rail: Color(0xFFF7F8FA),

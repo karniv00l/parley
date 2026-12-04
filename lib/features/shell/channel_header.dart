@@ -98,11 +98,10 @@ class ChannelHeader extends ConsumerWidget {
                                   title,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    fontFamily: colors.typography.display,
-                                    fontSize: 17,
+                                    fontFamily: ParleyType.display,
+                                    fontSize: 16,
                                     height: 1,
                                     fontWeight: FontWeight.w600,
-                                    letterSpacing: -0.255,
                                     color: colors.text,
                                   ),
                                 ),
@@ -125,7 +124,7 @@ class ChannelHeader extends ConsumerWidget {
                       Text(
                         connection.label,
                         style: TextStyle(
-                          fontFamily: colors.typography.ui,
+                          fontFamily: ParleyType.ui,
                           fontSize: 12,
                           color: colors.alert,
                         ),
@@ -266,8 +265,8 @@ class _HeaderText extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontFamily: colors.typography.ui,
-                fontSize: 12.5,
+                fontFamily: ParleyType.ui,
+                fontSize: 12,
                 height: 1,
                 color: colors.textMuted,
               ),
@@ -341,9 +340,9 @@ class _HeaderStat extends StatelessWidget {
           Text(
             value,
             style: TextStyle(
-              fontFamily: colors.typography.mono,
-              fontSize: 11.5,
-              fontWeight: FontWeight.w500,
+              fontFamily: ParleyType.ui,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
               height: 1,
               color: colors.textMuted,
             ),
@@ -390,7 +389,7 @@ class _MemberStack extends StatelessWidget {
               child: Text(
                 '+$extra',
                 style: TextStyle(
-                  fontFamily: colors.typography.ui,
+                  fontFamily: ParleyType.ui,
                   fontSize: 10,
                   fontWeight: FontWeight.w600,
                   height: 1,

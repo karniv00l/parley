@@ -71,7 +71,7 @@ class ShortcutsOverlay extends ConsumerWidget {
                           Text(
                             'Keyboard shortcuts',
                             style: TextStyle(
-                              fontFamily: colors.typography.display,
+                              fontFamily: ParleyType.display,
                               fontSize: 20,
                               color: colors.text,
                             ),
@@ -98,9 +98,10 @@ class ShortcutsOverlay extends ConsumerWidget {
                                 child: Text(
                                   group.$1.toUpperCase(),
                                   style: TextStyle(
-                                    fontFamily: colors.typography.ui,
-                                    fontSize: 10.5,
-                                    letterSpacing: 0.8,
+                                    fontFamily: ParleyType.ui,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    letterSpacing: 0.6,
                                     color: colors.textMuted,
                                   ),
                                 ),
@@ -116,8 +117,8 @@ class ShortcutsOverlay extends ConsumerWidget {
                                         child: Text(
                                           row.$1,
                                           style: TextStyle(
-                                            fontFamily: colors.typography.ui,
-                                            fontSize: 13.5,
+                                            fontFamily: ParleyType.ui,
+                                            fontSize: 14,
                                             color: colors.text,
                                           ),
                                         ),
@@ -125,7 +126,7 @@ class ShortcutsOverlay extends ConsumerWidget {
                                       Text(
                                         shortcutLabel(row.$2),
                                         style: TextStyle(
-                                          fontFamily: colors.typography.mono,
+                                          fontFamily: ParleyType.ui,
                                           fontSize: 12,
                                           color: colors.textMuted,
                                         ),

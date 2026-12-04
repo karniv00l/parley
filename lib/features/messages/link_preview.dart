@@ -86,8 +86,8 @@ class _LinkPreviewCardState extends ConsumerState<LinkPreviewCard> {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontFamily: colors.typography.ui,
-                fontSize: 11.5,
+                fontFamily: ParleyType.ui,
+                fontSize: 12,
                 color: colors.textMuted,
               ),
             ),
@@ -102,7 +102,7 @@ class _LinkPreviewCardState extends ConsumerState<LinkPreviewCard> {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontFamily: colors.typography.ui,
+                      fontFamily: ParleyType.ui,
                       fontSize: 14,
                       height: 1.35,
                       fontWeight: FontWeight.w600,
@@ -119,8 +119,8 @@ class _LinkPreviewCardState extends ConsumerState<LinkPreviewCard> {
                 maxLines: 3,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontFamily: colors.typography.ui,
-                  fontSize: 13,
+                  fontFamily: ParleyType.ui,
+                  fontSize: 14,
                   height: 1.45,
                   color: colors.textSecondary,
                 ),
@@ -200,8 +200,8 @@ class PermalinkCard extends ConsumerWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontFamily: colors.typography.ui,
-                          fontSize: 13,
+                          fontFamily: ParleyType.ui,
+                          fontSize: 14,
                           fontWeight: FontWeight.w600,
                           color: colors.text,
                         ),
@@ -212,8 +212,8 @@ class PermalinkCard extends ConsumerWidget {
                       '${day == 'Today' ? '' : '$day, '}'
                       '${clockTime(quoted.createdAt, clock24: clock24)}',
                       style: TextStyle(
-                        fontFamily: colors.typography.ui,
-                        fontSize: 11.5,
+                        fontFamily: ParleyType.ui,
+                        fontSize: 12,
                         color: colors.textMuted,
                       ),
                     ),
@@ -235,8 +235,8 @@ class PermalinkCard extends ConsumerWidget {
                   Text(
                     'Originally posted in ~${embed.quotedChannel}',
                     style: TextStyle(
-                      fontFamily: colors.typography.ui,
-                      fontSize: 11.5,
+                      fontFamily: ParleyType.ui,
+                      fontSize: 12,
                       color: colors.textMuted,
                     ),
                   ),

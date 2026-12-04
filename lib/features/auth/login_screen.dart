@@ -86,7 +86,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           child: Text(
                             'P',
                             style: TextStyle(
-                              fontFamily: colors.typography.display,
+                              fontFamily: ParleyType.display,
                               fontSize: 20,
                               fontWeight: FontWeight.w600,
                               color: colors.accentOn,
@@ -97,9 +97,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         Text(
                           'Parley',
                           style: TextStyle(
-                            fontFamily: colors.typography.display,
+                            fontFamily: ParleyType.display,
                             fontSize: 28,
-                            fontWeight: FontWeight.w500,
+                            fontWeight: FontWeight.w600,
                             color: colors.text,
                           ),
                         ),
@@ -109,8 +109,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     Text(
                       'Sign in to your Mattermost server.',
                       style: TextStyle(
-                        fontFamily: colors.typography.ui,
-                        fontSize: 13.5,
+                        fontFamily: ParleyType.ui,
+                        fontSize: 14,
                         height: 1.5,
                         color: colors.textMuted,
                       ),
@@ -155,8 +155,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       Text(
                         auth.error!,
                         style: TextStyle(
-                          fontFamily: colors.typography.ui,
-                          fontSize: 12.5,
+                          fontFamily: ParleyType.ui,
+                          fontSize: 12,
                           color: colors.alert,
                         ),
                       ),
@@ -178,7 +178,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       child: Text(
                         'Preview the client',
                         style: TextStyle(
-                          fontFamily: colors.typography.ui,
+                          fontFamily: ParleyType.ui,
                           color: colors.textMuted,
                         ),
                       ),
@@ -225,8 +225,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         Text(
           label,
           style: TextStyle(
-            fontFamily: colors.typography.ui,
-            fontSize: 11.5,
+            fontFamily: ParleyType.ui,
+            fontSize: 12,
             color: colors.textMuted,
           ),
         ),
@@ -235,7 +235,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           controller: controller,
           obscureText: obscure,
           style: TextStyle(
-            fontFamily: colors.typography.ui,
+            fontFamily: ParleyType.ui,
             fontSize: 14,
             color: colors.text,
           ),
@@ -289,8 +289,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           Text(
             label,
             style: TextStyle(
-              fontFamily: colors.typography.ui,
-              fontSize: 12.5,
+              fontFamily: ParleyType.ui,
+              fontSize: 12,
               color: colors.textMuted,
             ),
           ),
@@ -311,7 +311,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       child: Text(
         label,
         style: TextStyle(
-          fontFamily: colors.typography.ui,
+          fontFamily: ParleyType.ui,
           fontWeight: FontWeight.w600,
         ),
       ),

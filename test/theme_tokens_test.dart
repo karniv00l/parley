@@ -11,7 +11,7 @@ void main() {
       expect(colors.id, id);
       expect(colors.accent.toARGB32(), isNonZero);
       expect(colors.bg.toARGB32(), isNonZero);
-      expect(colors.typography.ui, isNotEmpty);
+      expect(ParleyType.ui, isNotEmpty);
       accents.add(colors.accent.toARGB32());
     }
     expect(accents.length, ParleyPaletteId.values.length);
@@ -45,6 +45,7 @@ void main() {
     expect(colors.channelTab.toARGB32(), const Color(0xFF221F1C).toARGB32());
     expect(colors.sendHover.toARGB32(), const Color(0xFFF2B357).toARGB32());
     expect(colors.dnd.toARGB32(), const Color(0xFFA8324A).toARGB32());
-    expect(colors.typography.display, 'Instrument Sans');
+    expect(ParleyType.ui, 'Open Sans');
+    expect(ParleyType.display, 'Metropolis');
   });
 }

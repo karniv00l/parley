@@ -15,7 +15,7 @@ ThemeData buildParleyTheme(ParleyPaletteId id) {
     double? letterSpacing,
   }) {
     return TextStyle(
-      fontFamily: colors.typography.ui,
+      fontFamily: ParleyType.ui,
       fontFamilyFallback: const [
         '.AppleSystemUIFont',
         'Helvetica Neue',
@@ -44,28 +44,38 @@ ThemeData buildParleyTheme(ParleyPaletteId id) {
       surface: colors.bg,
       onSurface: colors.text,
     ),
+    // Mattermost's scale: 14/20 body, 12 secondary, Metropolis 600 titles,
+    // uppercase 12/600 section labels.
     textTheme: TextTheme(
       displayLarge: ui(
-        size: 19,
-        weight: FontWeight.w500,
-      ).copyWith(fontFamily: colors.typography.display),
-      titleLarge: ui(size: 16, weight: FontWeight.w600),
-      titleMedium: ui(size: 14.5, weight: FontWeight.w600),
-      titleSmall: ui(size: 13.5, weight: FontWeight.w600),
-      bodyLarge: ui(size: 14, height: 1.55, color: colors.text),
-      bodyMedium: ui(size: 13.5, height: 1.55, color: colors.textSecondary),
+        size: 20,
+        weight: FontWeight.w600,
+      ).copyWith(fontFamily: ParleyType.display),
+      titleLarge: ui(
+        size: 16,
+        weight: FontWeight.w600,
+      ).copyWith(fontFamily: ParleyType.display),
+      titleMedium: ui(size: 14, weight: FontWeight.w700),
+      titleSmall: ui(size: 14, weight: FontWeight.w600),
+      bodyLarge: ui(size: 14, height: 20 / 14, color: colors.text),
+      bodyMedium: ui(size: 14, height: 20 / 14, color: colors.textSecondary),
       bodySmall: ui(size: 12, color: colors.textMuted),
-      labelLarge: ui(size: 12, weight: FontWeight.w500),
+      labelLarge: ui(size: 12, weight: FontWeight.w600),
       labelMedium: ui(
-        size: 10.5,
-        weight: FontWeight.w500,
+        size: 12,
+        weight: FontWeight.w600,
         color: colors.textMuted,
-        letterSpacing: 0.8,
+        letterSpacing: 0.6,
       ),
-      labelSmall: ui(
-        size: 11,
-        color: colors.textFaint,
-      ).copyWith(fontFamily: colors.typography.mono),
+      labelSmall: ui(size: 11, color: colors.textFaint),
+    ),
+    tooltipTheme: TooltipThemeData(
+      textStyle: ui(
+        size: 12,
+        weight: FontWeight.w600,
+        height: 15 / 12,
+        color: id.isDark ? const Color(0xFF000000) : const Color(0xFFFFFFFF),
+      ),
     ),
     iconTheme: IconThemeData(color: colors.textMuted, size: 17),
     dividerColor: colors.hairline,

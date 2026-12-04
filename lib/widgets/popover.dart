@@ -135,8 +135,8 @@ class _ParleyMenuRowState extends State<ParleyMenuRow> {
                     Text(
                       widget.item.label,
                       style: TextStyle(
-                        fontFamily: colors.typography.ui,
-                        fontSize: 13,
+                        fontFamily: ParleyType.ui,
+                        fontSize: 14,
                         height: 1.25,
                         color: tint,
                       ),
@@ -146,7 +146,7 @@ class _ParleyMenuRowState extends State<ParleyMenuRow> {
                       Text(
                         widget.item.subtitle!,
                         style: TextStyle(
-                          fontFamily: colors.typography.ui,
+                          fontFamily: ParleyType.ui,
                           fontSize: 11,
                           height: 1.35,
                           color: colors.textMuted,
@@ -162,8 +162,8 @@ class _ParleyMenuRowState extends State<ParleyMenuRow> {
                   child: Text(
                     hint,
                     style: TextStyle(
-                      fontFamily: colors.typography.ui,
-                      fontSize: 11.5,
+                      fontFamily: ParleyType.ui,
+                      fontSize: 12,
                       height: 1.25,
                       color: colors.textFaint,
                     ),

@@ -116,7 +116,7 @@ class _UserProfileCardState extends ConsumerState<UserProfileCard> {
                     : Text(
                         badge,
                         style: TextStyle(
-                          fontFamily: colors.typography.ui,
+                          fontFamily: ParleyType.ui,
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
                           letterSpacing: 0.4,
@@ -150,8 +150,8 @@ class _UserProfileCardState extends ConsumerState<UserProfileCard> {
                   lastOnline,
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    fontFamily: colors.typography.ui,
-                    fontSize: 13,
+                    fontFamily: ParleyType.ui,
+                    fontSize: 14,
                     height: 1.2,
                     color: colors.textMuted,
                   ),
@@ -162,7 +162,7 @@ class _UserProfileCardState extends ConsumerState<UserProfileCard> {
                 '@${user.username}',
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontFamily: colors.typography.ui,
+                  fontFamily: ParleyType.ui,
                   fontSize: 15,
                   fontWeight: FontWeight.w600,
                   height: 1.2,
@@ -175,8 +175,8 @@ class _UserProfileCardState extends ConsumerState<UserProfileCard> {
                   user.position.trim(),
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    fontFamily: colors.typography.ui,
-                    fontSize: 12.5,
+                    fontFamily: ParleyType.ui,
+                    fontSize: 12,
                     color: colors.textMuted,
                   ),
                 ),
@@ -206,8 +206,8 @@ class _UserProfileCardState extends ConsumerState<UserProfileCard> {
                           email,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontFamily: colors.typography.ui,
-                            fontSize: 13,
+                            fontFamily: ParleyType.ui,
+                            fontSize: 14,
                             height: 1.3,
                             color: colors.text,
                           ),
@@ -222,8 +222,8 @@ class _UserProfileCardState extends ConsumerState<UserProfileCard> {
                         ? 'Local Time'
                         : 'Local Time (${local.abbreviation})',
                     style: TextStyle(
-                      fontFamily: colors.typography.ui,
-                      fontSize: 13,
+                      fontFamily: ParleyType.ui,
+                      fontSize: 14,
                       height: 1.3,
                       color: colors.text,
                     ),
@@ -234,8 +234,8 @@ class _UserProfileCardState extends ConsumerState<UserProfileCard> {
                         ? local.clock
                         : '${local.clock} (${local.offset})',
                     style: TextStyle(
-                      fontFamily: colors.typography.ui,
-                      fontSize: 13,
+                      fontFamily: ParleyType.ui,
+                      fontSize: 14,
                       height: 1.3,
                       color: colors.textMuted,
                     ),
@@ -271,8 +271,8 @@ class _UserProfileCardState extends ConsumerState<UserProfileCard> {
                     child: Text(
                       'No channels to add them to.',
                       style: TextStyle(
-                        fontFamily: colors.typography.ui,
-                        fontSize: 12.5,
+                        fontFamily: ParleyType.ui,
+                        fontSize: 12,
                         color: colors.textMuted,
                       ),
                     ),
@@ -363,8 +363,8 @@ class _MessageButtonState extends State<_MessageButton> {
               Text(
                 'Message',
                 style: TextStyle(
-                  fontFamily: colors.typography.ui,
-                  fontSize: 13.5,
+                  fontFamily: ParleyType.ui,
+                  fontSize: 14,
                   fontWeight: FontWeight.w600,
                   color: colors.accentOn,
                 ),
@@ -457,8 +457,8 @@ class _ChannelPickRowState extends State<_ChannelPickRow> {
                   widget.channel.title,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontFamily: colors.typography.ui,
-                    fontSize: 13,
+                    fontFamily: ParleyType.ui,
+                    fontSize: 14,
                     color: colors.text,
                   ),
                 ),

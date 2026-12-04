@@ -302,7 +302,7 @@ class _SearchOverlayState extends ConsumerState<SearchOverlay> {
               autofocus: true,
               onChanged: _onChanged,
               style: TextStyle(
-                fontFamily: colors.typography.ui,
+                fontFamily: ParleyType.ui,
                 fontSize: 15,
                 color: colors.text,
               ),
@@ -324,7 +324,7 @@ class _SearchOverlayState extends ConsumerState<SearchOverlay> {
               child: Text(
                 'Back',
                 style: TextStyle(
-                  fontFamily: colors.typography.ui,
+                  fontFamily: ParleyType.ui,
                   color: colors.textMuted,
                 ),
               ),
@@ -340,10 +340,7 @@ class _SearchOverlayState extends ConsumerState<SearchOverlay> {
         padding: const EdgeInsets.all(18),
         child: Text(
           'No conversations yet.',
-          style: TextStyle(
-            fontFamily: colors.typography.ui,
-            color: colors.textMuted,
-          ),
+          style: TextStyle(fontFamily: ParleyType.ui, color: colors.textMuted),
         ),
       );
     }
@@ -358,10 +355,10 @@ class _SearchOverlayState extends ConsumerState<SearchOverlay> {
             child: Text(
               'RECENT',
               style: TextStyle(
-                fontFamily: colors.typography.ui,
-                fontSize: 10.5,
-                fontWeight: FontWeight.w500,
-                letterSpacing: 0.84,
+                fontFamily: ParleyType.ui,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                letterSpacing: 0.6,
                 color: colors.textMuted,
               ),
             ),
@@ -455,8 +452,8 @@ class _SearchOverlayState extends ConsumerState<SearchOverlay> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontFamily: colors.typography.ui,
-                    fontSize: 13.5,
+                    fontFamily: ParleyType.ui,
+                    fontSize: 14,
                     fontWeight: unread ? FontWeight.w600 : FontWeight.w400,
                     color: entry.isSearch ? colors.textMuted : colors.text,
                   ),
@@ -468,8 +465,9 @@ class _SearchOverlayState extends ConsumerState<SearchOverlay> {
                   child: Text(
                     '${entry.channel!.mentionCount}',
                     style: TextStyle(
-                      fontFamily: colors.typography.mono,
+                      fontFamily: ParleyType.ui,
                       fontSize: 11,
+                      fontWeight: FontWeight.w700,
                       color: colors.alert,
                     ),
                   ),
@@ -480,8 +478,8 @@ class _SearchOverlayState extends ConsumerState<SearchOverlay> {
                   child: Text(
                     trailing,
                     style: TextStyle(
-                      fontFamily: colors.typography.ui,
-                      fontSize: 11.5,
+                      fontFamily: ParleyType.ui,
+                      fontSize: 12,
                       color: colors.textMuted,
                     ),
                   ),
@@ -492,7 +490,7 @@ class _SearchOverlayState extends ConsumerState<SearchOverlay> {
                   child: Text(
                     '↵',
                     style: TextStyle(
-                      fontFamily: colors.typography.ui,
+                      fontFamily: ParleyType.ui,
                       fontSize: 12,
                       color: colors.textMuted,
                     ),
@@ -538,7 +536,7 @@ class _SearchOverlayState extends ConsumerState<SearchOverlay> {
                   child: Text(
                     'No results for “$_searched”.',
                     style: TextStyle(
-                      fontFamily: colors.typography.ui,
+                      fontFamily: ParleyType.ui,
                       color: colors.textMuted,
                     ),
                   ),
@@ -557,8 +555,8 @@ class _SearchOverlayState extends ConsumerState<SearchOverlay> {
                         title: Text(
                           file.name,
                           style: TextStyle(
-                            fontFamily: colors.typography.ui,
-                            fontSize: 13.5,
+                            fontFamily: ParleyType.ui,
+                            fontSize: 14,
                             color: colors.text,
                           ),
                         ),
@@ -603,7 +601,7 @@ class _SearchOverlayState extends ConsumerState<SearchOverlay> {
           Text(
             '${user?.displayName ?? 'someone'}  ·  $where',
             style: TextStyle(
-              fontFamily: colors.typography.ui,
+              fontFamily: ParleyType.ui,
               fontSize: 12,
               fontWeight: FontWeight.w600,
               color: colors.text,
@@ -641,7 +639,7 @@ class _SearchOverlayState extends ConsumerState<SearchOverlay> {
       child: Text(
         hints,
         style: TextStyle(
-          fontFamily: colors.typography.ui,
+          fontFamily: ParleyType.ui,
           fontSize: 11,
           color: colors.textMuted,
         ),
@@ -698,8 +696,8 @@ class _ResultTileState extends State<_ResultTile> {
                   child: Text(
                     widget.meta!,
                     style: TextStyle(
-                      fontFamily: colors.typography.mono,
-                      fontSize: 10.5,
+                      fontFamily: ParleyType.ui,
+                      fontSize: 11,
                       color: colors.textMuted,
                     ),
                   ),

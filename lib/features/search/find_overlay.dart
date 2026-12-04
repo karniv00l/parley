@@ -92,7 +92,7 @@ class _FindOverlayState extends ConsumerState<FindOverlay> {
                           focusNode: _focus,
                           autofocus: true,
                           style: TextStyle(
-                            fontFamily: colors.typography.ui,
+                            fontFamily: ParleyType.ui,
                             fontSize: 15,
                             color: colors.text,
                           ),
@@ -124,7 +124,7 @@ class _FindOverlayState extends ConsumerState<FindOverlay> {
                                 ? 'Type to filter this channel'
                                 : '${hits.length} ${hits.length == 1 ? 'match' : 'matches'}',
                             style: TextStyle(
-                              fontFamily: colors.typography.ui,
+                              fontFamily: ParleyType.ui,
                               fontSize: 12,
                               color: colors.textMuted,
                             ),
@@ -139,7 +139,7 @@ class _FindOverlayState extends ConsumerState<FindOverlay> {
                                         ? ''
                                         : 'No matches in this channel.',
                                     style: TextStyle(
-                                      fontFamily: colors.typography.ui,
+                                      fontFamily: ParleyType.ui,
                                       color: colors.textMuted,
                                     ),
                                   ),

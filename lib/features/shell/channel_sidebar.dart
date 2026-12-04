@@ -111,11 +111,10 @@ class _ChannelSidebarState extends ConsumerState<ChannelSidebar> {
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    fontFamily: colors.typography.ui,
+                                    fontFamily: ParleyType.display,
                                     fontSize: 16,
                                     height: 1.2,
                                     fontWeight: FontWeight.w600,
-                                    letterSpacing: -0.24,
                                     color: colors.text,
                                   ),
                                 ),
@@ -290,10 +289,10 @@ class _ChannelSidebarState extends ConsumerState<ChannelSidebar> {
           Text(
             text.toUpperCase(),
             style: TextStyle(
-              fontFamily: colors.typography.ui,
-              fontSize: 10.5,
-              fontWeight: FontWeight.w500,
-              letterSpacing: 0.84,
+              fontFamily: ParleyType.ui,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 0.6,
               height: 1,
               color: colors.textMuted,
             ),
@@ -303,7 +302,7 @@ class _ChannelSidebarState extends ConsumerState<ChannelSidebar> {
             Text(
               trailing,
               style: TextStyle(
-                fontFamily: colors.typography.ui,
+                fontFamily: ParleyType.ui,
                 fontSize: 11,
                 height: 1,
                 color: colors.textMuted,
@@ -451,8 +450,8 @@ class _DragFeedback extends ConsumerWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontFamily: colors.typography.ui,
-                    fontSize: 13.5,
+                    fontFamily: ParleyType.ui,
+                    fontSize: 14,
                     color: colors.text,
                   ),
                 ),
@@ -517,10 +516,10 @@ class _CategoryHeaderState extends ConsumerState<_CategoryHeader> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontFamily: colors.typography.ui,
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w500,
-                    letterSpacing: 0.84,
+                    fontFamily: ParleyType.ui,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 0.6,
                     color: _hover ? colors.text : colors.textMuted,
                   ),
                 ),
@@ -537,7 +536,7 @@ class _CategoryHeaderState extends ConsumerState<_CategoryHeader> {
               Text(
                 '${widget.count}',
                 style: TextStyle(
-                  fontFamily: colors.typography.ui,
+                  fontFamily: ParleyType.ui,
                   fontSize: 11,
                   color: colors.textMuted,
                 ),
@@ -806,8 +805,8 @@ class _JumpFieldState extends State<_JumpField> {
               Text(
                 'Jump to…',
                 style: TextStyle(
-                  fontFamily: colors.typography.ui,
-                  fontSize: 12.5,
+                  fontFamily: ParleyType.ui,
+                  fontSize: 12,
                   height: 1,
                   color: colors.textMuted,
                 ),
@@ -816,9 +815,9 @@ class _JumpFieldState extends State<_JumpField> {
               Text(
                 shortcutLabel('⌘K'),
                 style: TextStyle(
-                  fontFamily: colors.typography.mono,
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w500,
+                  fontFamily: ParleyType.ui,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
                   height: 1,
                   color: colors.textMuted,
                 ),
@@ -864,8 +863,8 @@ class _ShortcutRow extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontFamily: colors.typography.ui,
-                fontSize: 13.5,
+                fontFamily: ParleyType.ui,
+                fontSize: 14,
                 height: 1,
                 fontWeight: FontWeight.w400,
                 color: colors.textIdle,
@@ -981,8 +980,8 @@ class _DraftRow extends ConsumerWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontFamily: colors.typography.ui,
-                fontSize: 13.5,
+                fontFamily: ParleyType.ui,
+                fontSize: 14,
                 color: colors.text,
               ),
             ),
@@ -1094,11 +1093,11 @@ class _ChannelRowState extends ConsumerState<_ChannelRow> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontFamily: colors.typography.ui,
-                      fontSize: 13.5,
+                      fontFamily: ParleyType.ui,
+                      fontSize: 14,
                       height: 1,
                       fontWeight: (unread || mention)
-                          ? FontWeight.w600
+                          ? FontWeight.w700
                           : FontWeight.w400,
                       color: (unread || mention || selected)
                           ? colors.text

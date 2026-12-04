@@ -58,8 +58,8 @@ Widget _list(
             child: Text(
               title,
               style: TextStyle(
-                fontFamily: colors.typography.ui,
-                fontSize: 13.5,
+                fontFamily: ParleyType.ui,
+                fontSize: 14,
                 fontWeight: FontWeight.w600,
                 color: colors.text,
               ),
@@ -82,8 +82,8 @@ Widget _list(
             child: Text(
               empty,
               style: TextStyle(
-                fontFamily: colors.typography.ui,
-                fontSize: 12.5,
+                fontFamily: ParleyType.ui,
+                fontSize: 12,
                 color: colors.textMuted,
               ),
             ),
@@ -181,9 +181,9 @@ class _PostHitState extends ConsumerState<_PostHit> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontFamily: colors.typography.ui,
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w500,
+                        fontFamily: ParleyType.ui,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
                         height: 1.3,
                         color: colors.text,
                       ),
@@ -193,8 +193,8 @@ class _PostHitState extends ConsumerState<_PostHit> {
                       Text(
                         'Attachment',
                         style: TextStyle(
-                          fontFamily: colors.typography.ui,
-                          fontSize: 11.5,
+                          fontFamily: ParleyType.ui,
+                          fontSize: 12,
                           color: colors.textMuted,
                         ),
                       )
@@ -218,7 +218,7 @@ class _PostHitState extends ConsumerState<_PostHit> {
                   ),
                 ),
                 style: TextStyle(
-                  fontFamily: colors.typography.mono,
+                  fontFamily: ParleyType.ui,
                   fontSize: 11,
                   color: colors.textMuted,
                 ),

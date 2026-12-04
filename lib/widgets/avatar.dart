@@ -63,9 +63,9 @@ class InitialsAvatar extends ConsumerWidget {
       child: Text(
         user.initials,
         style: TextStyle(
-          fontFamily: colors.typography.ui,
+          fontFamily: ParleyType.ui,
           fontSize: initialsSize,
-          fontWeight: FontWeight.w500,
+          fontWeight: FontWeight.w600,
           height: 1,
           color: Colors.white,
         ),
@@ -259,8 +259,8 @@ Future<void> _selfMenu(BuildContext context, WidgetRef ref) {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontFamily: colors.typography.ui,
-                      fontSize: 13.5,
+                      fontFamily: ParleyType.ui,
+                      fontSize: 14,
                       fontWeight: FontWeight.w600,
                       color: colors.text,
                     ),
@@ -269,8 +269,8 @@ Future<void> _selfMenu(BuildContext context, WidgetRef ref) {
                   Text(
                     '@${me.username}',
                     style: TextStyle(
-                      fontFamily: colors.typography.ui,
-                      fontSize: 11.5,
+                      fontFamily: ParleyType.ui,
+                      fontSize: 12,
                       color: colors.textMuted,
                     ),
                   ),

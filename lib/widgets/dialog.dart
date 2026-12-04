@@ -45,8 +45,8 @@ Future<bool> confirmDanger(
       builder: (context) => Text(
         message,
         style: TextStyle(
-          fontFamily: context.colors.typography.ui,
-          fontSize: 13.5,
+          fontFamily: ParleyType.ui,
+          fontSize: 14,
           height: 1.45,
           color: context.colors.textSecondary,
         ),
@@ -136,10 +136,9 @@ class ParleyDialog extends StatelessWidget {
                         Text(
                           title,
                           style: TextStyle(
-                            fontFamily: colors.typography.display,
+                            fontFamily: ParleyType.display,
                             fontSize: 20,
                             fontWeight: FontWeight.w600,
-                            letterSpacing: -0.3,
                             color: colors.text,
                           ),
                         ),
@@ -148,8 +147,8 @@ class ParleyDialog extends StatelessWidget {
                           Text(
                             subtitle!,
                             style: TextStyle(
-                              fontFamily: colors.typography.ui,
-                              fontSize: 13,
+                              fontFamily: ParleyType.ui,
+                              fontSize: 14,
                               height: 1.4,
                               color: colors.textMuted,
                             ),
@@ -212,8 +211,8 @@ class ParleyField extends StatelessWidget {
         Text(
           label,
           style: TextStyle(
-            fontFamily: colors.typography.ui,
-            fontSize: 11.5,
+            fontFamily: ParleyType.ui,
+            fontSize: 12,
             color: colors.textMuted,
           ),
         ),
@@ -225,7 +224,7 @@ class ParleyField extends StatelessWidget {
           onSubmitted: onSubmitted,
           onChanged: onChanged,
           style: TextStyle(
-            fontFamily: colors.typography.ui,
+            fontFamily: ParleyType.ui,
             fontSize: 14,
             color: colors.text,
           ),
@@ -282,8 +281,8 @@ class ParleyGhostButton extends StatelessWidget {
       child: Text(
         label,
         style: TextStyle(
-          fontFamily: colors.typography.ui,
-          fontWeight: FontWeight.w500,
+          fontFamily: ParleyType.ui,
+          fontWeight: FontWeight.w600,
         ),
       ),
     );
@@ -319,7 +318,7 @@ class ParleyAccentButton extends StatelessWidget {
       child: Text(
         label,
         style: TextStyle(
-          fontFamily: colors.typography.ui,
+          fontFamily: ParleyType.ui,
           fontWeight: FontWeight.w600,
         ),
       ),
@@ -386,8 +385,8 @@ class _ParleyChoiceRowState extends State<ParleyChoiceRow> {
                     Text(
                       widget.label,
                       style: TextStyle(
-                        fontFamily: colors.typography.ui,
-                        fontSize: 13.5,
+                        fontFamily: ParleyType.ui,
+                        fontSize: 14,
                         height: 1.25,
                         color: colors.text,
                       ),
@@ -397,8 +396,8 @@ class _ParleyChoiceRowState extends State<ParleyChoiceRow> {
                       Text(
                         widget.subtitle!,
                         style: TextStyle(
-                          fontFamily: colors.typography.ui,
-                          fontSize: 11.5,
+                          fontFamily: ParleyType.ui,
+                          fontSize: 12,
                           height: 1.3,
                           color: colors.textMuted,
                         ),
@@ -496,8 +495,8 @@ class ParleySegmented<T> extends StatelessWidget {
                   child: Text(
                     option.$2,
                     style: TextStyle(
-                      fontFamily: colors.typography.ui,
-                      fontSize: 12.5,
+                      fontFamily: ParleyType.ui,
+                      fontSize: 12,
                       fontWeight: value == option.$1
                           ? FontWeight.w600
                           : FontWeight.w400,

@@ -71,7 +71,7 @@ class _SettingsPanelState extends ConsumerState<SettingsPanel> {
                           Text(
                             'Settings',
                             style: TextStyle(
-                              fontFamily: colors.typography.display,
+                              fontFamily: ParleyType.display,
                               fontSize: 20,
                               fontWeight: FontWeight.w600,
                               color: colors.text,
@@ -169,7 +169,7 @@ class _SettingsPanelState extends ConsumerState<SettingsPanel> {
                 Text(
                   user.fullName.isEmpty ? user.username : user.fullName,
                   style: TextStyle(
-                    fontFamily: colors.typography.ui,
+                    fontFamily: ParleyType.ui,
                     fontSize: 16,
                     fontWeight: FontWeight.w600,
                     color: colors.text,
@@ -182,8 +182,8 @@ class _SettingsPanelState extends ConsumerState<SettingsPanel> {
                     if (user.position.isNotEmpty) user.position,
                   ].join(' · '),
                   style: TextStyle(
-                    fontFamily: colors.typography.ui,
-                    fontSize: 12.5,
+                    fontFamily: ParleyType.ui,
+                    fontSize: 12,
                     color: colors.textMuted,
                   ),
                 ),
@@ -603,8 +603,8 @@ class _TabRowState extends State<_TabRow> {
               Text(
                 label,
                 style: TextStyle(
-                  fontFamily: colors.typography.ui,
-                  fontSize: 13.5,
+                  fontFamily: ParleyType.ui,
+                  fontSize: 14,
                   fontWeight: widget.selected
                       ? FontWeight.w600
                       : FontWeight.w400,
@@ -634,15 +634,15 @@ class _Heading extends StatelessWidget {
         small ? text.toUpperCase() : text,
         style: small
             ? TextStyle(
-                fontFamily: colors.typography.ui,
-                fontSize: 10.5,
-                fontWeight: FontWeight.w500,
-                letterSpacing: 0.84,
+                fontFamily: ParleyType.ui,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                letterSpacing: 0.6,
                 color: colors.textMuted,
               )
             : TextStyle(
-                fontFamily: colors.typography.display,
-                fontSize: 17,
+                fontFamily: ParleyType.display,
+                fontSize: 16,
                 fontWeight: FontWeight.w600,
                 color: colors.text,
               ),
@@ -673,8 +673,8 @@ class _SettingRow extends StatelessWidget {
         Text(
           title,
           style: TextStyle(
-            fontFamily: colors.typography.ui,
-            fontSize: 13.5,
+            fontFamily: ParleyType.ui,
+            fontSize: 14,
             fontWeight: FontWeight.w600,
             color: colors.text,
           ),
@@ -684,7 +684,7 @@ class _SettingRow extends StatelessWidget {
           Text(
             description!,
             style: TextStyle(
-              fontFamily: colors.typography.ui,
+              fontFamily: ParleyType.ui,
               fontSize: 12,
               height: 1.4,
               color: colors.textMuted,
@@ -780,8 +780,8 @@ class _ChoiceState<T> extends State<_Choice<T>> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontFamily: colors.typography.ui,
-                    fontSize: 12.5,
+                    fontFamily: ParleyType.ui,
+                    fontSize: 12,
                     color: colors.text,
                   ),
                 ),
@@ -878,8 +878,8 @@ class _Callout extends StatelessWidget {
           Text(
             title,
             style: TextStyle(
-              fontFamily: colors.typography.ui,
-              fontSize: 13.5,
+              fontFamily: ParleyType.ui,
+              fontSize: 14,
               fontWeight: FontWeight.w600,
               color: colors.text,
             ),
@@ -888,8 +888,8 @@ class _Callout extends StatelessWidget {
           Text(
             body,
             style: TextStyle(
-              fontFamily: colors.typography.ui,
-              fontSize: 12.5,
+              fontFamily: ParleyType.ui,
+              fontSize: 12,
               height: 1.45,
               color: colors.textSecondary,
             ),
@@ -947,7 +947,7 @@ class _ThemeTile extends StatelessWidget {
                     Text(
                       id.label,
                       style: TextStyle(
-                        fontFamily: colors.typography.ui,
+                        fontFamily: ParleyType.ui,
                         fontWeight: FontWeight.w600,
                         color: colors.text,
                       ),
@@ -955,8 +955,8 @@ class _ThemeTile extends StatelessWidget {
                     Text(
                       id.subtitle,
                       style: TextStyle(
-                        fontFamily: colors.typography.ui,
-                        fontSize: 11.5,
+                        fontFamily: ParleyType.ui,
+                        fontSize: 12,
                         color: colors.textMuted,
                       ),
                     ),

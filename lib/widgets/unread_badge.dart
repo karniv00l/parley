@@ -21,9 +21,9 @@ class UnreadBadge extends StatelessWidget {
     return Text(
       count > 99 ? '99+' : '$count',
       style: TextStyle(
-        fontFamily: colors.typography.mono,
-        fontSize: 10.5,
-        fontWeight: FontWeight.w500,
+        fontFamily: ParleyType.ui,
+        fontSize: 11,
+        fontWeight: FontWeight.w700,
         height: 1,
         color: alert
             ? colors.alert

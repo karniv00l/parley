@@ -266,13 +266,13 @@ class _EmojiPickerSheetState extends ConsumerState<EmojiPickerSheet> {
             autofocus: true,
             onChanged: (_) => setState(() {}),
             style: TextStyle(
-              fontFamily: colors.typography.ui,
-              fontSize: 13,
+              fontFamily: ParleyType.ui,
+              fontSize: 14,
               color: colors.text,
             ),
             decoration: InputDecoration(
               hintText: 'Search emoji',
-              hintStyle: TextStyle(color: colors.textFaint, fontSize: 13),
+              hintStyle: TextStyle(color: colors.textFaint, fontSize: 14),
               isDense: true,
               filled: true,
               fillColor: colors.input,
@@ -299,10 +299,10 @@ class _EmojiPickerSheetState extends ConsumerState<EmojiPickerSheet> {
                   ? (_hasRecent ? 'Recently used' : 'Frequently used')
                   : _category,
               style: TextStyle(
-                fontFamily: colors.typography.ui,
-                fontSize: 10.5,
-                fontWeight: FontWeight.w500,
-                letterSpacing: 0.8,
+                fontFamily: ParleyType.ui,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                letterSpacing: 0.6,
                 color: colors.textMuted,
               ),
             ),
@@ -358,7 +358,7 @@ class _EmojiPickerSheetState extends ConsumerState<EmojiPickerSheet> {
                         child: Text(
                           tab,
                           style: TextStyle(
-                            fontFamily: colors.typography.ui,
+                            fontFamily: ParleyType.ui,
                             fontSize: 11,
                             color: _category == tab
                                 ? colors.text
